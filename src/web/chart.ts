@@ -1,8 +1,10 @@
+import { PreviewError } from './errors.js'
 import type { Chart, Series } from './model.js'
 
 // DOCX、XLSX 与 PPTX 共用 DrawingML 图表解析。只读字面量和缓存值，
 // 不执行公式，也不打开外部链接或内嵌工作簿。
-const palette = ['#4472C4', '#ED7D31', '#70AD47', '#8064A2', '#5B9BD5', '#C45353']
+const palette = ['#4472C4', '#ED7D31', '#70AD47', '#8064A2', '#5B9BD5', '#C45353'] as const
+export const seriesColor = (index: number) => palette[index % palette.length] ?? palette[0]
 const child = (node: Element | undefined | null, name: string) =>
   Array.from(node?.children ?? []).find(n => n.localName === name)
 const val = (node: Element | undefined | null, name: string) =>
@@ -36,17 +38,17 @@ function points(parent: Element | undefined, numbers: boolean) {
   }
   const count = numeric(val(cache, 'ptCount')) ?? 0
   if (!Number.isInteger(count) || count < 0 || count > 10000) {
-    throw Error('图表数据点过多或编号异常')
+    throw new PreviewError('图表数据点过多或编号异常')
   }
   // 缓存可能省略空白点。按 idx 保留空位，避免后续数值与横轴分类错位。
-  const values: (string | number | null)[] = Array(count).fill(null)
+  const values: (string | number | null)[] = Array<string | number | null>(count).fill(null)
   for (const point of cache.children) {
     if (point.localName !== 'pt') {
       continue
     }
     const i = numeric(point.getAttribute('idx'))
     if (i == null || !Number.isInteger(i) || i < 0 || i >= 10000) {
-      throw Error('图表数据点过多或编号异常')
+      throw new PreviewError('图表数据点过多或编号异常')
     }
     while (i >= values.length) {
       values.push(null)
@@ -82,7 +84,7 @@ export function scale(axis: Element | undefined | null, series: Series[]) {
   const min = fixedMin ?? Math.floor(low / step) * step
   const max = fixedMax ?? Math.max(min + step, Math.ceil(high / step) * step)
   if (!(max > min && Number.isFinite(max - min))) {
-    throw Error('图表数值范围异常')
+    throw new PreviewError('图表数值范围异常')
   }
   const ticks = []
   for (let i = 0; i <= Math.min(12, (max - min) / step + 1e-7); i++) {
@@ -95,24 +97,24 @@ export function readChart(bytes: Uint8Array, warnings: Set<string>): Chart | und
   try {
     const xml = new TextDecoder().decode(bytes)
     if (/<!DOCTYPE/i.test(xml)) {
-      throw Error('不支持包含 DTD 的图表')
+      throw new PreviewError('不支持包含 DTD 的图表')
     }
     const root = new DOMParser().parseFromString(xml, 'application/xml').documentElement
     const chart = child(root, 'chart')
     const plot = child(chart, 'plotArea')
     if (root.localName !== 'chartSpace' || !plot) {
-      throw Error('图表 XML 无法解析')
+      throw new PreviewError('图表 XML 无法解析')
     }
     const graphs = Array.from(plot.children).filter(n => n.localName.endsWith('Chart'))
     const line = graphs[0]
     const axis = child(plot, 'valAx')
     if (
       graphs.length !== 1 ||
-      line.localName !== 'lineChart' ||
+      line?.localName !== 'lineChart' ||
       (val(line, 'grouping') || 'standard') !== 'standard' ||
       child(child(axis, 'scaling'), 'logBase')
     ) {
-      throw Error('暂不支持此类图表，当前支持普通折线图')
+      throw new PreviewError('暂不支持此类图表，当前支持普通折线图')
     }
     const categories: (string | null)[] = []
     const series: Series[] = []
@@ -123,7 +125,7 @@ export function readChart(bytes: Uint8Array, warnings: Set<string>): Chart | und
         continue
       }
       if (++count > 16) {
-        throw Error('折线图系列过多')
+        throw new PreviewError('折线图系列过多')
       }
       const values = points(child(node, 'val'), true)
       if (!values.some(Number.isFinite)) {
@@ -142,16 +144,14 @@ export function readChart(bytes: Uint8Array, warnings: Set<string>): Chart | und
       const name =
         label(first(child(node, 'tx'), 'v')?.textContent) || '系列 ' + (series.length + 1)
       const rgb = first(child(child(node, 'spPr'), 'ln'), 'srgbClr')?.getAttribute('val')
-      const color = /^[a-f0-9]{6}$/i.test(rgb ?? '')
-        ? '#' + rgb
-        : palette[series.length % palette.length]
+      const color = /^[a-f0-9]{6}$/i.test(rgb ?? '') ? '#' + rgb : seriesColor(series.length)
       series.push({ name, color, values })
     }
     if (!series.length) {
-      throw Error('折线图缺少可用的数值缓存，已跳过对应系列')
+      throw new PreviewError('折线图缺少可用的数值缓存，已跳过对应系列')
     }
     if (categories.length * series.length > 30000) {
-      throw Error('折线图数据点过多')
+      throw new PreviewError('折线图数据点过多')
     }
     if (missingCategories && categories.includes(null)) {
       warnings.add('折线图缺少分类缓存，已用序号代替')
@@ -172,9 +172,7 @@ export function readChart(bytes: Uint8Array, warnings: Set<string>): Chart | und
       ...scale(axis, series),
     }
   } catch (error) {
-    warnings.add(
-      error instanceof Error && /[一-龥]/.test(error.message) ? error.message : '图表 XML 无法解析',
-    )
+    warnings.add(error instanceof PreviewError ? error.message : '图表 XML 无法解析')
   }
 }
 
@@ -231,7 +229,7 @@ export function paintChart(
   }
   const stride = Math.max(1, Math.ceil((50 * categories.length) / (right - left)))
   for (let i = 0; i < categories.length; i += stride) {
-    ctx.fillText(categories[i], px(i), bottom + 13, 48)
+    ctx.fillText(categories[i] ?? '', px(i), bottom + 13, 48)
   }
   ctx.textAlign = 'right'
   ctx.lineWidth = 1

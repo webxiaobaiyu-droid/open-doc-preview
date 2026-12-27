@@ -3,6 +3,7 @@ import { xlsSample } from '../examples/xls.mjs'
 import { openCfb } from '../web/cfb.js'
 import { parseXls } from '../web/xls.js'
 import { makeCfb } from './cfb.mjs'
+import { bof, eof, file, words, record } from './xls-sample.mjs'
 
 const names = ['客流记录', '点位说明']
 
@@ -38,28 +39,7 @@ function checkSample() {
   assert.equal(notes.merges.length, 12)
 }
 
-export function words(...values) {
-  const out = Buffer.alloc(values.length * 2)
-  values.forEach((value, i) => out.writeUInt16LE(value, i * 2))
-  return out
-}
-
-export function record(id, ...parts) {
-  const data = Buffer.concat(parts)
-  return Buffer.concat([words(id, data.length), data])
-}
-
-const bof = type => record(0x0809, words(0x0600, type), Buffer.alloc(12))
-const eof = record(0x000a)
 const label = (r, c, i) => record(0x00fd, words(r, c, 0, i, 0))
-
-// 合成难以通过常规界面构造的续接记录和异常边界，仍走完整的 CFB、BIFF 入口。
-export function file(globals, cells = []) {
-  const tab = record(0x0085, Buffer.alloc(6), Buffer.from([1, 0, 65]))
-  const head = Buffer.concat([bof(5), ...globals, tab, eof])
-  head.writeUInt32LE(head.length, head.length - tab.length)
-  return makeCfb({ Book: Buffer.concat([head, bof(16), ...cells, eof]) })
-}
 
 function checkRecords() {
   const sst = record(0x00fc, words(2, 0, 2, 0, 4), Buffer.from([8, 1, 0, 65, 66]))

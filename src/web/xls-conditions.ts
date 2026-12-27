@@ -1,3 +1,4 @@
+import { cellPosition } from './sheet.js'
 import type { Book } from './xls.js'
 import type { Cells, Entry, Cell, CellStyle } from './sheet.js'
 import { u16, u32, shortString } from './xls-binary.js'
@@ -152,8 +153,7 @@ export function conditionReader(book: Book, cells: Cells) {
       }
       // 按已有单元格遍历，整列规则无需物化空白格。多个规则共享小写文本及位置。
       entries ??= Array.from(cells, ([key, cell]) => {
-        const [r, c] = key.split(',').map(Number)
-        return { r, c, cell, value: cell.number ?? cell.text.toLowerCase() }
+        return { ...cellPosition(key), cell, value: cell.number ?? cell.text.toLowerCase() }
       })
       for (const { r, c, cell, value } of entries) {
         if (matched.has(cell) || !cell.text) {

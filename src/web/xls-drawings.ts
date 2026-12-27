@@ -1,6 +1,8 @@
+import { PreviewError } from './errors.js'
 import type { Chart } from './model.js'
 import type { Book, Tab } from './xls.js'
 import type { Cells, Drawing } from './sheet.js'
+import { drawingAxis } from './sheet.js'
 import { blip, properties } from './officeart.js'
 import { u16, u32 } from './xls-binary.js'
 import { chartReader } from './xls-charts.js'
@@ -35,8 +37,9 @@ function fragments(type: number, book: Book) {
       return length
     },
     bytes() {
-      if (parts.length === 1) {
-        return parts[0]
+      const first = parts[0]
+      if (parts.length === 1 && first) {
+        return first
       }
       const bytes = new Uint8Array(length)
       let at = 0
@@ -113,13 +116,10 @@ export function pictureReader(book: Book) {
 
 // 锚点横向为列宽的 1/1024，纵向为行高的 1/256。只累计到实际引用的行列。
 function axis(sizes: number[], fallback: number, divisor: number) {
-  const offsets = [0]
+  const offsets = drawingAxis(sizes, fallback)
   return (data: DataView, at: number) => {
     const i = u16(data, at)
-    while (offsets.length <= i) {
-      offsets.push(offsets.at(-1)! + (sizes[offsets.length - 1] ?? fallback))
-    }
-    return offsets[i] + ((sizes[i] ?? fallback) * data.getInt16(at + 2, true)) / divisor
+    return offsets.at(i) + ((sizes[i] ?? fallback) * data.getInt16(at + 2, true)) / divisor
   }
 }
 
@@ -169,9 +169,7 @@ export function drawingReader(book: Book, tab: Tab, cells: Cells) {
       }
     } catch (error) {
       book.warnings.add(
-        error instanceof Error && error.message.startsWith('XLS ')
-          ? error.message
-          : '部分 XLS 图表数据损坏，已省略',
+        error instanceof PreviewError ? error.message : '部分 XLS 图表数据损坏，已省略',
       )
       chart = undefined
     }

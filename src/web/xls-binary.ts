@@ -1,9 +1,10 @@
+import { PreviewError } from './errors.js'
 export const u16 = (data: DataView, at = 0) => data.getUint16(at, true)
 export const u32 = (data: DataView, at = 0) => data.getUint32(at, true)
 
 export function requireValid(valid: unknown): asserts valid {
   if (!valid) {
-    throw Error('XLS 工作簿记录损坏或不完整')
+    throw new PreviewError('XLS 工作簿记录损坏或不完整')
   }
 }
 

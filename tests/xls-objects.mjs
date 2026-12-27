@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { openCfb } from '../web/cfb.js'
 import { parseXls } from '../web/xls.js'
 import { makeCfb } from './cfb.mjs'
-import { file, words, record } from './xls.mjs'
+import { file, words, record } from './xls-sample.mjs'
 
 // 实际由 Calc 导出的 BIFF8 文件，含跨 Continue 的图片、两个对它的引用、同表折线图与两条 CF 规则。
 const source = readFileSync(new URL('../examples/objects.xls', import.meta.url))

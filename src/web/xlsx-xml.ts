@@ -59,7 +59,7 @@ function relationships(root: NodeRef, dir: string) {
 
 function cellAddress(ref: string | null | undefined) {
   const match = /^\$?([A-Z]{1,3})\$?([1-9]\d{0,6})$/i.exec(ref ?? '')
-  if (!match) {
+  if (!match?.[1] || !match[2]) {
     return undefined
   }
   // 列标按 A=1、Z=26、AA=27 累加，返回时行号和列号都转为从 0 开始。

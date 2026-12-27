@@ -1,7 +1,8 @@
+import { PreviewError } from './errors.js'
 import type { Series } from './model.js'
 import type { Book, Tab } from './xls.js'
 import type { Cells } from './sheet.js'
-import { scale } from './chart.js'
+import { scale, seriesColor } from './chart.js'
 import { u16, shortString, characters } from './xls-binary.js'
 
 type Range = ReturnType<typeof localRange>
@@ -17,7 +18,6 @@ interface CachedSeries {
 
 const missing = 'XLS 折线图缺少可用的数值缓存，已跳过对应系列'
 const unsupported = 'XLS 图表类型暂不支持，目前仅显示普通折线图'
-const colors = ['#4472C4', '#ED7D31', '#70AD47', '#8064A2', '#5B9BD5', '#C45353']
 
 // BIFF8 允许同表图表省略独立的 SERIESDATA。只识别当前表内单行或单列的
 // 绝对区域引用，直接取已保存的值，不执行公式，也不读取外部工作簿。
@@ -70,7 +70,7 @@ export function chartReader(book: Book, tab: Tab, cells: Cells) {
       }
     } else if (id === 0x1003) {
       if (series.length >= 16) {
-        throw Error('XLS 折线图系列过多')
+        throw new PreviewError('XLS 折线图系列过多')
       }
       current = { level, values: [], labels: [], sources: [] }
       series.push(current)
@@ -99,20 +99,20 @@ export function chartReader(book: Book, tab: Tab, cells: Cells) {
       legend = true
     } else if (id === 0x1018) {
       if (line || u16(data) & 3) {
-        throw Error(unsupported)
+        throw new PreviewError(unsupported)
       }
       line = true
     } else if (
       [0x1017, 0x1019, 0x101a, 0x101b, 0x103a, 0x103e, 0x103f, 0x1040, 0x104a, 0x1061].includes(id)
     ) {
-      throw Error(unsupported)
+      throw new PreviewError(unsupported)
     } else if (id === 0x1065) {
       section = u16(data)
     } else if ((section === 1 || section === 2) && (id === 0x0203 || id === 0x0204)) {
       const s = series[u16(data, 2)]
       const i = u16(data)
       if (!s || i >= 10000) {
-        throw Error('XLS 折线图缓存编号异常')
+        throw new PreviewError('XLS 折线图缓存编号异常')
       }
       length = Math.max(length, i + 1)
       if (id === 0x0203) {
@@ -132,19 +132,19 @@ export function chartReader(book: Book, tab: Tab, cells: Cells) {
 
   function finish() {
     if (!line) {
-      throw Error(unsupported)
+      throw new PreviewError(unsupported)
     }
     if (!length || !series.length) {
-      throw Error(missing)
+      throw new PreviewError(missing)
     }
     const count = length * series.length
     if (length > 10000 || count > 30000 || (book.pointBudget -= count) < 0) {
-      throw Error('XLS 折线图数据点过多')
+      throw new PreviewError('XLS 折线图数据点过多')
     }
-    const categories: (string | undefined)[] = Array(length)
+    const categories: (string | undefined)[] = Array<string | undefined>(length)
     const lines: Series[] = []
     for (const [i, s] of series.entries()) {
-      const values: (number | null)[] = Array(length).fill(null)
+      const values: (number | null)[] = Array<number | null>(length).fill(null)
       const [name, numbers, labels] = s.sources
       for (let j = 0; j < length; j++) {
         values[j] = s.values.length
@@ -161,7 +161,7 @@ export function chartReader(book: Book, tab: Tab, cells: Cells) {
       }
       lines.push({
         name: s.name || saved(cells, name, 0)?.text?.slice(0, 128) || '系列 ' + (i + 1),
-        color: s.color || colors[i % colors.length],
+        color: s.color || seriesColor(i),
         values,
       })
     }

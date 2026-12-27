@@ -83,55 +83,61 @@ function dateText(value: number, format: string, date1904: boolean) {
   const second = date.getUTCSeconds()
   const twelve = /AM\/PM/i.test(format)
   let previous = ''
-  return format.replace(/"[^"]*"|\\.|AM\/PM|\[[hms]\]|y+|m+|d+|h+|s+|\.0+/gi, (token, index) => {
-    if (token.startsWith('"')) {
-      return token.slice(1, -1)
-    }
-    if (token.startsWith('\\')) {
-      return token.slice(1)
-    }
-    const len = token.length
-    const key = token[0].toLowerCase()
-    const last = previous
-    previous = key === '[' ? token[1].toLowerCase() : key
-    if (key === '[') {
-      const units = previous === 'h' ? 24 : previous === 'm' ? 1440 : 86400
-      return String(Math.floor(value * units + 1e-8))
-    }
-    if (key === 'y') {
-      return len <= 2 ? pad(year % 100, 2) : String(year)
-    }
-    if (key === 'd') {
-      if (len <= 2) {
-        return pad(day, len)
+  return format.replace(
+    /"[^"]*"|\\.|AM\/PM|\[[hms]\]|y+|m+|d+|h+|s+|\.0+/gi,
+    (token, index: number) => {
+      if (token.startsWith('"')) {
+        return token.slice(1, -1)
       }
-      const name = dayNames[date.getUTCDay()]
-      return len === 3 ? name.slice(0, 3) : name
-    }
-    if (key === 'h') {
-      return pad(twelve ? hour % 12 || 12 : hour, len)
-    }
-    if (key === 'm') {
-      // m 跟在小时后或出现在 :ss 前时表示分钟，其余情况表示月份。
-      const isMinute = last === 'h' || /^\s*:\s*s/i.test(format.slice(index + len))
-      if (isMinute || len < 3) {
-        return pad(isMinute ? minute : month, len)
+      if (token.startsWith('\\')) {
+        return token.slice(1)
       }
-      const name = monthNames[month - 1]
-      return len === 3 ? name.slice(0, 3) : len === 5 ? name[0] : name
-    }
-    if (key === 's') {
-      return pad(second, len)
-    }
-    if (key === '.') {
-      return '.' + pad(date.getUTCMilliseconds(), 3).slice(0, len - 1)
-    }
-    return hour < 12 ? 'AM' : 'PM'
-  })
+      const len = token.length
+      const key = token.charAt(0).toLowerCase()
+      const last = previous
+      previous = key === '[' ? token.charAt(1).toLowerCase() : key
+      if (key === '[') {
+        const units = previous === 'h' ? 24 : previous === 'm' ? 1440 : 86400
+        return String(Math.floor(value * units + 1e-8))
+      }
+      if (key === 'y') {
+        return len <= 2 ? pad(year % 100, 2) : String(year)
+      }
+      if (key === 'd') {
+        if (len <= 2) {
+          return pad(day, len)
+        }
+        const name = dayNames[date.getUTCDay()] ?? String(day)
+        return len === 3 ? name.slice(0, 3) : name
+      }
+      if (key === 'h') {
+        return pad(twelve ? hour % 12 || 12 : hour, len)
+      }
+      if (key === 'm') {
+        // m 跟在小时后或出现在 :ss 前时表示分钟，其余情况表示月份。
+        const isMinute = last === 'h' || /^\s*:\s*s/i.test(format.slice(index + len))
+        if (isMinute || len < 3) {
+          return pad(isMinute ? minute : month, len)
+        }
+        const name = monthNames[month - 1] ?? String(month)
+        return len === 3 ? name.slice(0, 3) : len === 5 ? name.charAt(0) : name
+      }
+      if (key === 's') {
+        return pad(second, len)
+      }
+      if (key === '.') {
+        return '.' + pad(date.getUTCMilliseconds(), 3).slice(0, len - 1)
+      }
+      return hour < 12 ? 'AM' : 'PM'
+    },
+  )
 }
 
 function unquote(literal: string) {
-  return literal.replace(/"([^"]*)"|\\(.)/g, (_, text, escaped) => text ?? escaped)
+  return literal.replace(
+    /"([^"]*)"|\\(.)/g,
+    (_, text?: string, escaped?: string) => text ?? escaped ?? '',
+  )
 }
 
 export function formatNumber(
@@ -177,17 +183,17 @@ export function formatNumber(
   }
   const prefix = unquote(format.slice(0, match.index))
   const suffix = unquote(format.slice(match.index + match[0].length))
-  const [pattern, exp] = match[0].split(/E[+-]/i)
-  const [whole, fraction = ''] = pattern.split('.')
+  const [pattern = '', exp] = match[0].split(/E[+-]/i)
+  const [whole = '', fraction = ''] = pattern.split('.')
   const number = Math.abs(value) * (/%/.test(fields) ? 100 : 1)
   const sign = value < 0 && section === 0 ? '-' : ''
   const decimals = Math.min(20, fraction.length)
   let text
   if (exp) {
-    const [mantissa, exponent] = number.toExponential(decimals).split('e')
+    const [mantissa, exponent = '0'] = number.toExponential(decimals).split('e')
     text = mantissa + 'E' + (+exponent < 0 ? '-' : '+') + pad(Math.abs(+exponent), exp.length)
   } else {
-    let [integer, digits = ''] = number.toFixed(decimals).split('.')
+    let [integer = '', digits = ''] = number.toFixed(decimals).split('.')
     integer = pad(integer, whole.replace(/[^0]/g, '').length)
     if (whole.includes(',')) {
       integer = integer.replace(/\B(?=(\d{3})+(?!\d))/g, ',')

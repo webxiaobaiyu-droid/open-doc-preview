@@ -70,13 +70,14 @@ export function cellComparison(
     between: v => v >= a && b !== undefined && v <= b,
     notBetween: v => v < a || (b !== undefined && v > b),
   }
-  if (!Object.hasOwn(operations, operator)) {
+  const operation = Object.hasOwn(operations, operator) && operations[operator]
+  if (!operation) {
     return
   }
   if (['between', 'notBetween'].includes(operator) && typeof a !== typeof b) {
     return
   }
-  return (v: Value) => typeof v === typeof a && operations[operator](v)
+  return (v: Value) => typeof v === typeof a && operation(v)
 }
 
 function predicate(rule: Element, values: Value[]) {
@@ -103,6 +104,9 @@ function predicate(rule: Element, values: Value[]) {
       .sort((a, b) => (bottom ? a - b : b - a))
     const n = flag(attr(rule, 'percent')) ? Math.ceil((sorted.length * rank) / 100) : rank
     const threshold = sorted[clamp(n, 1, sorted.length) - 1]
+    if (threshold === undefined) {
+      return () => false
+    }
     return (v: Value) =>
       typeof v === 'number' && Number.isFinite(v) && (bottom ? v <= threshold : v >= threshold)
   }
@@ -126,7 +130,10 @@ function predicate(rule: Element, values: Value[]) {
 
 function threshold(node: Element, sorted: number[]) {
   const min = sorted[0]
-  const max = sorted.at(-1)!
+  const max = sorted.at(-1)
+  if (min === undefined || max === undefined) {
+    return
+  }
   const type = attr(node, 'type')
   if (type === 'min') {
     return min
@@ -145,7 +152,11 @@ function threshold(node: Element, sorted: number[]) {
   }
   if (type === 'percentile') {
     const i = (sorted.length - 1) * p
-    return sorted[Math.floor(i)] + (sorted[Math.ceil(i)] - sorted[Math.floor(i)]) * (i % 1)
+    const left = sorted[Math.floor(i)]
+    const right = sorted[Math.ceil(i)]
+    if (left !== undefined && right !== undefined) {
+      return left + (right - left) * (i % 1)
+    }
   }
 }
 
@@ -173,24 +184,39 @@ function visualRule(node: Element, values: Value[], color: Color) {
     return () => undefined
   }
   const stops = list(node, 'cfvo').map(item => threshold(item, sorted) ?? NaN)
-  if (!stops.every((stop, i) => Number.isFinite(stop) && (!i || stop >= stops[i - 1]))) {
+  // 色阶需要两个或三个递增的阈值，数据条只接受两个。先校验再创建每格复用的插值函数。
+  const [low, middle, high] = stops
+  if (
+    low === undefined ||
+    middle === undefined ||
+    !stops.every(Number.isFinite) ||
+    low > middle ||
+    (high !== undefined && middle > high)
+  ) {
     return
   }
   const colors = list(node, 'color').map(color)
-  if (!colors.every((c): c is string => !!c)) {
+  const [first, second, third] = colors
+  if (!first) {
     return
   }
   if (node.localName === 'colorScale') {
-    if (![2, 3].includes(stops.length) || colors.length !== stops.length) {
+    if (
+      !second ||
+      stops.length > 3 ||
+      colors.length !== stops.length ||
+      (high !== undefined && !third)
+    ) {
       return
     }
     return (v: Value) => {
       if (typeof v !== 'number' || !Number.isFinite(v)) {
         return
       }
-      const i = stops.length === 3 && v > stops[1] ? 1 : 0
-      const p = clamp((v - stops[i]) / (stops[i + 1] - stops[i] || 1), 0, 1)
-      return { fill: mix(colors[i], colors[i + 1], p) }
+      if (high !== undefined && third && v > middle) {
+        return { fill: mix(second, third, clamp((v - middle) / (high - middle || 1), 0, 1)) }
+      }
+      return { fill: mix(first, second, clamp((v - low) / (middle - low || 1), 0, 1)) }
     }
   }
   if (stops.length !== 2 || colors.length !== 1) {
@@ -199,14 +225,14 @@ function visualRule(node: Element, values: Value[], color: Color) {
   const min = clamp(number(node, 'minLength', 10), 0, 100) / 100
   const max = clamp(number(node, 'maxLength', 90), min * 100, 100) / 100
   const hideValue = ['0', 'false'].includes(attr(node, 'showValue') ?? '')
-  const fraction = (n: number) => clamp((n - stops[0]) / (stops[1] - stops[0] || 1), 0, 1)
+  const fraction = (n: number) => clamp((n - low) / (middle - low || 1), 0, 1)
   const start = fraction(0)
   return (v: Value) => {
     if (typeof v !== 'number' || !Number.isFinite(v)) {
       return
     }
     const end = clamp(start + Math.sign(v) * min + (fraction(v) - start) * (max - min), 0, 1)
-    return { bar: { color: colors[0], start, end, hideValue } }
+    return { bar: { color: first, start, end, hideValue } }
   }
 }
 

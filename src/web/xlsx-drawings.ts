@@ -1,5 +1,7 @@
+import { PreviewError } from './errors.js'
 import type { Picture, Chart } from './model.js'
 import type { Archive, SheetPart } from './xlsx.js'
+import { drawingAxis } from './sheet.js'
 import { readChart } from './chart.js'
 import { child, maxCols, maxRows, number, refId, relationships } from './xlsx-xml.js'
 
@@ -13,29 +15,18 @@ const rels = (path: string) => dir(path) + '_rels/' + path.slice(dir(path).lengt
 
 // 按需累加行高或列宽，把锚点转换为网格坐标。隐藏行列的尺寸为 0，必须保留。
 function axis(sizes: number[], fallback: number, limit: number, name: string) {
-  const offsets = [0]
-
-  function advance() {
-    const i = offsets.length - 1
-    offsets.push(offsets[i] + (sizes[i] ?? fallback))
-  }
+  const offsets = drawingAxis(sizes, fallback)
 
   function at(marker: Element | undefined) {
     const index = Number(child(marker, name)?.textContent)
     if (!Number.isInteger(index) || index < 0 || index >= limit) {
       return NaN
     }
-    while (offsets.length <= index) {
-      advance()
-    }
-    return offsets[index] + Number(child(marker, name + 'Off')?.textContent || 0) / emu
+    return offsets.at(index) + Number(child(marker, name + 'Off')?.textContent || 0) / emu
   }
 
   function cover(pixel: number) {
-    while (offsets.length <= limit && offsets.at(-1)! < pixel) {
-      advance()
-    }
-    return offsets.length - 1
+    return offsets.cover(pixel, limit)
   }
 
   return { at, cover }
@@ -99,7 +90,7 @@ export function readDrawings(
     const rows = axis(sheet.heights, defaultHeight, maxRows, 'row')
     for (const anchor of drawing?.children ?? []) {
       if (--budget < 0) {
-        throw Error('工作簿图形过多')
+        throw new PreviewError('工作簿图形过多')
       }
       const pic = child(anchor, 'pic')
       const blip = child(child(pic, 'blipFill'), 'blip')
