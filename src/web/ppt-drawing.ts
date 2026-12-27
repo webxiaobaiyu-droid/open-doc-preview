@@ -1,3 +1,4 @@
+import { PreviewError } from './errors.js'
 import type { Page, Picture, Box, Space } from './model.js'
 import type { Stream, PptRecord, PptBudget } from './ppt.js'
 import { blip, properties } from './officeart.js'
@@ -244,7 +245,7 @@ export function slideDrawing(
   }
   function visit(container: PptRecord, parent: Space | undefined, depth: number) {
     if (depth > 32) {
-      throw Error('PPT 组合图形嵌套过深')
+      throw new PreviewError('PPT 组合图形嵌套过深')
     }
     const start = page.rows.length
     let group
@@ -257,7 +258,7 @@ export function slideDrawing(
         continue
       }
       if (++budget.objects > 20000) {
-        throw Error('PPT 图形对象超过 2 万个')
+        throw new PreviewError('PPT 图形对象超过 2 万个')
       }
       const art = readShape(stream, item, parent, warnings)
       const { flags, props, box, hidden } = art

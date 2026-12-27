@@ -1,3 +1,4 @@
+import { PreviewError } from './errors.js'
 import type { Page, Presentation, Box, Line, Run, Engine } from './model.js'
 import { openCfb } from './cfb.js'
 import { checkFileSize } from './file-limits.js'
@@ -30,7 +31,7 @@ interface TextBlock {
 // MS-PPT 的记录头占 8 字节。recLen 不含记录头，子记录不能跨过父记录的末尾。
 function check(valid: unknown): asserts valid {
   if (!valid) {
-    throw Error('PPT 演示文稿损坏，记录或幻灯片引用无效')
+    throw new PreviewError('PPT 演示文稿损坏，记录或幻灯片引用无效')
   }
 }
 
@@ -40,7 +41,7 @@ function records(bytes: Uint8Array) {
   let remaining = 150000
   function at(offset: number, limit = bytes.length) {
     if (--remaining < 0) {
-      throw Error('PPT 记录过多')
+      throw new PreviewError('PPT 记录过多')
     }
     const start = offset + 8
     check(start <= limit)
@@ -73,7 +74,7 @@ function directory(user: Uint8Array, stream: Stream) {
   check(current.type === 4086 && current.length >= 20)
   const token = header.u32(current.start + 4)
   if (token === 0xf3d1c4df) {
-    throw Error('暂不支持加密的 PPT 文件')
+    throw new PreviewError('暂不支持加密的 PPT 文件')
   }
   check(token === 0xe391c05f)
   const { at, u32 } = stream
@@ -87,10 +88,10 @@ function directory(user: Uint8Array, stream: Stream) {
     const { start, length } = record
     check(record.type === 4085 && length >= 28)
     if (length >= 32 && u32(start + 28)) {
-      throw Error('暂不支持加密的 PPT 文件')
+      throw new PreviewError('暂不支持加密的 PPT 文件')
     }
     if (++revisions > 256) {
-      throw Error('PPT 保存版本过多')
+      throw new PreviewError('PPT 保存版本过多')
     }
     documentId ??= u32(start + 16)
     const table = at(u32(start + 12), edit)
@@ -105,7 +106,7 @@ function directory(user: Uint8Array, stream: Stream) {
       check(count && id && i + count * 4 <= table.end)
       remaining -= count
       if (remaining < 0) {
-        throw Error('PPT 对象引用过多')
+        throw new PreviewError('PPT 对象引用过多')
       }
       for (let n = 0; n < count; n++, i += 4) {
         if (!offsets.has(id + n)) {
@@ -135,15 +136,16 @@ function textRecord(stream: Stream, record: PptRecord, boxes: TextBox[], budget:
   if (type === 3999) {
     check(length === 4)
     if (++budget.boxes > 15000) {
-      throw Error('PPT 文本框过多')
+      throw new PreviewError('PPT 文本框过多')
     }
     const kind = stream.u32(start)
     boxes.push({ title: kind === 0 || kind === 6, text: '' })
   } else if (type === 4000 || type === 4008) {
-    check(boxes.length && (type === 4008 || length % 2 === 0))
+    const box = boxes.at(-1)
+    check(box && (type === 4008 || length % 2 === 0))
     budget.units += type === 4008 ? length : length / 2
     if (budget.units > 300000) {
-      throw Error('PPT 文本过长')
+      throw new PreviewError('PPT 文本过长')
     }
     const bytes = stream.bytes.subarray(start, end)
     let text = ''
@@ -155,7 +157,7 @@ function textRecord(stream: Stream, record: PptRecord, boxes: TextBox[], budget:
         text += String.fromCharCode(...bytes.subarray(i, i + 4096))
       }
     }
-    boxes.at(-1)!.text += text
+    box.text += text
   }
 }
 
@@ -183,11 +185,14 @@ function slideList(stream: Stream, document: PptRecord, budget: PptBudget) {
       if (record.type === 1011) {
         check(record.length >= 20)
         if (slides.length >= 300) {
-          throw Error('PPT 最多支持 300 页')
+          throw new PreviewError('PPT 最多支持 300 页')
         }
         slides.push({ id: stream.u32(record.start), outline: [] })
-      } else if (slides.length) {
-        textRecord(stream, record, slides.at(-1)!.outline, budget)
+      } else {
+        const slide = slides.at(-1)
+        if (slide) {
+          textRecord(stream, record, slide.outline, budget)
+        }
       }
     }
   }
@@ -209,9 +214,10 @@ function readBoxes(
       if (record.type === 3998) {
         check(record.length === 4)
         const index = stream.u32(record.start)
-        check(index < outline.length && !referenced.has(index))
+        const box = outline[index]
+        check(box && !referenced.has(index))
         referenced.add(index)
-        boxes.push({ ...outline[index] })
+        boxes.push({ ...box })
       } else {
         textRecord(stream, record, boxes, budget)
       }
@@ -282,7 +288,7 @@ function positionText(
     const runs: Run[] = []
     for (const text of box.text.replace(/\r\n?/g, '\n').split(/[\n\v]/)) {
       if (++budget.lines > 30000) {
-        throw Error('PPT 段落过多')
+        throw new PreviewError('PPT 段落过多')
       }
       if (runs.length) {
         runs.push({ break: 'line' })
@@ -301,7 +307,7 @@ export function parsePpt(bytes: Uint8Array, engine: Engine = fallback()): Presen
   const source = file.get('PowerPoint Document')
   const user = file.get('Current User')
   if (!source || !user) {
-    throw Error('未找到 PPT 演示文稿，请检查文件格式和扩展名')
+    throw new PreviewError('未找到 PPT 演示文稿，请检查文件格式和扩展名')
   }
   const stream = records(source)
   const directoryIndex = directory(user, stream)

@@ -1,3 +1,4 @@
+import { PreviewError } from './errors.js'
 import type { TextStyle, Run, Box, Paragraph } from './model.js'
 import type { SlideContext, Color, SlideBudget } from './pptx.js'
 import { addLine, measureParagraph } from './text.js'
@@ -44,7 +45,7 @@ function paragraph(node: Element, defaults: Style, color: Color, budget: SlideBu
   for (const part of node.children) {
     if (part.localName === 'br') {
       if (++budget.breaks > 30000) {
-        throw Error('幻灯片换行过多')
+        throw new PreviewError('幻灯片换行过多')
       }
       runs.push({ break: 'line' })
     } else if (part.localName === 'r' || part.localName === 'fld') {
@@ -92,7 +93,7 @@ export function slideText(ctx: SlideContext, shape: Element, box: Box, type: str
   const cell = type === 'cell'
   const cellProps = cell ? child(shape, 'tcPr') : undefined
   const inset = (key: string, value: number) => {
-    const source = cell ? number(cellProps, 'mar' + key[0].toUpperCase(), value) : value
+    const source = cell ? number(cellProps, 'mar' + key.charAt(0).toUpperCase(), value) : value
     return clamp(number(props, key, source) / 9525, 0, 2000)
   }
   const left = inset('lIns', 91440)
@@ -104,7 +105,7 @@ export function slideText(ctx: SlideContext, shape: Element, box: Box, type: str
   let cursor = 0
   for (const para of list(body, 'p')) {
     if (++budget.paragraphs > 30000) {
-      throw Error('幻灯片段落过多')
+      throw new PreviewError('幻灯片段落过多')
     }
     const level = number(child(para, 'pPr'), 'lvl') + 1
     const defaults = child(styles, 'lvl' + level + 'pPr')
@@ -112,7 +113,7 @@ export function slideText(ctx: SlideContext, shape: Element, box: Box, type: str
     style.align = attr(defaults, 'algn') || base.align
     const p = paragraph(para, style, color, budget)
     if (!Number.isFinite(p.line + p.left + p.indent + p.before + p.after)) {
-      throw Error('幻灯片文字间距无效')
+      throw new PreviewError('幻灯片文字间距无效')
     }
     const { parts } = measureParagraph(p, width, engine, budget)
     cursor += p.before

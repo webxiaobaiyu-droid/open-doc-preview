@@ -15,6 +15,9 @@ export function rotateRows(page: Page, start: number, box: Box, degrees: number)
     .translate(-x, -y)
   for (let i = start; i < page.rows.length; i++) {
     const row = page.rows[i]
+    if (!row) {
+      continue
+    }
     const { a, b, c, d, e, f } = row.transform
       ? rotation.multiply(new DOMMatrix(row.transform))
       : rotation
@@ -32,7 +35,7 @@ export function slideFill(ctx: CanvasRenderingContext2D, { x, y, width, height, 
   const dy = Math.sin(angle) * (fill.scaled ? height : 1)
   const span = (Math.abs(dx * width) + Math.abs(dy * height)) / (2 * (dx * dx + dy * dy))
   if (!(width > 0 && height > 0 && Number.isFinite(span))) {
-    return fill.stops[0].color
+    return fill.stops[0]?.color ?? 'transparent'
   }
   const cx = x + width / 2
   const cy = y + height / 2

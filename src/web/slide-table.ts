@@ -1,3 +1,4 @@
+import { PreviewError } from './errors.js'
 import type { Box, PaintedCell } from './model.js'
 import type { SlideContext } from './pptx.js'
 import { attr, child, clamp, flag, list, number } from './xlsx-xml.js'
@@ -36,7 +37,7 @@ export function slideTable(ctx: SlideContext, table: Element, box: Box) {
   const width = columns.length
   ctx.budget.cells += width * rows.length
   if (ctx.budget.cells > 20000) {
-    throw Error('演示文稿表格超过 2 万格')
+    throw new PreviewError('演示文稿表格超过 2 万格')
   }
   const x = axis(columns, 'w', box.x, box.width)
   const y = axis(rows, 'h', box.y, box.height)
@@ -50,7 +51,7 @@ export function slideTable(ctx: SlideContext, table: Element, box: Box) {
   const cells: PaintedCell[] = []
   // 表格在形状树中的原位置铺底，文字紧随其后，确保后续图形能覆盖整个表格。
   ctx.page.rows.push({ y: box.y, height: box.height, baseline: box.y, cells, items: [] })
-  const owners: { right: number; bottom: number; cell: PaintedCell }[] = Array(rows.length * width)
+  const owners = Array<{ right: number; bottom: number; cell: PaintedCell }>(rows.length * width)
   for (const [r, row] of rows.entries()) {
     let c = 0
     for (const node of list(row, 'tc')) {
@@ -82,11 +83,19 @@ export function slideTable(ctx: SlideContext, table: Element, box: Box) {
       const right = c + span(node, 'gridSpan', width - c)
       const bottom = r + span(node, 'rowSpan', rows.length - r)
       // 只遍历尚未占用的范围，防止损坏的跨度互相覆盖或反复展开同一区域。
+      const left = x[c]
+      const top = y[r]
+      const endX = x[right]
+      const endY = y[bottom]
+      if (left === undefined || top === undefined || endX === undefined || endY === undefined) {
+        ctx.warnings.add('部分表格列数与网格不一致')
+        break
+      }
       const cell = {
-        x: x[c],
-        y: y[r],
-        width: x[right] - x[c],
-        height: y[bottom] - y[r],
+        x: left,
+        y: top,
+        width: endX - left,
+        height: endY - top,
         fill: ctx.fill(props),
         borders: {
           // 内侧默认线只从上方或左方绘制，以免分段的细线盖住相邻合并格的粗线。
