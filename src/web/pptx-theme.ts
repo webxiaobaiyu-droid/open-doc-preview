@@ -5,12 +5,12 @@ export type Color = ReturnType<typeof colors>
 
 interface Placeholder {
   type: string
-  transform?: Element
+  transform?: Element | undefined
 }
 
 export interface Template {
-  root?: Element
-  content?: Element
+  root?: Element | undefined
+  content?: Element | undefined
   byIndex: Map<number, Placeholder>
   byType: Map<string, Placeholder>
   links: ReturnType<typeof relationships>

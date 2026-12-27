@@ -1,6 +1,6 @@
 import type { Page, Box, Fill, Shape } from './model.js'
 
-type FilledBox = Box & { fill?: Fill | null }
+type FilledBox = Box & { fill?: Fill | null | undefined }
 
 // DrawingML 与 OfficeArt 的角度均以顺时针为正。组合旋转叠加在子对象的变换外层。
 export function rotateRows(page: Page, start: number, box: Box, degrees: number) {

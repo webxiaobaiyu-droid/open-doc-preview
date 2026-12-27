@@ -44,7 +44,7 @@ npm run dev
 
 ## 修改类型和行为
 
-TypeScript 对索引访问启用 `noUncheckedIndexedAccess`。读取二进制字段时先检查范围，区分必需字段截断与可选部件缺失。需要直接展示给用户的错误使用 [PreviewError](src/web/errors.ts)，将原始异常放在 `cause` 中。传给宿主的回执只包含 `name`、`code`、`message`。
+TypeScript 对索引访问启用 `noUncheckedIndexedAccess`，并启用 `exactOptionalPropertyTypes`：可选属性若要接受显式传入的 `undefined`，须在声明中写明 `| undefined`。读取二进制字段时先检查范围，区分必需字段截断与可选部件缺失。需要直接展示给用户的错误使用 [PreviewError](src/web/errors.ts)，将原始异常放在 `cause` 中。传给宿主的回执只包含 `name`、`code`、`message`。
 
 每个预览实例只注册一次宿主通信和窗口交互。一次打开持有自己的取消信号，共享内核下载绑定到实例。候选文档在 `prepare` 中完成排版、首页解码和回执构造，提交前出错或失效由打开流程释放。成功后由 `viewer` 接管并在切换、销毁时释放。不要让后台任务直接修改当前视图。修改这些边界时运行 `node tests/browser.mjs 视图集成 阅读生命周期 按需解码 分批排版` 和 `node tests/sdk-browser.mjs`。
 

@@ -9,10 +9,10 @@ import {
 } from '../sdk/index.js'
 
 export interface BindingProps extends DisplayOptions {
-  baseUrl?: ViewerOptions['baseUrl']
+  baseUrl?: ViewerOptions['baseUrl'] | undefined
   /** 更新时打开新文档，清空时取消正在读取的文件。 */
-  src?: PreviewSource | null
-  fileName?: string
+  src?: PreviewSource | null | undefined
+  fileName?: string | undefined
 }
 
 export interface DocPreviewHandle {

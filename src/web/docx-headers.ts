@@ -31,7 +31,7 @@ function prepareFields(root: Element) {
     node.replaceWith(run)
   }
   // 复杂域可以嵌套。每层在 separate 之前累积指令，在它之后跳过已识别域的旧结果。
-  const stack: { code: string; field?: string }[] = []
+  const stack: { code: string; field?: string | undefined }[] = []
   for (const run of root.getElementsByTagNameNS(ns, 'r')) {
     for (const node of [...run.children]) {
       const active = stack.at(-1)

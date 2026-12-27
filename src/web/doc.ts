@@ -53,9 +53,9 @@ function storyReader({
     const fields: {
       parent: boolean
       code: string
-      link?: string | null
+      link?: string | null | undefined
       toc: boolean
-      truncated?: boolean
+      truncated?: boolean | undefined
     }[] = []
     let hidden = false
     let link: string | null | undefined

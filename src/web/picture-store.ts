@@ -7,7 +7,7 @@ type Targets = Map<Picture, Size>
 
 interface Job {
   images: Picture[]
-  targets?: Targets
+  targets?: Targets | undefined
   next: number
   done: Callback
 }

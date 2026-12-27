@@ -13,8 +13,8 @@ interface Art {
   text: PptRecord[]
   flags: number
   type: number
-  box?: Box
-  origin?: Box
+  box?: Box | undefined
+  origin?: Box | undefined
   angle: number
   hidden: boolean
 }

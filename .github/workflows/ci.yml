@@ -7,6 +7,11 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  # PR 上只保留最新一次运行。其他事件按 run_id 分组，不与 Pages 自身的排队冲突。
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   checks:
     runs-on: ubuntu-latest
@@ -42,6 +47,10 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             examples/integration/package-lock.json
+      - uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - run: npm ci
       - run: npx playwright-core install --no-shell chromium firefox webkit
       - run: rustup target add wasm32-unknown-unknown

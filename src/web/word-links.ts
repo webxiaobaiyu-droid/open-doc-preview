@@ -5,11 +5,11 @@ type Attr = (node: Element, name: string) => string | null | undefined
 
 interface Frame {
   code: string
-  result?: boolean
-  link?: string | null
-  toc?: boolean
-  reference?: boolean
-  complex?: boolean
+  result?: boolean | undefined
+  link?: string | null | undefined
+  toc?: boolean | undefined
+  reference?: boolean | undefined
+  complex?: boolean | undefined
 }
 
 // 只识别文档内的书签名。URL、路径、带目标文档的 HYPERLINK 均不参与定位。

@@ -30,21 +30,21 @@ export interface DisplayOptions {
 
 export interface ViewerOptions extends DisplayOptions {
   /** 部署后的预览页地址，例如 /preview/index.html。 */
-  baseUrl?: string
-  title?: string
+  baseUrl?: string | undefined
+  title?: string | undefined
   /** 等待 iframe 就绪的毫秒数，默认 15000。 */
-  readyTimeout?: number
+  readyTimeout?: number | undefined
 }
 
 export interface OpenOptions {
   /** 包括扩展名。无名 Blob、字节和无扩展名的下载地址需指定。 */
-  fileName?: string
+  fileName?: string | undefined
   /** 由预览页请求远程文档时发送的字符串请求头。 */
-  headers?: Record<string, string>
+  headers?: Record<string, string> | undefined
   /** 远程请求的凭据策略，默认 omit。 */
-  credentials?: RequestCredentials
+  credentials?: RequestCredentials | undefined
   /** 读取超时毫秒数。0 或省略表示不设超时。 */
-  timeout?: number
+  timeout?: number | undefined
 }
 
 export interface PreviewError extends Error {

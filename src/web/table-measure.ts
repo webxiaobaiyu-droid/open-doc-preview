@@ -7,7 +7,7 @@ interface Position {
   colSpan: number
   start: number
   end: number
-  borders?: Borders
+  borders?: Borders | undefined
 }
 
 export interface CellLine extends Line {
@@ -25,14 +25,14 @@ export interface Cell extends Position {
   lines: CellLine[]
   inset: number
   contentHeight: number
-  mergeOffset?: number
-  continuations?: Borders[]
-  align?: string
-  fill?: string
+  mergeOffset?: number | undefined
+  continuations?: Borders[] | undefined
+  align?: string | undefined
+  fill?: string | undefined
 }
 
 interface Row {
-  header?: boolean
+  header?: boolean | undefined
   exact: boolean
   bottom: number
   height: number
@@ -52,9 +52,9 @@ export interface MeasuredTable {
   groups: Group[]
   count: number
   headerHeight: number
-  floating?: Table['floating']
-  frame?: Borders & { top: Stroke; bottom: Stroke }
-  borders?: Borders
+  floating?: Table['floating'] | undefined
+  frame?: (Borders & { top: Stroke; bottom: Stroke }) | undefined
+  borders?: Borders | undefined
   pageBreakBefore?: never
   before?: never
 }

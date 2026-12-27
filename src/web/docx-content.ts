@@ -20,8 +20,8 @@ type Links = ReturnType<typeof wordLinks>
 
 // 样式表只读。编号、书签及图片引用各自跟随当前部件的遍历顺序。
 type ContentContext = ReturnType<typeof readStyles> & {
-  links?: Links
-  numbering?: ReturnType<typeof numberingReader>
+  links?: Links | undefined
+  numbering?: ReturnType<typeof numberingReader> | undefined
   pictures: Pick<ReturnType<typeof pictureReader>, 'read'>
 }
 

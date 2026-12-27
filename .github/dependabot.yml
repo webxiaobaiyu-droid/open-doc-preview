@@ -1,0 +1,23 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      npm-tooling:
+        patterns: ['*']
+  - package-ecosystem: npm
+    directory: /examples/integration
+    schedule:
+      interval: monthly
+    groups:
+      integration-examples:
+        patterns: ['*']
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ['*']

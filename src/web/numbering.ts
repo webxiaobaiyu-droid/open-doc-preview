@@ -11,16 +11,16 @@ interface Readers {
 
 export interface Level {
   start: number
-  restart?: number
-  format?: string
+  restart?: number | undefined
+  format?: string | undefined
   pattern?: AttrValue
   style?: AttrValue
-  legal?: boolean
+  legal?: boolean | undefined
   suffix: string
-  tab?: number
+  tab?: number | undefined
   align?: AttrValue
   paragraph: ParagraphStyle
-  text?: TextStyle
+  text?: TextStyle | undefined
 }
 
 export interface List {

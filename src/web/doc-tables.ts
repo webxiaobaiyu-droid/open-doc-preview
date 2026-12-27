@@ -19,14 +19,14 @@ interface RowFormat {
   borders: Borders
   colors: Uint8Array[]
   shading: (string | undefined)[]
-  definition?: Uint8Array
-  height?: number
-  header?: boolean
-  align?: string
-  indent?: number
-  halfGap?: number
-  x?: number
-  y?: number
+  definition?: Uint8Array | undefined
+  height?: number | undefined
+  header?: boolean | undefined
+  align?: string | undefined
+  indent?: number | undefined
+  halfGap?: number | undefined
+  x?: number | undefined
+  y?: number | undefined
 }
 
 const sides = ['top', 'left', 'bottom', 'right'] as const

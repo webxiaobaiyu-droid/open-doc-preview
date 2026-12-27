@@ -30,8 +30,8 @@ export interface SlideContext {
   page: Page
   engine: Engine
   budget: SlideBudget
-  layout?: Template
-  master?: Template
+  layout?: Template | undefined
+  master?: Template | undefined
   color: Color
   fill: (node: Element | undefined) => Fill | undefined
   pkg: Archive

@@ -115,8 +115,10 @@ export function pictureReader(parts: Parts, warnings: Set<string>) {
     }
     const picture: ImageRun = { width, height, image }
     if (frame.localName === 'anchor') {
-      picture.anchor = topBottom(frame)
-      if (!picture.anchor) {
+      const anchor = topBottom(frame)
+      if (anchor) {
+        picture.anchor = anchor
+      } else {
         warnings.add('部分浮动图片的环绕或定位暂不支持，已按行内图片展示')
       }
     }

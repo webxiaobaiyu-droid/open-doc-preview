@@ -4,7 +4,7 @@ import type { MarkedToken, Token } from './marked.js'
 export interface Part {
   depth: number
   tag: keyof HTMLElementTagNameMap | '#text'
-  value?: string
+  value?: string | undefined
 }
 
 export interface Content {

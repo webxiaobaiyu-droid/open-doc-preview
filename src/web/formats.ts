@@ -144,7 +144,7 @@ async function download(url: string, extension: Format, signal: AbortSignal, opt
   try {
     const response = await fetch(url, {
       signal,
-      headers: options.headers,
+      ...(options.headers ? { headers: options.headers } : {}),
       credentials: options.credentials ?? 'omit',
       redirect: 'error',
       referrerPolicy: 'no-referrer',

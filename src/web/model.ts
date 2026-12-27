@@ -30,26 +30,28 @@ export interface Box extends Size {
 export interface Stroke {
   width: number
   color: string
-  strokes?: [number, number, number]
+  strokes?: [number, number, number] | undefined
 }
 
 export type Sides<T> = Record<'top' | 'bottom' | 'left' | 'right', T>
 
-export type Borders = Partial<Sides<Stroke> & { insideH: Stroke; insideV: Stroke }>
+export type Borders = Partial<
+  Sides<Stroke | undefined> & { insideH: Stroke | undefined; insideV: Stroke | undefined }
+>
 
 export type Fill =
   string | { angle: number; scaled: boolean; stops: { position: number; color: string }[] }
 
 export interface Shape extends Box {
   type: string
-  fill?: Fill | null
-  stroke?: string | null
-  weight?: number
-  reverse?: boolean
+  fill?: Fill | null | undefined
+  stroke?: string | null | undefined
+  weight?: number | undefined
+  reverse?: boolean | undefined
 }
 
 export interface PaintedCell extends Box {
-  fill?: Fill
+  fill?: Fill | undefined
   borders: Borders
 }
 
@@ -62,9 +64,9 @@ export interface Series {
 export interface Chart {
   title: string
   legend: boolean
-  blanks?: string
-  categoryTitle?: string
-  valueTitle?: string
+  blanks?: string | undefined
+  categoryTitle?: string | undefined
+  valueTitle?: string | undefined
   categories: string[]
   series: Series[]
   ticks: number[]
@@ -75,9 +77,9 @@ export interface Chart {
 export interface MetafileFont {
   size: number
   face: string
-  bold?: boolean
-  italic?: boolean
-  symbol?: boolean
+  bold?: boolean | undefined
+  italic?: boolean | undefined
+  symbol?: boolean | undefined
 }
 
 export interface Metafile extends Size {
@@ -93,11 +95,11 @@ export interface Metafile extends Size {
 export type Media = Uint8Array | { packed: Uint8Array; length: number }
 
 export interface Picture {
-  bytes?: Media
-  display?: Size
-  bitmap?: ImageBitmap
-  chart?: Chart
-  metafile?: Metafile
+  bytes?: Media | undefined
+  display?: Size | undefined
+  bitmap?: ImageBitmap | undefined
+  chart?: Chart | undefined
+  metafile?: Metafile | undefined
 }
 
 export interface Resources {
@@ -106,15 +108,15 @@ export interface Resources {
 }
 
 export interface Navigation {
-  link?: string
-  bookmarks?: string[]
+  link?: string | undefined
+  bookmarks?: string[] | undefined
 }
 
 interface Spacing {
-  squeeze?: number
-  reserve?: number
-  gap?: number
-  minimumGap?: number
+  squeeze?: number | undefined
+  reserve?: number | undefined
+  gap?: number | undefined
+  minimumGap?: number | undefined
 }
 
 export interface Glyph extends Navigation, Spacing {
@@ -123,9 +125,9 @@ export interface Glyph extends Navigation, Spacing {
   color: string
   x: number
   width: number
-  fit?: number
-  dy?: number
-  leader?: string
+  fit?: number | undefined
+  dy?: number | undefined
+  leader?: string | undefined
   image?: never
 }
 
@@ -145,11 +147,11 @@ export interface Line {
 
 export interface Row extends Line {
   y: number
-  clip?: Box
-  region?: 'header' | 'footer'
-  transform?: [number, number, number, number, number, number]
-  shape?: Shape
-  cells?: PaintedCell[]
+  clip?: Box | undefined
+  region?: 'header' | 'footer' | undefined
+  transform?: [number, number, number, number, number, number] | undefined
+  shape?: Shape | undefined
+  cells?: PaintedCell[] | undefined
 }
 
 export interface Page extends Size {
@@ -161,34 +163,34 @@ export type Highlights = Map<Row, (Box & { active: boolean })[]>
 
 export interface Budget {
   glyphs: number
-  pageHeight?: number
-  paper?: Paper
+  pageHeight?: number | undefined
+  paper?: Paper | undefined
 }
 
 export interface TextStyle {
-  size?: number
-  bold?: boolean
-  italic?: boolean
-  hidden?: boolean
-  script?: number
-  spacing?: number
-  color?: string
-  font?: string
-  latinFont?: string
-  highAnsi?: string
-  picture?: number
+  size?: number | undefined
+  bold?: boolean | undefined
+  italic?: boolean | undefined
+  hidden?: boolean | undefined
+  script?: number | undefined
+  spacing?: number | undefined
+  color?: string | undefined
+  font?: string | undefined
+  latinFont?: string | undefined
+  highAnsi?: string | undefined
+  picture?: number | undefined
 }
 
 export interface Anchor {
   from: string
-  align?: string
+  align?: string | undefined
   x: number
   above: number
   below: number
 }
 
 export interface Marker {
-  align?: string | null
+  align?: string | null | undefined
   suffix: string
   tab: number
 }
@@ -223,37 +225,37 @@ export interface Rule {
 }
 
 export interface ParagraphStyle {
-  styleId?: string
-  numId?: string
-  ilvl?: number | string
-  align?: string
-  line?: number
-  lineRule?: 'auto' | 'exact' | 'atLeast'
-  before?: number
-  after?: number
-  left?: number
-  right?: number
-  indent?: number
-  indentChars?: number
-  keepNext?: boolean
-  keepLines?: boolean
-  pageBreakBefore?: boolean
-  widowControl?: boolean
-  inTable?: boolean
-  rowEnd?: boolean
-  docFormat?: boolean
-  legacyFonts?: boolean
-  markStyle?: TextStyle
-  autoSpaceDE?: boolean
-  autoSpaceDN?: boolean
-  adjustRight?: boolean
-  contextualSpacing?: boolean
-  snap?: boolean
-  pitch?: number
-  gridUnit?: number
-  rightTab?: { position: number; leader?: string }
-  bottomBorder?: number
-  rule?: Rule
+  styleId?: string | undefined
+  numId?: string | undefined
+  ilvl?: number | string | undefined
+  align?: string | undefined
+  line?: number | undefined
+  lineRule?: 'auto' | 'exact' | 'atLeast' | undefined
+  before?: number | undefined
+  after?: number | undefined
+  left?: number | undefined
+  right?: number | undefined
+  indent?: number | undefined
+  indentChars?: number | undefined
+  keepNext?: boolean | undefined
+  keepLines?: boolean | undefined
+  pageBreakBefore?: boolean | undefined
+  widowControl?: boolean | undefined
+  inTable?: boolean | undefined
+  rowEnd?: boolean | undefined
+  docFormat?: boolean | undefined
+  legacyFonts?: boolean | undefined
+  markStyle?: TextStyle | undefined
+  autoSpaceDE?: boolean | undefined
+  autoSpaceDN?: boolean | undefined
+  adjustRight?: boolean | undefined
+  contextualSpacing?: boolean | undefined
+  snap?: boolean | undefined
+  pitch?: number | undefined
+  gridUnit?: number | undefined
+  rightTab?: { position: number; leader?: string | undefined } | undefined
+  bottomBorder?: number | undefined
+  rule?: Rule | undefined
 }
 
 export interface Paragraph extends ParagraphStyle {
@@ -262,21 +264,21 @@ export interface Paragraph extends ParagraphStyle {
 }
 
 export interface TableStyle {
-  align?: string
-  width?: number | string
-  padding?: Partial<Sides<number>>
-  borders?: Borders
+  align?: string | undefined
+  width?: number | string | undefined
+  padding?: Partial<Sides<number>> | undefined
+  borders?: Borders | undefined
 }
 
 export interface TableCell extends TableStyle {
   paragraphs: Paragraph[]
-  colSpan?: number
-  vMerge?: string
-  fill?: string
+  colSpan?: number | undefined
+  vMerge?: string | undefined
+  fill?: string | undefined
 }
 
 export interface TableRow {
-  header?: boolean
+  header?: boolean | undefined
   minHeight: number
   exactHeight: boolean
   cells: TableCell[]
@@ -286,9 +288,9 @@ export interface Table extends TableStyle {
   type: 'table'
   grid: number[]
   rows: TableRow[]
-  legacyRowHeight?: boolean
-  offsetX?: number
-  floating?: { y: number }
+  legacyRowHeight?: boolean | undefined
+  offsetX?: number | undefined
+  floating?: { y: number } | undefined
 }
 
 export type Block = Paragraph | Table
@@ -296,22 +298,22 @@ export type Block = Paragraph | Table
 export type Paper = Size & Sides<number>
 
 export interface Section {
-  page?: Paper
-  start?: number
-  end?: number
-  type?: string
-  pitch?: number
-  titlePage?: boolean
-  evenOdd?: boolean
-  startNumber?: number
-  header?: number
-  footer?: number
-  refs?: Record<string, Paragraph[]>
+  page?: Paper | undefined
+  start?: number | undefined
+  end?: number | undefined
+  type?: string | undefined
+  pitch?: number | undefined
+  titlePage?: boolean | undefined
+  evenOdd?: boolean | undefined
+  startNumber?: number | undefined
+  header?: number | undefined
+  footer?: number | undefined
+  refs?: Record<string, Paragraph[]> | undefined
 }
 
 export interface WordDocument extends Resources {
   blocks: Block[]
-  page?: Paper
+  page?: Paper | undefined
   sections: Section[]
 }
 

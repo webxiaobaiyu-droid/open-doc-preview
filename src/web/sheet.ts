@@ -13,23 +13,23 @@ export interface Range extends Position {
 }
 
 export interface CellStyle {
-  font?: string
-  size?: number
-  bold?: boolean
-  italic?: boolean
-  color?: string
-  fill?: string
-  wrap?: boolean
-  align?: string
-  vertical?: string
-  borders?: Borders
-  bar?: { start: number; end: number; hideValue: boolean; color: string }
+  font?: string | undefined
+  size?: number | undefined
+  bold?: boolean | undefined
+  italic?: boolean | undefined
+  color?: string | undefined
+  fill?: string | undefined
+  wrap?: boolean | undefined
+  align?: string | undefined
+  vertical?: string | undefined
+  borders?: Borders | undefined
+  bar?: { start: number; end: number; hideValue: boolean; color: string } | undefined
 }
 
 // text 是绘制和查找使用的显示值，number 保留 BIFF 图表和条件格式所需的数值。
 export interface Cell extends CellStyle {
   text: string
-  number?: number
+  number?: number | undefined
 }
 
 export type Cells = Map<string, Cell>

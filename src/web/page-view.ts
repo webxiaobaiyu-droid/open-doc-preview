@@ -13,7 +13,7 @@ interface WordOptions {
   workspace: HTMLElement
   paper: HTMLCanvasElement
   pages: Page[]
-  pictures?: ReturnType<typeof pictureStore>
+  pictures?: ReturnType<typeof pictureStore> | undefined
   highlights: (index: number) => Highlights | undefined
   select: (index: number, percent: number) => void
   warn: (warnings: string[]) => void

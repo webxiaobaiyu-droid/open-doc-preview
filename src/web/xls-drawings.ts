@@ -11,8 +11,8 @@ type ArtRecord = { start: number; end: number }
 
 interface DrawingObject {
   type: number
-  hasChart?: boolean
-  chart?: Chart
+  hasChart?: boolean | undefined
+  chart?: Chart | undefined
 }
 
 const skipped = '部分 XLS 图片或对象无法显示，仅支持内嵌 PNG、JPEG 和普通折线图'

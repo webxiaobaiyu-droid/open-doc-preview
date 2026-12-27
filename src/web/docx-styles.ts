@@ -8,7 +8,7 @@ export interface Style {
 }
 
 interface RawStyle extends Style {
-  parent?: string | null
+  parent?: string | null | undefined
   table: TableStyle
 }
 

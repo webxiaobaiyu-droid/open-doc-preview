@@ -17,7 +17,7 @@ export type Content =
 export interface Prepared {
   content: Content
   result: PreviewResult
-  pictures?: Pictures
+  pictures?: Pictures | undefined
   destroy(): void
 }
 
@@ -51,7 +51,6 @@ export async function prepare(
         engine: 'js',
         warnings,
         sheets: doc.sheets.map(sheet => sheet.name),
-        pages: undefined,
       }
     } else if ('format' in doc && doc.format === 'md') {
       content = { kind: 'md', article: doc }
@@ -83,7 +82,6 @@ export async function prepare(
         format,
         engine: engine.memory ? 'wasm' : 'js',
         pages: pages.length,
-        sheets: undefined,
         warnings,
       }
     } else {
