@@ -1,6 +1,5 @@
 *.md
 package-lock.json
-pnpm-lock.yaml
 /target/
 /web/*.js
 /web/pdf-assets/
