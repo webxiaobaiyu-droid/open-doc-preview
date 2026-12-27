@@ -43,14 +43,19 @@ const word = parseDocx(bytes)
 const slides = parsePptx(bytes, engine)
 const workbook = parseXlsx(bytes)
 const pages: Page[] = layout(word, fallback())
-paint(canvas, slides.pages[0], 1)
+const firstSlide = slides.pages[0]
+if (firstSlide) {
+  paint(canvas, firstSlide, 1)
+}
+// @ts-expect-error 任意页码可能越界，使用前必须先检查该页存在
+paint(canvas, slides.pages[999], 1)
 void layoutBatches(word, engine, { onFirst: page => paint(canvas, page, 1) })
 findCells(workbook.sheets, '标题').map(hit => hit.address.toLowerCase())
 word.blocks.forEach((block: Block) => {
   if (block.type === 'paragraph') {
     block.runs.map(run => run.text)
     // @ts-expect-error 只有表格包含 rows
-    block.rows.forEach(() => {})
+    void block.rows
   } else {
     block.rows.map(row => row.cells)
   }
@@ -60,9 +65,11 @@ layout(workbook, engine)
 // @ts-expect-error 解析出的幻灯片不能传给工作表查找
 findCells(slides.pages, '标题')
 // @ts-expect-error 文档在判断格式前不能访问页数组
-paint(canvas, model.pages[0], 1)
-// @ts-expect-error 图形绘制需要实际画布
-paint(document.body, pages[0], 1)
+void model.pages
+if (pages[0]) {
+  // @ts-expect-error 图形绘制需要实际画布
+  paint(document.body, pages[0], 1)
+}
 // @ts-expect-error 混排行高需要八个参数，不能误用等高行签名
 engine.fit_measured(10, 100, 10, 1, 0, 0)
 

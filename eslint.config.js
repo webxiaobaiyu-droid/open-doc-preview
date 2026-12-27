@@ -17,8 +17,11 @@ export default defineConfig([
   },
   {
     files: ['src/**/*.ts', 'tests/types/**/*.ts'],
-    extends: [tseslint.configs.recommended],
-    languageOptions: { globals: globals.browser },
+    extends: [tseslint.configs.recommendedTypeChecked],
+    languageOptions: {
+      globals: globals.browser,
+      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
+    },
   },
   {
     files: ['*.mjs', 'eslint.config.js', 'examples/**/*.mjs', 'tests/**/*.mjs'],
