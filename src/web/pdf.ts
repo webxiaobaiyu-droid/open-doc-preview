@@ -1,3 +1,4 @@
+import { PreviewError, abortReason } from './errors.js'
 import type { Highlights, Page, Row } from './model.js'
 import type { PageViewport, PDFPageProxy, RenderTask } from './pdf-lib.js'
 import { AnnotationMode, getDocument, GlobalWorkerOptions, PasswordException } from './pdf-lib.js'
@@ -53,6 +54,18 @@ function textRow(
   }
 }
 
+function isTextChunk(value: unknown): value is Pick<TextContent, 'items' | 'styles'> {
+  return (
+    !!value &&
+    typeof value === 'object' &&
+    'items' in value &&
+    Array.isArray(value.items) &&
+    'styles' in value &&
+    !!value.styles &&
+    typeof value.styles === 'object'
+  )
+}
+
 async function readText(
   source: PDFPageProxy,
   view: PageViewport,
@@ -61,8 +74,9 @@ async function readText(
   signal: AbortSignal,
 ): Promise<Row[]> {
   const rows: Row[] = []
-  const styles: TextContent['styles'] = Object.create(null)
-  const stream: ReadableStream<TextContent> = source.streamTextContent()
+  const styles = new Map<string, TextContent['styles'][string]>()
+  // PDF.js 的 streamTextContent 声明没有标注分块类型。只消费与 getTextContent 共用的字段。
+  const stream: ReadableStream<unknown> = source.streamTextContent()
   const reader = stream.getReader()
   try {
     while (true) {
@@ -71,16 +85,21 @@ async function readText(
       if (done) {
         return rows
       }
-      Object.assign(styles, value.styles)
+      if (!isTextChunk(value)) {
+        throw new PreviewError('PDF 文本数据无效')
+      }
+      for (const [name, style] of Object.entries(value.styles)) {
+        styles.set(name, style)
+      }
       for (const item of value.items) {
         if (!('str' in item) || !item.str) {
           continue
         }
         budget.left -= item.str.length
         if (budget.left < 0) {
-          throw Error('PDF 文字量超出限制，最多支持 15 万个字符')
+          throw new PreviewError('PDF 文字量超出限制，最多支持 15 万个字符')
         }
-        rows.push(textRow(item, styles[item.fontName], view, ctx))
+        rows.push(textRow(item, styles.get(item.fontName), view, ctx))
       }
     }
   } finally {
@@ -168,8 +187,9 @@ function renderer(sources: PDFPageProxy[], pages: Page[]) {
     target.width = base.width
     target.height = base.height
     target.getContext('2d')!.drawImage(base, 0, 0)
-    if (selected) {
-      highlight(target, pages[current], selected)
+    const page = pages[current]
+    if (selected && page) {
+      highlight(target, page, selected)
     }
   }
 
@@ -179,6 +199,9 @@ function renderer(sources: PDFPageProxy[], pages: Page[]) {
     size: ReturnType<typeof resolution>,
   ) {
     const page = sources[index]
+    if (!page) {
+      throw new PreviewError('PDF 页码超出范围')
+    }
     canvas.width = size.width
     canvas.height = size.height
     const viewport = page.getViewport({ scale: cssScale })
@@ -209,11 +232,17 @@ function renderer(sources: PDFPageProxy[], pages: Page[]) {
 
   return {
     // 首次提交前先绘制首页，失败时由宿主恢复原文档。适宽或手动缩放后可先展示这张底图。
-    async prepare() {
+    async prepare(first: Page) {
       current = 0
-      await draw(base, 0, resolution(pages[0], 1, false))
+      await draw(base, 0, resolution(first, 1, false))
     },
-    render(canvas: HTMLCanvasElement, index: number, scale: number, highlights?: Highlights) {
+    render(
+      this: void,
+      canvas: HTMLCanvasElement,
+      index: number,
+      scale: number,
+      highlights?: Highlights,
+    ) {
       if (closed || !pages[index]) {
         return
       }
@@ -249,7 +278,7 @@ function renderer(sources: PDFPageProxy[], pages: Page[]) {
         }
       })
     },
-    hide(canvas: HTMLCanvasElement) {
+    hide(this: void, canvas: HTMLCanvasElement) {
       thumbnails.delete(canvas)
       if (canvas === target) {
         target = undefined
@@ -282,7 +311,7 @@ export async function parsePdf(
   checkFileSize('pdf', bytes.byteLength)
   signal.throwIfAborted()
   if (!new TextDecoder().decode(bytes.subarray(0, 1024)).includes('%PDF-')) {
-    throw Error('文件内容与 PDF 格式不符，或文件已损坏')
+    throw new PreviewError('文件内容与 PDF 格式不符，或文件已损坏')
   }
   const load = getDocument({
     // Worker 接管完整的独占缓冲区。借用的字节或较大缓冲区中的切片只复制所选范围。
@@ -308,7 +337,7 @@ export async function parsePdf(
   async function prepare() {
     const doc = await load.promise
     if (doc.numPages < 1 || doc.numPages > 300) {
-      throw Error('PDF 页数无效，最多支持 300 页')
+      throw new PreviewError('PDF 页数无效，最多支持 300 页')
     }
     const budget = { left: 150_000 }
     const ctx = document.createElement('canvas').getContext('2d')!
@@ -318,19 +347,20 @@ export async function parsePdf(
       const viewport = source.getViewport({ scale: cssScale })
       const { width, height } = viewport
       if (!(width > 0 && height > 0 && width <= 32768 && height <= 32768)) {
-        throw Error('PDF 页面尺寸无效或过大')
+        throw new PreviewError('PDF 页面尺寸无效或过大')
       }
       const rows = await readText(source, viewport, ctx, budget, signal)
       sources.push(source)
-      pages.push({ width, height, rows, cells: [] })
+      const page = { width, height, rows, cells: [] }
+      pages.push(page)
       if (index === 1) {
-        await view.prepare()
+        await view.prepare(page)
       }
     }
   }
   let cancel: () => void
   const aborted = new Promise<never>((_, reject) => {
-    cancel = () => reject(signal.reason)
+    cancel = () => reject(abortReason(signal))
     signal.addEventListener('abort', cancel, { once: true })
   })
   try {
@@ -342,14 +372,14 @@ export async function parsePdf(
     destroy()
     signal.throwIfAborted()
     if (error instanceof PasswordException) {
-      throw Object.assign(Error('PDF 需要密码，暂不支持打开加密文件'), {
+      throw new PreviewError('PDF 需要密码，暂不支持打开加密文件', {
         code: 'PASSWORD_REQUIRED',
       })
     }
-    if (error instanceof Error && error.message.startsWith('PDF ')) {
+    if (error instanceof PreviewError) {
       throw error
     }
-    throw Error('无法读取 PDF，请检查文件是否损坏', { cause: error })
+    throw new PreviewError('无法读取 PDF，请检查文件是否损坏', { cause: error })
   } finally {
     signal.removeEventListener('abort', cancel!)
   }

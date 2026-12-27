@@ -189,6 +189,8 @@ try {
         'web/pdf.worker.js',
         'web/marked.js',
         'web/markdown.js',
+        'web/markdown-worker.js',
+        'web/markdown-search.js',
         'web/pdf-assets/standard_fonts/',
         'web/pdf-assets/cmaps/',
       ].every(name => archive.includes('package/' + name)),

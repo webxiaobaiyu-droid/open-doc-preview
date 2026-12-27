@@ -1,158 +1,8 @@
+import { PreviewError, abortReason } from './errors.js'
 import type { MarkdownDocument, MarkdownHost } from './extra.js'
-import type { MarkedToken, Token } from './marked.js'
+import type { Part, Content } from './markdown-worker.js'
+import { articleSearch } from './markdown-search.js'
 import { checkFileSize } from './file-limits.js'
-
-// Worker 只交回排好顺序的节点，避免复制多层引用或列表中重复的原始 Markdown。
-interface Part {
-  depth: number
-  tag: keyof HTMLElementTagNameMap | '#text'
-  value?: string
-}
-
-interface Content {
-  parts: Part[]
-  warnings: string[]
-}
-
-const tooComplex = 'Markdown 内容过于复杂，最多支持 5 万个节点和 64 层嵌套'
-
-function structure(tokens: Token[]): Content {
-  const parts: Part[] = []
-  const warnings = new Set<string>()
-  function add(depth: number, tag: Part['tag'], value?: string) {
-    if (parts.length >= 50_000 || depth > 64) {
-      throw Error(tooComplex)
-    }
-    parts.push({ depth, tag, value })
-  }
-
-  function walk(list: Token[], depth: number) {
-    // 未启用自定义扩展，lexer 只会产生内置节点。标签名和属性均由本地代码选择。
-    for (const token of list as MarkedToken[]) {
-      switch (token.type) {
-        case 'heading':
-          add(depth, (['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] as const)[token.depth - 1])
-          walk(token.tokens, depth + 1)
-          break
-        case 'blockquote':
-        case 'paragraph':
-        case 'list_item':
-        case 'strong':
-        case 'em':
-        case 'del':
-          add(
-            depth,
-            token.type === 'paragraph' ? 'p' : token.type === 'list_item' ? 'li' : token.type,
-          )
-          walk(token.tokens, depth + 1)
-          break
-        case 'list':
-          add(depth, token.ordered ? 'ol' : 'ul', String(token.start))
-          walk(token.items, depth + 1)
-          break
-        case 'checkbox':
-          add(depth, 'input', String(token.checked))
-          break
-        case 'hr':
-        case 'br':
-          add(depth, token.type)
-          break
-        case 'table':
-          add(depth, 'div', 'md-table')
-          add(depth + 1, 'table')
-          for (const [i, row] of [token.header, ...token.rows].entries()) {
-            if (i <= 1) {
-              add(depth + 2, i ? 'tbody' : 'thead')
-            }
-            add(depth + 3, 'tr')
-            for (const cell of row) {
-              add(depth + 4, i ? 'td' : 'th', cell.align ?? undefined)
-              walk(cell.tokens, depth + 5)
-            }
-          }
-          break
-        case 'code':
-          add(depth, 'pre', token.lang?.match(/^[a-z0-9_+#.-]{1,24}/i)?.[0])
-          add(depth + 1, 'code')
-          add(depth + 2, '#text', token.text)
-          break
-        case 'codespan':
-          add(depth, 'code')
-          add(depth + 1, '#text', token.text)
-          break
-        case 'html':
-          add(depth, token.block ? 'div' : 'span', 'md-html')
-          add(depth + 1, '#text', token.text)
-          warnings.add('HTML 已按文本显示')
-          break
-        case 'link':
-          if (token.href.startsWith('#')) {
-            add(depth, 'a', token.href.slice(1))
-            walk(token.tokens, depth + 1)
-          } else {
-            walk(token.tokens, depth)
-            warnings.add('外部链接已停用')
-          }
-          break
-        case 'image':
-          add(depth, 'span', 'md-image')
-          add(depth + 1, '#text', token.text || '未提供替代文字')
-          warnings.add('图片仅显示替代文字')
-          break
-        case 'text':
-        case 'escape':
-          if (token.type === 'text' && token.tokens) {
-            walk(token.tokens, depth)
-          } else {
-            add(depth, '#text', token.text)
-          }
-          break
-      }
-    }
-  }
-  walk(tokens, 0)
-  return { parts, warnings: [...warnings] }
-}
-
-// 同一 ESM 作为模块 Worker 入口。词法分析是同步操作，取消时可直接终止解析。
-if (typeof document === 'undefined') {
-  self.onmessage = async ({ data }: MessageEvent<string>) => {
-    try {
-      const { Lexer, Tokenizer } = await import('./marked.js')
-      // 连续空行很长时，重复匹配整行的正则会耗尽栈。只消费完整空行和文件末尾的空白。
-      class LineTokenizer extends Tokenizer {
-        override space(source: string) {
-          const prefix = /^[ \t\n]+/.exec(source)?.[0]
-          if (!prefix) {
-            return
-          }
-          const end = prefix.length === source.length ? prefix.length : prefix.lastIndexOf('\n') + 1
-          if (end) {
-            return { type: 'space' as const, raw: prefix.slice(0, end) }
-          }
-        }
-      }
-      // GFM 表格会按表头补齐每一行，在生成大量空单元格之前检查队列。
-      class LimitedLexer extends Lexer {
-        override inline(source: string, tokens?: Token[]) {
-          if (this.inlineQueue.length >= 50_000) {
-            throw Error(tooComplex)
-          }
-          return super.inline(source, tokens)
-        }
-      }
-      self.postMessage(
-        structure(new LimitedLexer({ gfm: true, tokenizer: new LineTokenizer() }).lex(data)),
-      )
-    } catch (error) {
-      self.postMessage(
-        error instanceof Error && error.message === tooComplex
-          ? error.message
-          : '无法解析 Markdown，请检查文件内容和嵌套层数',
-      )
-    }
-  }
-}
 
 async function readMarkdown(bytes: Uint8Array, signal: AbortSignal) {
   signal.throwIfAborted()
@@ -161,30 +11,32 @@ async function readMarkdown(bytes: Uint8Array, signal: AbortSignal) {
   try {
     text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
   } catch {
-    throw Error('Markdown 需要使用 UTF-8 编码')
+    throw new PreviewError('Markdown 需要使用 UTF-8 编码')
   }
   if (!text.trim()) {
-    throw Error('Markdown 文档为空')
+    throw new PreviewError('Markdown 文档为空')
   }
   if (
     text.startsWith('%PDF-') ||
     bytes.some(byte => byte < 32 && byte !== 9 && byte !== 10 && byte !== 13)
   ) {
-    throw Error('无法识别 Markdown 文本，请检查文件格式')
+    throw new PreviewError('无法识别 Markdown 文本，请检查文件格式')
   }
-  const worker = new Worker(new URL('./markdown.js', import.meta.url), { type: 'module' })
+  const worker = new Worker(new URL('./markdown-worker.js', import.meta.url), { type: 'module' })
   const lifetime = new AbortController()
   try {
     return await new Promise<Content>((resolve, reject) => {
       worker.onmessage = ({ data }: MessageEvent<Content | string>) =>
-        typeof data === 'string' ? reject(Error(data)) : resolve(data)
-      worker.onerror = () => reject(Error('无法加载 Markdown 解析器'))
+        typeof data === 'string' ? reject(new PreviewError(data)) : resolve(data)
+      worker.onerror = () => reject(new PreviewError('无法加载 Markdown 解析器'))
       const timeout = setTimeout(
-        () => reject(Error('Markdown 解析超时，请减少内容或嵌套层数')),
+        () => reject(new PreviewError('Markdown 解析超时，请减少内容或嵌套层数')),
         15000,
       )
       lifetime.signal.onabort = () => clearTimeout(timeout)
-      signal.addEventListener('abort', () => reject(signal.reason), { signal: lifetime.signal })
+      signal.addEventListener('abort', () => reject(abortReason(signal)), {
+        signal: lifetime.signal,
+      })
       worker.postMessage(text)
     })
   } finally {
@@ -212,6 +64,9 @@ async function build(parts: Part[], signal: AbortSignal) {
       signal.throwIfAborted()
     }
     const parent = stack[depth]
+    if (!parent) {
+      throw new PreviewError('Markdown 内容层级无效')
+    }
     if (tag === '#text') {
       parent.append(value || '')
       continue
@@ -248,7 +103,7 @@ function createOutline(
   const headings = Array.from(article.querySelectorAll<HTMLElement>('h1,h2,h3,h4,h5,h6'))
   title.textContent = headings.length ? '文档目录' : '文档中没有标题'
   outline.append(title)
-  const targets = new Map<string, number>()
+  const targets = new Map<string, { heading: HTMLElement; button: HTMLButtonElement }>()
   const counters = new Map<string, number>()
   let current: HTMLButtonElement | undefined
   // 只滚动预览器的侧栏，避免嵌入官网时连宿主页也跟着移动。
@@ -281,7 +136,6 @@ function createOutline(
       id = base + '-' + ++n
     }
     counters.set(base, n)
-    targets.set(id, i)
     heading.id = 'md-heading-' + i
     heading.tabIndex = -1
     const button = document.createElement('button')
@@ -291,6 +145,7 @@ function createOutline(
       jump(heading)
       select(button)
     }
+    targets.set(id, { heading, button })
     outline.append(button)
     return button
   })
@@ -301,13 +156,13 @@ function createOutline(
     } catch {
       id = ''
     }
-    const index = targets.get(id)
-    if (index !== undefined) {
-      link.href = '#' + headings[index].id
+    const target = targets.get(id)
+    if (target) {
+      link.href = '#' + target.heading.id
       link.onclick = event => {
         event.preventDefault()
-        jump(headings[index])
-        select(buttons[index])
+        jump(target.heading)
+        select(target.button)
       }
     } else {
       link.replaceWith(...link.childNodes)
@@ -337,7 +192,8 @@ function createOutline(
     let high = headings.length
     while (low < high) {
       const middle = (low + high) >> 1
-      if (headings[middle].getBoundingClientRect().top <= top) {
+      const heading = headings[middle]
+      if (heading && heading.getBoundingClientRect().top <= top) {
         low = middle + 1
       } else {
         high = middle
@@ -346,125 +202,6 @@ function createOutline(
     select(buttons[Math.max(0, low - 1)])
   }
   return { outline, update, reveal }
-}
-
-// 按相同的 UTF-16 偏移记录跨样式短语。分段或单元格之间用换行分隔。
-function indexArticle(article: HTMLElement) {
-  const walker = document.createTreeWalker(article, NodeFilter.SHOW_TEXT)
-  let text = ''
-  let block: Element | null | undefined
-  const runs: { offset: number; node: Text }[] = []
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (!(node instanceof Text) || !node.length) {
-      continue
-    }
-    const parent = node.parentElement?.closest('p,h1,h2,h3,h4,h5,h6,li,td,th,pre,div')
-    if (block !== parent) {
-      text += '\n'
-      block = parent
-    }
-    runs.push({ offset: text.length, node })
-    text += node.data
-  }
-
-  function locate(position: number) {
-    let low = 0
-    let high = runs.length
-    while (low + 1 < high) {
-      const mid = (low + high) >> 1
-      if (runs[mid].offset <= position) {
-        low = mid
-      } else {
-        high = mid
-      }
-    }
-    return runs[low]
-  }
-  function range(start: number, end: number) {
-    const first = locate(start)
-    const last = locate(end - 1)
-    const match = document.createRange()
-    match.setStart(first.node, start - first.offset)
-    match.setEnd(last.node, end - last.offset)
-    return match
-  }
-  return { text, range }
-}
-
-function articleSearch(article: HTMLElement) {
-  let index: ReturnType<typeof indexArticle> | undefined
-  let hits: number[] = []
-  let size = 0
-  let current = 0
-  let selected: Range | undefined
-
-  function reset() {
-    if (selected) {
-      CSS.highlights?.delete('md-selected')
-      CSS.highlights?.delete('md-matches')
-      const selection = window.getSelection()
-      if (selection?.rangeCount && selection.getRangeAt(0) === selected) {
-        selection.removeAllRanges()
-      }
-      selected = undefined
-    }
-    hits = []
-    current = 0
-  }
-
-  function reveal(workspace: HTMLElement) {
-    if (!selected) {
-      return
-    }
-    const rect = selected.getBoundingClientRect()
-    const area = workspace.getBoundingClientRect()
-    workspace.scrollBy(0, rect.top - area.top + (rect.height - area.height) / 2)
-    const overflow = selected.startContainer.parentElement?.closest('pre,.md-table')
-    if (overflow && overflow.scrollWidth > overflow.clientWidth) {
-      const left = overflow.getBoundingClientRect().left
-      overflow.scrollBy(rect.left - left + (rect.width - overflow.clientWidth) / 2, 0)
-    }
-  }
-
-  function find(query: string, step: number, host: MarkdownHost) {
-    if (!step || !query) {
-      reset()
-      if (query) {
-        index ??= indexArticle(article)
-        // 使用转义后的字面量匹配，避免大小写转换改变原文偏移。
-        const literal = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-        const pattern = new RegExp(literal, 'giu')
-        size = query.length
-        for (const hit of index.text.matchAll(pattern)) {
-          hits.push(hit.index)
-        }
-        // 高频单字仍按全部命中循环，但只绘制至多 1000 个次要高亮。
-        if (hits.length && CSS.highlights) {
-          const matches = new Highlight()
-          for (const start of hits.slice(0, 1000)) {
-            matches.add(index.range(start, start + size))
-          }
-          CSS.highlights.set('md-matches', matches)
-        }
-      }
-    }
-    if (hits.length && index) {
-      current = (current + step + hits.length) % hits.length
-      const start = hits[current]
-      selected = index.range(start, start + size)
-      if (CSS.highlights) {
-        CSS.highlights.set('md-selected', new Highlight(selected))
-      } else {
-        const selection = window.getSelection()
-        selection?.removeAllRanges()
-        selection?.addRange(selected)
-      }
-      host.compact()
-      reveal(host.workspace)
-    }
-    return { current: hits.length ? current + 1 : 0, total: hits.length }
-  }
-  return { find, reveal, reset }
 }
 
 export async function parseMarkdown(
