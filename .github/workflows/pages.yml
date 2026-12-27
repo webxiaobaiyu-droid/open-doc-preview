@@ -12,19 +12,24 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+
   build:
+    needs: verify
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm
       - run: rustup target add wasm32-unknown-unknown
       - run: npm ci
       - run: npm run build:site
+      - run: test -s target/site/preview/layout.wasm
       - uses: actions/upload-pages-artifact@v3
         with:
           path: target/site

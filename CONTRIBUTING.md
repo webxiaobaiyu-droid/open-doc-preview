@@ -2,13 +2,15 @@
 
 ## 本地启动
 
-准备 Node.js 22.18 或更高的 22.x、npm 和 Python 3。浏览器回归使用本机 Chrome。首次运行执行以下命令。
+准备 Node.js 22.18 或更高的 22.x、npm 和 Python 3。浏览器回归默认使用本机 Chrome，也可使用下方 CI 同款 Chromium。首次运行执行以下命令。
 
 ```sh
 npm ci
 npm run check
 npm run dev
 ```
+
+根项目使用 `npm`，提交依赖变更时同步更新 [package-lock.json](package-lock.json)。[接入示例](examples/integration/package.json)模拟独立消费项目，保留自己的 [npm 锁文件](examples/integration/package-lock.json)。
 
 访问 [本地预览页](http://127.0.0.1:4173/)。`npm run dev` 在启动前构建一次。编辑 TypeScript 后，可在另一个终端执行 `npm run build` 并刷新页面。只检查类型时运行 `npm run typecheck`，无需启动服务、编译 Rust 或先生成 JS。
 
@@ -28,7 +30,21 @@ npm run dev
 
 [tsconfig.json](tsconfig.json) 检查源码和 [Web 类型用例](tests/types/preview.ts)。[tsconfig.build.json](tsconfig.build.json) 继承严格选项，仅编译 `src/`。构建时先在 `target/types/` 生成声明，再把 SDK 和组件声明复制到对应导出目录。静态部署只需要构建后的 `web/`。来源配置可在构建前改 `src/web/hosts.ts`，或在构建后按部署环境配置 `web/hosts.js`。
 
+## 解析与排版分工
+
+| 入口 | 处理顺序和约束 |
+| --- | --- |
+| [DOCX](src/web/docx.ts) | [包内资源](src/web/docx-parts.ts)限制解压量，[XML](src/web/docx-xml.ts)校验命名空间并转换单位，[样式](src/web/docx-styles.ts)处理继承，[正文](src/web/docx-content.ts)按文档顺序构造段落与表格。页眉页脚独立计数。 |
+| [文字排版](src/web/text.ts) | [字体与字素度量](src/web/text-metrics.ts)为[断行单元](src/web/text-units.ts)提供宽度，[行内对齐](src/web/text-lines.ts)在断行后处理图文混排与制表位。[表格度量](src/web/table-measure.ts)与[跨页放置](src/web/table.ts)共用行边界。 |
+| [XLS](src/web/xls.ts) | [BIFF 记录](src/web/xls-records.ts)按子流边界读取，[单元格](src/web/xls-cells.ts)配对公式与缓存值，[工作表](src/web/xls-sheet.ts)处理冻结、合并和绘图。与 [XLSX](src/web/xlsx.ts)共用[工作簿预算](src/web/sheet.ts)和[网格索引](src/web/grid-index.ts)。 |
+| [PPTX](src/web/pptx.ts) | [部件](src/web/pptx-parts.ts)按关系读取图片与图表，[主题](src/web/pptx-theme.ts)解析色彩、版式和母版占位符。幻灯片按对象顺序绘制。 |
+| [Markdown](src/web/markdown.ts) | [Worker](src/web/markdown-worker.ts)解析后交回有序节点，主线程分批构建 DOM。[查找](src/web/markdown-search.ts)保留跨样式文本的 UTF-16 偏移。 |
+
+[图片队列](src/web/picture-store.ts)按当前页、其他可见页和缩略图安排解码。[解码器](src/web/picture-decoder.ts)独立管理文档累计像素和当前位图。修改切页或释放逻辑时，同时验证打印和缩略图。
+
 ## 修改类型和行为
+
+TypeScript 对索引访问启用 `noUncheckedIndexedAccess`。读取二进制字段时先检查范围，区分必需字段截断与可选部件缺失。需要直接展示给用户的错误使用 [PreviewError](src/web/errors.ts)，将原始异常放在 `cause` 中。传给宿主的回执只包含 `name`、`code`、`message`。
 
 每个预览实例只注册一次宿主通信和窗口交互。一次打开持有自己的取消信号，共享内核下载绑定到实例。候选文档在 `prepare` 中完成排版、首页解码和回执构造，提交前出错或失效由打开流程释放。成功后由 `viewer` 接管并在切换、销毁时释放。不要让后台任务直接修改当前视图。修改这些边界时运行 `node tests/browser.mjs 视图集成 阅读生命周期 按需解码 分批排版` 和 `node tests/sdk-browser.mjs`。
 
@@ -42,14 +58,40 @@ Word 的[书签定位](src/web/word-navigation.ts)、[文字选择](src/web/word
 
 ## 提交前验证
 
+`npm run check` 检查 Prettier、带类型信息的 ESLint 和 TypeScript。`npm test` 先构建，再运行 Node 单元测试和完整的浏览器回归。本机已安装 Chrome 时可直接执行以下命令。
+
 ```sh
 npm run check
 npm test
-ODP_JS_ONLY=1 node tests/browser.mjs
-npm run test:sdk
-npm run test:site
 ```
 
-`npm run check` 包含 Prettier、ESLint 和严格类型检查。`npm test` 会先构建，再运行 [Chrome 回归](tests/browser.mjs)。已构建后可按组复测，例如 `node tests/browser.mjs 格式切换 跨表查找`。双内核验收需确认第一次构建产生 `web/layout.wasm`，再运行强制 JS 的命令。安装 Rust 后还可执行 `npm run check:rust`。
+构建后可分别运行 `npm run test:unit` 和 `node tests/browser.mjs 格式切换 错误提示 跨表查找`。新增解析边界用例优先直接断言字节、模型或坐标。需要浏览器时可复用 [DOCX 样例](tests/docx-sample.mjs)和 [XLS 记录](tests/xls-sample.mjs)。像素检查用于验证实际绘制，跨浏览器测试避免依赖特定字体的绝对字宽。
+
+### 复现 CI
+
+[CI](.github/workflows/ci.yml) 在 PR 上运行，也可手动触发。推送到 `main` 或手动部署时，[Pages 工作流](.github/workflows/pages.yml)先调用同一套检查，通过后才构建并发布网站。只有部署任务需要 Pages 写权限。
+
+要复测全部路径，先安装 Rust 和 rustup。以下命令使用锁文件对应的 Playwright 浏览器。在仓库根目录使用 Bash 或 zsh 执行。
+
+```sh
+npm ci
+npm run check
+rustup component add rustfmt clippy
+rustup target add wasm32-unknown-unknown
+npm run check:rust
+cargo clippy --all-targets -- -D warnings
+npx playwright-core install --no-shell chromium firefox webkit
+npm run build
+npm run test:unit
+node tests/engine-parity.mjs
+BROWSER_CHANNEL=chromium node tests/browser.mjs
+BROWSER_CHANNEL=chromium ODP_JS_ONLY=1 node tests/browser.mjs
+BROWSER_CHANNEL=chromium npm run test:sdk
+BROWSER_CHANNEL=chromium npm run test:site
+BROWSER_CHANNEL=firefox npm run test:portable
+BROWSER_CHANNEL=webkit npm run test:portable
+```
+
+[内核对照](tests/engine-parity.mjs)要求存在 `web/layout.wasm`，直接比较导出函数、参数个数、断行状态和分页边界。浏览器回归还会检查逐页内容。Firefox 和 WebKit 只运行可移植分组，打印到 PDF 和多点触控模拟等依赖 Chromium 的测试由完整回归覆盖。
 
 `npm run test:sdk` 会打包、在临时项目验证无框架的 JS 与 TS 接入，再安装示例锁文件中的框架并检查组件、子路径和移动端模拟通道。首次运行需要 npm 仓库或本地缓存。升级 Vue 时请同时核对最低支持版本生成的声明与示例使用版本，避免将较新版本的泛型参数个数带入旧版项目。移动端模拟结果和[真机验收](examples/integration/mobile/README.md)分开记录。

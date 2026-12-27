@@ -6,7 +6,7 @@ Open Doc Preview 在浏览器中只读预览 **Word（DOCX、DOC）、Excel（XL
 
 ## 本地运行
 
-建议使用 Node.js 22.18 或更新的 22.x 版本，以兼容代码检查工具的依赖。准备好 npm 和 Python 3 后，在仓库根目录执行以下命令。
+建议使用 Node.js 22.18 或更新的 22.x 版本。项目使用 npm，版本见 [package.json](package.json) 的 `packageManager`，依赖由 [package-lock.json](package-lock.json) 锁定。准备好 Python 3 后，在仓库根目录执行以下命令。
 
 ```sh
 npm ci
@@ -73,7 +73,7 @@ Word 与 PowerPoint 打开时按需加载 `layout.wasm`。每次打开最多等�
 ## 工作原理
 
 1. [文件入口](src/web/formats.ts)在读取前按扩展名检查大小，按需加载解析器。DOCX、XLSX、PPTX 由 fflate 解压指定部件，DOC、XLS、PPT 由[复合文档读取器](src/web/cfb.ts)提取根目录下的二进制流。解析器复查大小和内容结构。
-2. [文字度量](src/web/text.ts)使用浏览器字体，Word 正文和幻灯片文字共用 [Rust/WASM 内核](crates/layout/src/lib.rs)或 [JS 回退](src/web/flow.ts)断行。Word 按纸张和段落分页，幻灯片保留固定画布，工作表使用独立的 [JS 网格](src/web/grid.ts)。
+2. [文字度量](src/web/text-metrics.ts)使用浏览器字体，Word 正文和幻灯片文字共用 [Rust/WASM 内核](crates/layout/src/lib.rs)或 [JS 回退](src/web/flow.ts)断行。Word 按纸张和段落分页，幻灯片保留固定画布，工作表使用独立的 [JS 网格](src/web/grid.ts)。
 3. [Word 阅读区](src/web/page-view.ts)按各页尺寸计算完整滚动范围，仅为可见页和附近页面分配 Canvas 2D 画布，离屏后回收。全文分页结果保留用于跳页和查找。缩略图按侧栏可见范围绘制。多页文件有四张以上图片或单张图片数据达到 8 MiB 时，优先解码首页，随后按可见区域加载并释放离屏位图。切换文档会中止读取、废弃旧任务并释放旧图。
 
 ## 当前能力与限制
@@ -109,9 +109,9 @@ SDK、框架组件和预览器的自有代码放在 [src/](src/)。安装依赖�
 [EditorConfig](.editorconfig) 统一使用 UTF-8、LF 和空格缩进。TypeScript、JavaScript、HTML、CSS 和 JSON 使用 2 个空格，Rust 和 Cargo.toml 使用 4 个空格。
 
 - [Prettier](.prettierrc.json) 以 100 列为换行目标。TypeScript 和 JavaScript 优先使用单引号，省略可选的行尾分号。样例中的 XML 字符串可以超过 100 列，避免插入空白改变文档内容。
-- [ESLint](eslint.config.js) 使用 `@eslint/js` 和 `typescript-eslint` 的推荐规则。变量分开声明，优先用 `const`，分支和循环加花括号。通常用严格相等，允许用 `value == null` 同时判断 `null` 和 `undefined`。
+- [ESLint](eslint.config.js) 对 TypeScript 启用 `recommendedTypeChecked`，编译器同时开启 `strict` 和 `noUncheckedIndexedAccess`。变量分开声明，优先用 `const`，分支和循环加花括号。通常用严格相等，允许用 `value == null` 同时判断 `null` 和 `undefined`。
 - Rust 遵循 rustfmt 默认风格。修改断行和分页逻辑时，同步核对 [Rust 内核](crates/layout/src/lib.rs) 和 [JS 回退实现](src/web/flow.ts) 的参数顺序、标志位与边界判断。
-- 关键注释用中文，写在对应逻辑附近，解释单位、约束和特殊处理的原因。例如，[图片缓存](src/web/docx-images.ts)需要区分整份文档累计的解码像素与当前驻留的位图。
+- 关键注释用中文，写在对应逻辑附近，解释单位、约束和特殊处理的原因。例如，[图片解码器](src/web/picture-decoder.ts)需要区分整份文档累计的解码像素与当前驻留的位图。
 
 | 范围 | 自动整理 | 检查 |
 | --- | --- | --- |
@@ -122,7 +122,9 @@ SDK、框架组件和预览器的自有代码放在 [src/](src/)。安装依赖�
 
 ## 测试
 
-`npm test` 使用 Playwright 启动本机安装的 Google Chrome，自动生成样例并运行[浏览器测试](tests/browser.mjs)。单组失败后继续执行其余组，最终返回非零退出码。若已编译 WebAssembly，还会对比两种内核的分页结果。可用 `ODP_JS_ONLY=1 npm test` 单独验证 JS 回退路径。测试会自行启动临时服务器。
+`npm test` 先构建样例和预览器，再运行 [Node 单元测试](tests/parsers.test.mjs)与[浏览器测试](tests/browser.mjs)。Playwright 默认启动本机 Google Chrome。单组失败后继续执行其余组，最终返回非零退出码。若已编译 WebAssembly，还会对比两种内核的分页结果。可用 `ODP_JS_ONLY=1 npm test` 单独验证 JS 回退路径。测试会自行启动临时服务器。
+
+[CI](.github/workflows/ci.yml) 在 PR 和 [Pages 部署](.github/workflows/pages.yml)前运行静态检查、Rust 测试、双内核对照、Chromium 完整回归、SDK 和官网测试。Firefox 与 WebKit 运行跨浏览器用例。安装测试浏览器与本地复测步骤见[贡献指南](CONTRIBUTING.md#提交前验证)。
 
 `cargo test` 运行 Rust 单元测试，覆盖行宽边界、跨页缩进、混排行高、孤行控制和超高行。
 

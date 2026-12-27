@@ -1,0 +1,60 @@
+name: CI
+on:
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: rustup component add rustfmt clippy
+      - run: npm run check:rust
+      - run: cargo clippy --all-targets -- -D warnings
+
+  browser:
+    # 与中文字体、分页和打印回归所用的平台一致。浏览器版本由 playwright-core 固定。
+    runs-on: macos-15
+    timeout-minutes: 25
+    env:
+      BROWSER_CHANNEL: chromium
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            examples/integration/package-lock.json
+      - run: npm ci
+      - run: npx playwright-core install --no-shell chromium firefox webkit
+      - run: rustup target add wasm32-unknown-unknown
+      - run: npm run build
+      # 本地缺少目标时允许回退。CI 必须确保两次回归确实使用了不同的内核。
+      - run: test -s web/layout.wasm
+      - run: npm run test:unit
+      - run: node tests/engine-parity.mjs
+      - name: WebAssembly
+        run: node tests/browser.mjs
+      - name: JavaScript fallback
+        run: ODP_JS_ONLY=1 node tests/browser.mjs
+      - run: npm run test:sdk
+      - run: npm run test:site
+      - run: BROWSER_CHANNEL=firefox npm run test:portable
+      - run: BROWSER_CHANNEL=webkit npm run test:portable
