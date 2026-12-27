@@ -30,14 +30,12 @@ async function checkViewport(page, selector = '#workspace') {
 async function checkDelayedReader(page) {
   const gate = Promise.withResolvers()
   const path = '**/markdown.js'
-  await page.route(
-    path,
-    async route => {
-      await gate.promise
-      await route.continue()
-    },
-    { times: 1 },
-  )
+  // 自动撤销单次拦截可能与紧接着的 guide.md 请求竞争。等示例加载完再移除路由。
+  const delay = async route => {
+    await gate.promise
+    await route.continue()
+  }
+  await page.route(path, delay)
   const requested = page.waitForRequest(path)
   const result = page.evaluate(async () => {
     const { openDocument } = await import('/app.js')
@@ -69,6 +67,7 @@ async function checkDelayedReader(page) {
   await page.evaluate(() => document.querySelector('#mdDemo').click())
   await page.locator('#markdown h1').first().waitFor()
   assert.equal(await page.textContent('#filename'), '给网页加上文档预览.md')
+  await page.unroute(path, delay)
 }
 
 export async function checkViewerIntegration(page) {
