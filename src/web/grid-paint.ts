@@ -1,7 +1,9 @@
 import type { Stroke } from './model.js'
-import type { Band, GridView, Viewport } from './grid.js'
+import { address, type Band, type GridView, type Viewport } from './grid-index.js'
 import type { Cell, Range } from './sheet.js'
 import { paintChart } from './chart.js'
+
+export { address } from './grid-index.js'
 
 type CellBox = ReturnType<typeof visibleBoxes>[number]
 
@@ -12,14 +14,6 @@ const metrics = new WeakMap<
   { width: number; font: string; lines: string[]; longest: number; lineHeight: number }
 >()
 const segmenter = new Intl.Segmenter('zh', { granularity: 'grapheme' })
-
-export function address(c: number, r?: number) {
-  let name = ''
-  for (let i = c + 1; i; i = Math.floor((i - 1) / 26)) {
-    name = String.fromCharCode(65 + ((i - 1) % 26)) + name
-  }
-  return r === undefined ? name : name + (r + 1)
-}
 
 function clip(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
   ctx.save()
@@ -97,11 +91,14 @@ function drawText(ctx: CanvasRenderingContext2D, box: CellBox, unit: number) {
   ctx.font = font
   ctx.fillStyle = cell.color || '#090909'
   ctx.textAlign = center ? 'center' : end ? 'right' : 'left'
-  for (let i = 0; i < lines.length && i * lineHeight < h; i++) {
+  for (const [i, line] of lines.entries()) {
+    if (i * lineHeight >= h) {
+      break
+    }
     if (cell.number === undefined) {
-      ctx.fillText(lines[i], tx, baseline + i * lineHeight)
+      ctx.fillText(line, tx, baseline + i * lineHeight)
     } else {
-      const text = numericOverflow(ctx, cell, w) ? '###' : lines[i]
+      const text = numericOverflow(ctx, cell, w) ? '###' : line
       ctx.fillText(text, tx, baseline + i * lineHeight, Math.max(1, w - 5))
     }
   }
@@ -133,10 +130,13 @@ function border(
 // 跨行合并区域在每个窗格内只画一次，其他窗格仍需绘制各自可见的部分。
 function visibleBoxes(view: GridView, xb: Band, yb: Band) {
   const { index, col, row } = view
-  const xs = col.offsets
-  const ys = row.offsets
+  const xs = col.offset
+  const ys = row.offset
   const first = xb.indices[0]
-  const last = xb.indices.at(-1)!
+  const last = xb.indices.at(-1)
+  if (first === undefined || last === undefined) {
+    return []
+  }
   const seen = new Set<Range>()
   const boxes = []
   for (const r of yb.indices) {
@@ -148,32 +148,36 @@ function visibleBoxes(view: GridView, xb: Band, yb: Band) {
     let hi = entries.length
     while (lo < hi) {
       const mid = (lo + hi) >>> 1
-      if (entries[mid].c < first) {
+      if ((entries[mid]?.c ?? Infinity) < first) {
         lo = mid + 1
       } else {
         hi = mid
       }
     }
     for (let i = Math.max(0, lo - 1); i < entries.length; i++) {
-      const { c, cell, merge } = entries[i]
+      const entry = entries[i]
+      if (!entry) {
+        continue
+      }
+      const { c, cell, merge } = entry
       if (merge && seen.has(merge)) {
         continue
       }
       if (merge) {
         seen.add(merge)
       }
-      const x = xs[c] - xb.delta
-      const y = ys[merge?.r ?? r] - yb.delta
-      const w = xs[(merge?.c2 ?? c) + 1] - xs[c]
-      const h = ys[(merge?.r2 ?? r) + 1] - ys[merge?.r ?? r]
+      const x = xs(c) - xb.delta
+      const y = ys(merge?.r ?? r) - yb.delta
+      const w = xs((merge?.c2 ?? c) + 1) - xs(c)
+      const h = ys((merge?.r2 ?? r) + 1) - ys(merge?.r ?? r)
       if (!w || !h) {
         continue
       }
       const overflow = !merge && !cell.wrap && cell.number === undefined
       const prev = entries[i - 1]
       const next = entries[i + 1]
-      const left = overflow ? (prev ? xs[(prev.merge?.c2 ?? prev.c) + 1] - xb.delta : xb.start) : x
-      const right = overflow ? (next ? xs[next.c] - xb.delta : xb.stop) : x + w
+      const left = overflow ? (prev ? xs((prev.merge?.c2 ?? prev.c) + 1) - xb.delta : xb.start) : x
+      const right = overflow ? (next ? xs(next.c) - xb.delta : xb.stop) : x + w
       boxes.push({ x, y, w, h, cell, merge, left, right })
       if (c > last) {
         break
@@ -185,18 +189,18 @@ function visibleBoxes(view: GridView, xb: Band, yb: Band) {
 
 function drawPane(ctx: CanvasRenderingContext2D, view: GridView, xb: Band, yb: Band, unit: number) {
   const { sheet, col, row, selected, scale } = view
-  const xs = col.offsets
-  const ys = row.offsets
+  const xs = col.offset
+  const ys = row.offset
   const width = xb.stop - xb.start
   const height = yb.stop - yb.start
   clip(ctx, xb.start, yb.start, width, height)
   if (sheet.showGridLines !== false) {
     ctx.fillStyle = rule
     for (const c of xb.indices) {
-      ctx.fillRect(Math.round((xs[c + 1] - xb.delta) / unit) * unit, yb.start, unit, height)
+      ctx.fillRect(Math.round((xs(c + 1) - xb.delta) / unit) * unit, yb.start, unit, height)
     }
     for (const r of yb.indices) {
-      ctx.fillRect(xb.start, Math.round((ys[r + 1] - yb.delta) / unit) * unit, width, unit)
+      ctx.fillRect(xb.start, Math.round((ys(r + 1) - yb.delta) / unit) * unit, width, unit)
     }
   }
   const boxes = visibleBoxes(view, xb, yb)
@@ -252,11 +256,11 @@ function drawPane(ctx: CanvasRenderingContext2D, view: GridView, xb: Band, yb: B
     }
   }
   const { r, c, r2, c2 } = selected
-  const w = xs[c2 + 1] - xs[c]
-  const h = ys[r2 + 1] - ys[r]
+  const w = xs(c2 + 1) - xs(c)
+  const h = ys(r2 + 1) - ys(r)
   if (w && h) {
-    const x = xs[c] - xb.delta
-    const y = ys[r] - yb.delta
+    const x = xs(c) - xb.delta
+    const y = ys(r) - yb.delta
     if (view.match) {
       ctx.fillStyle = '#ffbf004d'
       ctx.fillRect(x, y, w, h)
@@ -277,7 +281,7 @@ function drawRuler(
 ) {
   const { col, row, scale, selected, dpr } = view
   const thickness = horizontal ? row.origin : col.origin
-  const { offsets, origin, size, position, frozen, limit } = axis
+  const { offset, origin, size, position, frozen, limit } = axis
   const length = size * scale
   const pixel = 1 / dpr
   ctx.font = '11px system-ui, sans-serif'
@@ -291,8 +295,8 @@ function drawRuler(
       clip(ctx, 0, begin, thickness, span)
     }
     for (const i of band.indices) {
-      const start = origin + (offsets[i] - band.delta) * scale
-      const extent = (offsets[i + 1] - offsets[i]) * scale
+      const start = origin + (offset(i) - band.delta) * scale
+      const extent = (offset(i + 1) - offset(i)) * scale
       const middle = start + extent / 2
       const end = Math.round((start + extent) * dpr) / dpr
       const highlight = horizontal

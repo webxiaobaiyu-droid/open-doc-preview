@@ -20,13 +20,15 @@ export function createSheetView(
     sheetStates[workbook.active] = { zoom: initialZoom }
   }
   function selectSheet(index: number) {
+    const tab = tabs.children[index]
+    const sheet = workbook.sheets[index]
+    check(tab && sheet)
     // 所有工作表共享一个网格，离开时按工作表保存缩放和滚动位置。
     if (activeSheet !== undefined) {
       sheetStates[activeSheet] = grid.getState()
     }
     const changed = activeSheet !== index
     activeSheet = index
-    const tab = tabs.children[index]
     for (const button of tabs.children) {
       button.setAttribute('aria-selected', String(button === tab))
       if (!(button instanceof HTMLElement)) {
@@ -42,11 +44,11 @@ export function createSheetView(
     } else if (selected.right > viewport.right) {
       tabs.scrollLeft += selected.right - viewport.right
     }
-    grid.show(workbook.sheets[index], sheetStates[index])
+    grid.show(sheet, sheetStates[index])
     if (changed) {
       hostEvent({
         type: 'sheetChange',
-        detail: { sheet: index + 1, name: workbook.sheets[index].name },
+        detail: { sheet: index + 1, name: sheet.name },
       })
     }
   }
@@ -64,7 +66,7 @@ export function createSheetView(
       const n = workbook.sheets.length
       const next = (index + (event.key === 'ArrowRight' ? 1 : -1) + n) % n
       selectSheet(next)
-      tabs.querySelectorAll('button')[next].focus({ preventScroll: true })
+      tabs.querySelectorAll('button')[next]?.focus({ preventScroll: true })
     }
     tabs.append(tab)
   })
