@@ -19,7 +19,42 @@ export type PreviewResult = { warnings: string[] } & (
     }[SheetFormat]
 )
 
+export type PreviewFormat = PreviewResult['format']
+
+/** 实例与单次打开都可以进一步收紧部署上限。文件大小以 MiB 为单位。 */
+export interface PreviewLimits {
+  allowedFormats?: readonly PreviewFormat[]
+  fileLimitsMiB?: Partial<Record<PreviewFormat, number>>
+  maxPages?: number
+  maxCharacters?: number
+  maxSheets?: number
+  maxCells?: number
+  /** Office 图片累计解码像素，PDF 单张图片像素。 */
+  maxImagePixels?: number
+  docxMediaMiB?: number
+  pptxMediaMiB?: number
+  maxMarkdownNodes?: number
+  maxMarkdownDepth?: number
+  markdownTimeoutMs?: number
+}
+
 export interface DisplayOptions {
+  /** Word、PDF、PPT 和 PPTX 默认连续滚动。false 使用单页翻页。 */
+  continuous?: boolean | undefined
+  /** 页间距和视口外预绘制距离，以 CSS 像素为单位。 */
+  pageGap?: number | undefined
+  preloadPx?: number | undefined
+  showDemos?: boolean | undefined
+  showOpen?: boolean | undefined
+  allowDrop?: boolean | undefined
+  showSearch?: boolean | undefined
+  showPrint?: boolean | undefined
+  showFullscreen?: boolean | undefined
+  /** 以下选项在下次打开时生效。timeout 为读取超时，0 表示不限时。 */
+  timeout?: number | undefined
+  engineWaitMs?: number | undefined
+  layoutSliceMs?: number | undefined
+  limits?: PreviewLimits | undefined
   /** 显示内置工具栏。调用 setOptions 时传 undefined 可恢复默认。 */
   toolbar?: boolean | undefined
   /** 显示缩略图或 Markdown 目录。省略时根据视口宽度决定，工作簿无侧栏。 */
@@ -28,23 +63,44 @@ export interface DisplayOptions {
   zoom?: number | 'fit' | undefined
 }
 
+// 仅白名单内的非敏感显示和加载参数进入预览页 URL。
+export const displayOptionKeys = Object.freeze([
+  'toolbar',
+  'sidebar',
+  'zoom',
+  'continuous',
+  'pageGap',
+  'preloadPx',
+  'showDemos',
+  'showOpen',
+  'allowDrop',
+  'showSearch',
+  'showPrint',
+  'showFullscreen',
+  'timeout',
+  'engineWaitMs',
+  'layoutSliceMs',
+] as const)
+
 export interface ViewerOptions extends DisplayOptions {
   /** 部署后的预览页地址，例如 /preview/index.html。 */
   baseUrl?: string | undefined
-  title?: string | undefined
+  title?: string
   /** 等待 iframe 就绪的毫秒数，默认 15000。 */
-  readyTimeout?: number | undefined
+  readyTimeout?: number
 }
 
 export interface OpenOptions {
+  /** 只影响本次打开。 */
+  limits?: PreviewLimits
   /** 包括扩展名。无名 Blob、字节和无扩展名的下载地址需指定。 */
   fileName?: string | undefined
   /** 由预览页请求远程文档时发送的字符串请求头。 */
-  headers?: Record<string, string> | undefined
+  headers?: Record<string, string>
   /** 远程请求的凭据策略，默认 omit。 */
-  credentials?: RequestCredentials | undefined
-  /** 读取超时毫秒数。0 或省略表示不设超时。 */
-  timeout?: number | undefined
+  credentials?: RequestCredentials
+  /** 读取超时毫秒数。省略时沿用实例设置，0 表示取消超时。 */
+  timeout?: number
 }
 
 export interface PreviewError extends Error {
@@ -119,10 +175,13 @@ export function createViewer(target: string | HTMLElement, options: ViewerOption
   }
   base.searchParams.set('blank', 'true')
   base.searchParams.set('parentOrigin', location.origin)
-  for (const key of ['toolbar', 'sidebar', 'zoom'] as const) {
+  for (const key of displayOptionKeys) {
     if (options[key] !== undefined) {
       base.searchParams.set(key, String(options[key]))
     }
+  }
+  if (options.limits !== undefined) {
+    base.searchParams.set('limits', JSON.stringify(options.limits))
   }
   const frame = document.createElement('iframe')
   frame.title = options.title || '文档预览'

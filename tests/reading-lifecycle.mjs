@@ -56,7 +56,7 @@ export async function checkReadingLifecycle(page) {
           result.format,
           document.querySelector('#query').value,
           document.querySelectorAll(
-            '#markdown,#grid canvas,#wordPages,#workspace > canvas:not([hidden])',
+            '#markdown,#grid canvas,.pageStack,#workspace > canvas:not([hidden])',
           ).length,
         ])
       }

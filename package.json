@@ -4,9 +4,6 @@
   "homepage": "https://webxiaobaiyu-droid.github.io/open-doc-preview/",
   "private": true,
   "packageManager": "npm@10.9.8",
-  "engines": {
-    "node": ">=22.18"
-  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/webxiaobaiyu-droid/open-doc-preview.git"
@@ -23,7 +20,7 @@
     "bench": "npm run build && node tests/benchmark.mjs",
     "test": "npm run test:unit && node tests/browser.mjs",
     "test:unit": "node --test tests/*.test.mjs",
-    "test:portable": "node tests/browser.mjs \"PDF 与 Markdown\" \"Word 连续滚动\" \"DOC 书签解析\" \"DOCX 书签解析\" 跨表查找 格式切换 错误提示 段落 表格 中文排版 编号 分节 页眉页脚 正文查找",
+    "test:portable": "node tests/browser.mjs \"PDF 与 Markdown\" \"Word 连续滚动\" \"DOC 书签解析\" \"DOCX 书签解析\" 跨表查找 格式切换 错误提示 段落 表格 中文排版 编号 分节 页眉页脚 正文查找 分页连续滚动 预览配置",
     "build": "node build.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

@@ -2,7 +2,7 @@ import { PreviewError } from './errors.js'
 import type { Media } from './model.js'
 import { mediaViews } from './zip-media.js'
 import { unzipSync } from './fflate.js'
-import { checkFileSize, MiB } from './file-limits.js'
+import { defaults, checkFileSize, MiB } from './file-limits.js'
 
 // XML 始终已解压。仅媒体部件可以保留压缩数据。
 export type Parts = Record<string, Media | boolean | undefined>
@@ -24,10 +24,9 @@ const partLimits = new Map<string, [number, string]>([
   [settingsPart, [1, '设置']],
 ])
 // 包内图片单独计量，压缩文件通过大小检查后仍可能超出这项预算。
-export const mediaLimitMiB = 50
-
-export function readParts(bytes: Uint8Array) {
-  checkFileSize('docx', bytes.length)
+export function readParts(bytes: Uint8Array, limits = defaults) {
+  const mediaLimitMiB = limits.docxMediaMiB
+  checkFileSize('docx', bytes.length, limits)
   const seen = new Set<string>()
   let entries = 0
   let mediaSize = 0

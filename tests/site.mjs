@@ -184,6 +184,7 @@ try {
       [
         'sdk/index.js',
         'web/index.html',
+        'web/config.json',
         'web/app.js',
         'web/engine.js',
         'web/pdf.worker.js',

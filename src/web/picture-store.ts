@@ -36,9 +36,9 @@ function pageImages(page: Page, targets?: Targets, canvas?: HTMLCanvasElement | 
 }
 
 // 一个文档共用一条解码队列。切页改变订阅和优先级，像素预算与实际位图归解码器所有。
-export function pictureStore(doc: Resources, lazy = false) {
+export function pictureStore(doc: Resources, lazy = false, maxPixels?: number) {
   const { images, warnings } = doc
-  const decoder = pictureDecoder(doc, lazy)
+  const decoder = pictureDecoder(doc, lazy, maxPixels)
   const compact = lazy
   let closed = false
   let running = false
@@ -114,7 +114,7 @@ export function pictureStore(doc: Resources, lazy = false) {
         decoder.releaseScratch()
       }
     },
-    // 幻灯片共用 null，连续正文按画布分别订阅。两者首次绘制后只补画缺失的图片。
+    // 连续页面按画布分别订阅，首次绘制后只补画缺失的图片。
     watch(
       key: HTMLCanvasElement | null,
       page: Page,

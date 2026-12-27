@@ -2,7 +2,7 @@ import { PreviewError } from './errors.js'
 import type { Picture, Chart } from './model.js'
 import { strFromU8, unzipSync } from './fflate.js'
 import { readChart } from './chart.js'
-import { checkFileSize, MiB } from './file-limits.js'
+import { defaults, checkFileSize, MiB } from './file-limits.js'
 import { mediaViews } from './zip-media.js'
 import { relationships } from './xlsx-xml.js'
 
@@ -10,12 +10,12 @@ type Reference = { type: string; path: string } | undefined
 
 export type Archive = ReturnType<typeof archive>
 
-const mediaLimitMiB = 100
 export const main = 'ppt/presentation.xml'
 
 // 排除讲者备注、嵌入程序等无关部件。解压前分别限制 XML 和位图字节，再复用 pictureStore 的像素预算。
-export function archive(bytes: Uint8Array, warnings: Set<string>) {
-  checkFileSize('pptx', bytes.length)
+export function archive(bytes: Uint8Array, warnings: Set<string>, limits = defaults) {
+  checkFileSize('pptx', bytes.length, limits)
+  const mediaLimitMiB = limits.pptxMediaMiB
   const seen = new Set<string>()
   let entries = 0
   let xmlSize = 0

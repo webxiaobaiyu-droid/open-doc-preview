@@ -1,9 +1,15 @@
+import type { Settings } from './config.js'
 import type { View } from './viewer.js'
 import type { Opener } from './open-document.js'
 import { byId } from './dom.js'
 import { demos } from './demos.js'
 
-export function bindControls(view: View, { openDocument }: Opener, signal: AbortSignal) {
+export function bindControls(
+  view: View,
+  { openDocument }: Opener,
+  signal: AbortSignal,
+  settings: Settings,
+) {
   const listen = <K extends keyof WindowEventMap>(
     type: K,
     handler: (event: WindowEventMap[K]) => void,
@@ -97,7 +103,7 @@ export function bindControls(view: View, { openDocument }: Opener, signal: Abort
 
   listen('dragover', event => {
     event.preventDefault()
-    if (event.dataTransfer?.types.includes('Files')) {
+    if (settings.display.allowDrop !== false && event.dataTransfer?.types.includes('Files')) {
       document.body.classList.add('dragging')
     }
   })
@@ -109,7 +115,7 @@ export function bindControls(view: View, { openDocument }: Opener, signal: Abort
   listen('drop', event => {
     event.preventDefault()
     document.body.classList.remove('dragging')
-    if (event.dataTransfer?.files[0]) {
+    if (settings.display.allowDrop !== false && event.dataTransfer?.files[0]) {
       void openDocument(event.dataTransfer.files[0])
     }
   })

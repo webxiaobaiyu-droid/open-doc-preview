@@ -20,12 +20,14 @@ const fontBoxes = new Map<string, { ascent: number; descent: number }>()
 const WIDTH_CACHE_LIMIT = 50_000
 const FONT_BOX_LIMIT = 4_096
 
-// 字宽只由字体与文本决定。重复字素直接复用缓存，避免反复调用 measureText。
-// webfont 加载完成后清空，避免沿用加载前回退字体的字宽。
-document.fonts.addEventListener('loadingdone', () => {
+// 已加载的 FontFace 动态加入或移除时不一定触发 loadingdone。每次排版都重新开始计量。
+export function resetTextMetrics() {
+  // WebKit 对重复写入相同字体的画布会复用之前的字体对象。
+  measure.font = '10px sans-serif'
   textWidths.clear()
   fontBoxes.clear()
-})
+}
+document.fonts.addEventListener('loadingdone', resetTextMetrics)
 
 // 引导符和编号后的空格也应采用对应字素的字体，不能依赖上一次测量留下的状态。
 export function textWidth(text: string, font: string) {

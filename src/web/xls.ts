@@ -6,7 +6,7 @@ import { readStream, readStrings, readString } from './xls-records.js'
 import { readSheet } from './xls-sheet.js'
 import { pictureReader } from './xls-drawings.js'
 import { openCfb } from './cfb.js'
-import { checkFileSize } from './file-limits.js'
+import { defaults, checkFileSize } from './file-limits.js'
 import { palette } from './xlsx-format.js'
 import { clamp } from './xlsx-xml.js'
 
@@ -161,9 +161,9 @@ function readGlobals(stream: DataView, book: Book) {
   return tabs
 }
 
-export function parseXls(bytes: Uint8Array): Workbook {
-  checkFileSize('xls', bytes.length)
-  const cfb = openCfb(bytes)
+export function parseXls(bytes: Uint8Array, limits = defaults): Workbook {
+  checkFileSize('xls', bytes.length, limits)
+  const cfb = openCfb(bytes, limits.fileLimitsMiB.xls)
   const data = cfb.get('Workbook') ?? cfb.get('Book')
   if (!data) {
     throw new PreviewError('未找到 XLS 工作簿')
@@ -171,7 +171,7 @@ export function parseXls(bytes: Uint8Array): Workbook {
   const stream = new DataView(data.buffer, data.byteOffset, data.byteLength)
   const warnings = new Set<string>()
   const book: Book = {
-    ...sheetBudget(warnings),
+    ...sheetBudget(warnings, limits.maxCells),
     styles: [],
     date1904: false,
     artBudget: 150000,
@@ -196,8 +196,8 @@ export function parseXls(bytes: Uint8Array): Workbook {
         warnings.add('仅显示普通工作表')
         continue
       }
-      if (sheets.length >= 50) {
-        throw new PreviewError('当前版本最多预览 50 张工作表')
+      if (sheets.length >= limits.maxSheets) {
+        throw new PreviewError('当前版本最多预览 ' + limits.maxSheets + ' 张工作表')
       }
       if (index === book.active) {
         active = sheets.length

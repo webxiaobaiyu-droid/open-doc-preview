@@ -3,7 +3,7 @@ import type { WordDocument, Block, Paragraph, ParagraphStyle, Run, TextStyle } f
 import type { SourceRow } from './doc-tables.js'
 import type { DocSection } from './doc-sections.js'
 import { openCfb } from './cfb.js'
-import { checkFileSize } from './file-limits.js'
+import { defaults, checkFileSize } from './file-limits.js'
 import { check, empty, propertyReader, readText, u16, u32 } from './doc-binary.js'
 import { styleReader, docLists } from './doc-styles.js'
 import { sectionsOf, readHeaders, lineShapes } from './doc-sections.js'
@@ -55,7 +55,7 @@ function storyReader({
       code: string
       link?: string | null | undefined
       toc: boolean
-      truncated?: boolean | undefined
+      truncated?: boolean
     }[] = []
     let hidden = false
     let link: string | null | undefined
@@ -279,9 +279,9 @@ function storyReader({
   }
 }
 
-export function parseDoc(bytes: Uint8Array): WordDocument {
-  checkFileSize('doc', bytes.byteLength)
-  const file = openCfb(bytes)
+export function parseDoc(bytes: Uint8Array, limits = defaults): WordDocument {
+  checkFileSize('doc', bytes.byteLength, limits)
+  const file = openCfb(bytes, limits.fileLimitsMiB.doc)
   const word = file.get('WordDocument')
   if (!word || word.length < 32 || u16(word) !== 0xa5ec) {
     throw new PreviewError('无法识别 DOC 格式，请检查扩展名')

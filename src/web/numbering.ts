@@ -15,12 +15,12 @@ export interface Level {
   format?: string | undefined
   pattern?: AttrValue
   style?: AttrValue
-  legal?: boolean | undefined
+  legal?: boolean
   suffix: string
   tab?: number | undefined
   align?: AttrValue
   paragraph: ParagraphStyle
-  text?: TextStyle | undefined
+  text?: TextStyle
 }
 
 export interface List {

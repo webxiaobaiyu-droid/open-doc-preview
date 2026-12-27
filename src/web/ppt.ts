@@ -1,7 +1,8 @@
+import { resetTextMetrics } from './text-metrics.js'
 import { PreviewError } from './errors.js'
 import type { Page, Presentation, Box, Line, Run, Engine } from './model.js'
 import { openCfb } from './cfb.js'
-import { checkFileSize } from './file-limits.js'
+import { defaults, checkFileSize } from './file-limits.js'
 import { fallback } from './flow.js'
 import { pictureLibrary, slideDrawing } from './ppt-drawing.js'
 import { addLine, measureParagraph } from './text.js'
@@ -161,7 +162,7 @@ function textRecord(stream: Stream, record: PptRecord, boxes: TextBox[], budget:
   }
 }
 
-function slideList(stream: Stream, document: PptRecord, budget: PptBudget) {
+function slideList(stream: Stream, document: PptRecord, budget: PptBudget, maxPages: number) {
   const slides: { id: number; outline: TextBox[] }[] = []
   let size
   let drawing
@@ -184,8 +185,8 @@ function slideList(stream: Stream, document: PptRecord, budget: PptBudget) {
     for (const record of stream.children(part)) {
       if (record.type === 1011) {
         check(record.length >= 20)
-        if (slides.length >= 300) {
-          throw new PreviewError('PPT 最多支持 300 页')
+        if (slides.length >= maxPages) {
+          throw new PreviewError('PPT 最多支持 ' + maxPages + ' 页')
         }
         slides.push({ id: stream.u32(record.start), outline: [] })
       } else {
@@ -301,9 +302,14 @@ function positionText(
   fitText(page, blocks, area || fallback, engine, budget, warnings)
 }
 
-export function parsePpt(bytes: Uint8Array, engine: Engine = fallback()): Presentation {
-  checkFileSize('ppt', bytes.length)
-  const file = openCfb(bytes)
+export function parsePpt(
+  bytes: Uint8Array,
+  engine: Engine = fallback(),
+  limits = defaults,
+): Presentation {
+  resetTextMetrics()
+  checkFileSize('ppt', bytes.length, limits)
+  const file = openCfb(bytes, limits.fileLimitsMiB.ppt)
   const source = file.get('PowerPoint Document')
   const user = file.get('Current User')
   if (!source || !user) {
@@ -311,8 +317,20 @@ export function parsePpt(bytes: Uint8Array, engine: Engine = fallback()): Presen
   }
   const stream = records(source)
   const directoryIndex = directory(user, stream)
-  const budget = { units: 0, boxes: 0, glyphs: 0, lines: 0, objects: 0 }
-  const { size, slides, drawing } = slideList(stream, directoryIndex.document, budget)
+  const budget = {
+    units: 0,
+    boxes: 0,
+    glyphs: 0,
+    maxCharacters: limits.maxCharacters,
+    lines: 0,
+    objects: 0,
+  }
+  const { size, slides, drawing } = slideList(
+    stream,
+    directoryIndex.document,
+    budget,
+    limits.maxPages,
+  )
   const warnings = new Set(['PPT 按简化版式显示，复杂样式、母版和动画未还原'])
   const library = pictureLibrary(stream, drawing, file.get('Pictures'), warnings)
   const seen = new Set<number>()

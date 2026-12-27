@@ -1,3 +1,4 @@
+import type { Settings } from './config.js'
 import type { DisplayOptions } from '../sdk/index.js'
 import type { Notice } from '../sdk/protocol.js'
 import type { Prepared } from './prepare.js'
@@ -7,24 +8,32 @@ import { byId } from './dom.js'
 import { createSearch } from './search.js'
 import { createPagination } from './pagination.js'
 import { createSheetView } from './sheet-view.js'
-import { showSource } from './demos.js'
+import { showSource, demos, demoAllowed } from './demos.js'
 
 type Mounted =
   | ReturnType<typeof createPagination>
   | ReturnType<typeof createSheetView>
   | { kind: 'md'; article: MarkdownDocument }
 
-function showWarnings(warnings: string[], sheet = false) {
-  const hint = sheet ? '拖动查看工作表，双指缩放' : '拖入 Office、PDF 或 Markdown 文件即可预览'
-  byId('help').classList.toggle('warning', warnings.length > 0)
-  byId('help').textContent = warnings.join(' · ') || hint
-}
-
 function zoomMode(value: DisplayOptions['zoom']): ZoomMode {
   return value === 'fit' ? 'fit' : value ? 'manual' : 'auto'
 }
 
-export function createView(notify: (event: Notice) => void, signal: AbortSignal) {
+export function createView(
+  notify: (event: Notice) => void,
+  signal: AbortSignal,
+  settings: Settings,
+) {
+  const { display } = settings
+  function showWarnings(warnings: string[], sheet = false) {
+    const hint = sheet
+      ? '拖动查看工作表，双指缩放'
+      : display.allowDrop === false
+        ? ''
+        : '拖入文档即可预览'
+    byId('help').classList.toggle('warning', warnings.length > 0)
+    byId('help').textContent = warnings.join(' · ') || hint
+  }
   const paper = byId('paper', 'canvas')
   const workspace = byId('workspace')
   const compact = matchMedia('(max-width:780px)')
@@ -114,6 +123,7 @@ export function createView(notify: (event: Notice) => void, signal: AbortSignal)
       sheet ? content.book.sheets : undefined,
       article,
     )
+    search.enable(display.showSearch !== false)
     byId('sheetTabs').hidden = byId('grid').hidden = !sheet
     workspace.hidden = byId('pagination').hidden = sheet
     document.body.classList.toggle('spreadsheet', sheet)
@@ -142,31 +152,58 @@ export function createView(notify: (event: Notice) => void, signal: AbortSignal)
         mounted = createSheetView(content.book, initialZoom, setScale, notify)
         break
       case 'pages':
-        mounted = createPagination(content, pictures, {
-          paper,
-          workspace,
-          setScale,
-          highlights: search.highlights,
-          showWarnings,
-          notify,
-          collapse,
-        })
+        mounted = createPagination(
+          content,
+          pictures,
+          {
+            paper,
+            workspace,
+            setScale,
+            highlights: search.highlights,
+            showWarnings,
+            notify,
+            collapse,
+          },
+          display,
+        )
         mounted.start(percent, mode)
     }
     showSource(name, demo, publicOnly)
     showWarnings(result.warnings, sheet)
   }
   function configure(options: DisplayOptions) {
-    if ('toolbar' in options) {
-      document.body.classList.toggle('no-toolbar', options.toolbar === false)
+    settings.configure(options)
+    document.body.classList.toggle('no-toolbar', display.toolbar === false)
+    const accepted = settings.limits().allowedFormats
+    for (const id of Object.keys(demos)) {
+      byId(id + 'Demo').hidden = !demoAllowed(id, accepted)
     }
+    byId('legacy').hidden = !document.querySelector('#legacy button:not([hidden])')
+    document.querySelector<HTMLElement>('.demos')!.hidden =
+      display.showDemos === false || !accepted.length
+    byId('open').hidden = display.showOpen === false
+    byId('full').hidden = display.showFullscreen === false || !document.fullscreenEnabled
+    if ('allowDrop' in options) {
+      showWarnings(active?.result.warnings ?? [], !!sheets())
+    }
+    byId('file', 'input').accept = accepted
+      .map(name => (name === 'md' ? '.md,.markdown' : '.' + name))
+      .join(',')
+    search.enable(display.showSearch !== false)
     if ('sidebar' in options) {
-      sidebar = options.sidebar
+      sidebar = display.sidebar
       setSidebar()
     }
     if ('zoom' in options) {
-      initialZoom = options.zoom
+      initialZoom = display.zoom
       zoom(initialZoom ?? 100, zoomMode(initialZoom))
+    } else if (
+      'continuous' in options ||
+      'preloadPx' in options ||
+      'pageGap' in options ||
+      'showPrint' in options
+    ) {
+      pages()?.resize()
     }
   }
   return {

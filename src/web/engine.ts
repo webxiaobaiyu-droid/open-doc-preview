@@ -38,7 +38,11 @@ async function loadEngine(lifetime: AbortSignal): Promise<Engine> {
 // 下载属于实例，等待属于本次打开。迟到的内核只供下一份文件使用。
 export function createEngineLoader(lifetime: AbortSignal, waitMs = 500) {
   let shared: Promise<Engine> | undefined
-  return function layoutEngine(format: Format, signal: AbortSignal): Engine | Promise<Engine> {
+  return function layoutEngine(
+    format: Format,
+    signal: AbortSignal,
+    wait = waitMs,
+  ): Engine | Promise<Engine> {
     signal.throwIfAborted()
     if (format === 'xls' || format === 'xlsx' || format === 'pdf' || format === 'md') {
       return fallback()
@@ -46,7 +50,7 @@ export function createEngineLoader(lifetime: AbortSignal, waitMs = 500) {
     shared ??= loadEngine(lifetime)
     const engine = shared
     return new Promise<Engine>((resolve, reject) => {
-      const timer = setTimeout(() => finish(fallback()), waitMs)
+      const timer = setTimeout(() => finish(fallback()), wait)
       function abort() {
         clearTimeout(timer)
         reject(abortReason(signal))

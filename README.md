@@ -1,6 +1,6 @@
 # Open Doc Preview · 开源文档预览
 
-Open Doc Preview 在浏览器中只读预览 **Word（DOCX、DOC）、Excel（XLSX、XLS）、PowerPoint（PPTX、PPT）、PDF 和 Markdown（MD、MARKDOWN）**。本地文件不会上传，无需安装 Office 或 WPS。PowerPoint 和 PDF 单文件最大 **100 MiB**，Word 为 **50 MiB**，Excel 为 **16 MiB**，Markdown 为 **2 MiB**。
+Open Doc Preview 在浏览器中只读预览 **Word（DOCX、DOC）、Excel（XLSX、XLS）、PowerPoint（PPTX、PPT）、PDF 和 Markdown（MD、MARKDOWN）**。本地文件不会上传，无需安装 Office 或 WPS。默认情况下，PowerPoint 和 PDF 单文件最大 **100 MiB**，Word 为 **50 MiB**，Excel 为 **16 MiB**，Markdown 为 **2 MiB**。
 
 [官方网站](https://webxiaobaiyu-droid.github.io/open-doc-preview/) · [在线预览](https://webxiaobaiyu-droid.github.io/open-doc-preview/preview/)
 
@@ -19,7 +19,7 @@ Word（DOC、DOCX）可用滚轮、触控板或触屏连续跨页阅读。工具
 
 Word 正文可跨行、跨页拖选和复制。点击带下划线的目录项或内部链接，也可以用 Tab 选中后按 Enter，跳到文内书签。用「返回原位置」回到跳转前的阅读位置。桌面端点击打印按钮或在预览区按 Ctrl / ⌘ + P，等待图片就绪后按原页序和方向打印。打印页使用独立位图，长文档会降低分辨率。浏览器菜单直接打印只能使用已经解码的图片。
 
-[PDF 示例](https://webxiaobaiyu-droid.github.io/open-doc-preview/preview/?demo=pdf)支持缩略图、单页阅读和文字查找。[Markdown 示例](https://webxiaobaiyu-droid.github.io/open-doc-preview/preview/?demo=md)可通过标题目录和文内链接跳转，支持同段跨样式查找。工作表中的数字会在窄列内适度压缩，过窄时显示 `###`，选中单元格可查看完整显示值。
+[PDF 示例](https://webxiaobaiyu-droid.github.io/open-doc-preview/preview/?demo=pdf)支持连续滚动、单页阅读、缩略图和文字查找。[Markdown 示例](https://webxiaobaiyu-droid.github.io/open-doc-preview/preview/?demo=md)可通过标题目录和文内链接跳转，支持同段跨样式查找。工作表中的数字会在窄列内适度压缩，过窄时显示 `###`，选中单元格可查看完整显示值。
 
 按 Ctrl / ⌘ + F 查找，Enter 跳到下一处，Shift + Enter 回到上一处，Esc 关闭。Word 和演示可跨行、跨页匹配正文。Excel 按可见工作表的行列顺序查找显示值，自动切表、定位并高亮当前单元格。查找栏会显示表名、地址和序号。合并区域和同一格内的多次命中均只计一次，隐藏行列、隐藏表和公式源码不参与查找。
 
@@ -51,11 +51,23 @@ TypeScript 项目沿用相同的导入方式。安装包自带类型声明，`vi
 
 ### 部署静态网页
 
-运行 `npm run build`，将构建后的整个 `web/` 目录部署到静态 HTTP 服务。目录内包含内置样例、依赖及许可证。可将预览页作为 iframe 嵌入其他网站。基础 iframe 可用 `?demo=sheet` 选择示例，也可用 `?url=%2Ffiles%2Freport.docx&toolbar=false` 打开公开文件。默认只允许同源父窗口控制预览和同源公开 URL 自动打开。跨域部署需分别配置[允许来源](src/web/hosts.ts)和文件服务的 CORS。私有文件可由业务页下载后传入字节，请勿把令牌放入地址栏。
+运行 `npm run build`，将构建后的整个 `web/` 目录部署到静态 HTTP 服务。目录内包含内置样例、依赖及许可证。可将预览页作为 iframe 嵌入其他网站。基础 iframe 可用 `?demo=sheet` 选择示例，也可用 `?url=%2Ffiles%2Freport.docx&toolbar=false` 打开公开文件。默认只允许同源父窗口控制预览和同源公开 URL 自动打开。跨域部署需分别配置[允许来源](examples/integration/configuration.md)和文件服务的 CORS。私有文件可由业务页下载后传入字节，请勿把令牌放入地址栏。
 
 Flutter 和 uni-app 的 WebView 接入说明在 `examples/integration/`。Android 与 iOS 真机文件选择、后台恢复、横竖屏及内存表现尚未验收。
 
 PDF 与 Markdown 的 Worker、字体、字符映射和模块须与预览页一同部署。运行 `npm run dev:site` 可在[本地官网](http://127.0.0.1:4175/)试用五类文档和下载本地 SDK 压缩包。`npm run build:site` 生成 `target/site/`，支持整目录部署至静态子路径。
+
+### 连续阅读与服务器配置
+
+Word、PDF 和 PowerPoint 默认支持向下滚动阅读后续页面，按视口绘制并回收离屏画布。Excel 保留工作表内滚动，Markdown 使用连续长文视图。当前版本仍会读取完整文件。
+
+在部署目录修改 [config.json](web/config.json)，刷新预览页即可调整文件大小、允许格式、页数、文字量、图片预算、界面和超时。SDK、React、Vue、iframe 及原生通道可传入同名选项，内容上限只能在部署范围内进一步收紧。完整字段、配置优先级和示例见[部署与配置指南](examples/integration/configuration.md)。
+
+```js
+const viewer = createViewer('#preview', { continuous: true, pageGap: 16, preloadPx: 160 })
+await viewer.open('/files/report.pdf', { limits: { fileLimitsMiB: { pdf: 40 } } })
+await viewer.setOptions({ continuous: false }) // 切换到单页模式
+```
 
 ### 可选的 Rust 排版内核
 
@@ -66,7 +78,7 @@ rustup target add wasm32-unknown-unknown
 npm run dev
 ```
 
-Word 与 PowerPoint 打开时按需加载 `layout.wasm`。每次打开最多等待 500 ms，之后使用 JS 排版。迟到的内核可供后续文档使用。Excel、PDF 和 Markdown 跳过该请求。
+Word 与 PowerPoint 打开时按需加载 `layout.wasm`。每次打开默认最多等待 500 ms，之后使用 JS 排版。迟到的内核可供后续文档使用。Excel、PDF 和 Markdown 跳过该请求。
 
 启动时会自动构建项目。修改 Rust 代码后，重新执行 `npm run build` 并刷新页面。
 
@@ -74,7 +86,7 @@ Word 与 PowerPoint 打开时按需加载 `layout.wasm`。每次打开最多等�
 
 1. [文件入口](src/web/formats.ts)在读取前按扩展名检查大小，按需加载解析器。DOCX、XLSX、PPTX 由 fflate 解压指定部件，DOC、XLS、PPT 由[复合文档读取器](src/web/cfb.ts)提取根目录下的二进制流。解析器复查大小和内容结构。
 2. [文字度量](src/web/text-metrics.ts)使用浏览器字体，Word 正文和幻灯片文字共用 [Rust/WASM 内核](crates/layout/src/lib.rs)或 [JS 回退](src/web/flow.ts)断行。Word 按纸张和段落分页，幻灯片保留固定画布，工作表使用独立的 [JS 网格](src/web/grid.ts)。
-3. [Word 阅读区](src/web/page-view.ts)按各页尺寸计算完整滚动范围，仅为可见页和附近页面分配 Canvas 2D 画布，离屏后回收。全文分页结果保留用于跳页和查找。缩略图按侧栏可见范围绘制。多页文件有四张以上图片或单张图片数据达到 8 MiB 时，优先解码首页，随后按可见区域加载并释放离屏位图。切换文档会中止读取、废弃旧任务并释放旧图。
+3. [分页阅读区](src/web/page-view.ts)按各页尺寸计算完整滚动范围，仅为可见页和附近页面分配 Canvas 2D 画布，离屏后回收。全文分页结果保留用于跳页和查找。缩略图按侧栏可见范围绘制。多页文件有四张以上图片或单张图片数据达到 8 MiB 时，优先解码首页，随后按可见区域加载并释放离屏位图。切换文档会中止读取、废弃旧任务并释放旧图。
 
 ## 当前能力与限制
 
@@ -91,7 +103,7 @@ Word 与 PowerPoint 打开时按需加载 `layout.wasm`。每次打开最多等�
 
 不执行宏、脚本和公式，不访问文档里的外部地址。Office 不支持加密文件、改后缀的 HTML 或旧式 XML。预览用于阅读，复杂文件请用原编辑器核对。
 
-### 容量保护
+### 默认容量保护
 
 - PPT、PPTX、PDF 单文件最大 104,857,600 字节，DOCX、DOC 为 52,428,800 字节，XLSX、XLS 为 16,777,216 字节，Markdown 为 2,097,152 字节。等于上限可打开，超过 1 字节即返回 `FILE_TOO_LARGE`。界面沿用 MB 标签，按二进制 MiB 计量。通过大小检查后还会分别检查解压量、内容和绘制规模。
 - Word 和 PowerPoint 上限为 15 万个排版字素、300 页。DOCX 正文与样式 XML 解压后分别限 4、2 MiB，PNG/JPEG 合计限 50 MiB。PPTX 单个 XML 限 2 MiB，XML 合计 12 MiB，PNG/JPEG 解压合计 100 MiB，超出时跳过后续图片并提示。PPT 和 PPTX 各限 1,000 张图片。

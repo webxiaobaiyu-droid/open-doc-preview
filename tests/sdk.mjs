@@ -19,7 +19,15 @@ const fixtures = {
 const root = mkdtempSync(join(tmpdir(), 'odp-sdk-'))
 const examples = 'examples/integration'
 const run = (cmd, ...args) => execFileSync(cmd, args, { cwd: root, stdio: 'inherit' })
-const typecheck = ['--noEmit', '--strict', '--module', 'nodenext', '--target', 'es2022']
+const typecheck = [
+  '--noEmit',
+  '--strict',
+  '--exactOptionalPropertyTypes',
+  '--module',
+  'nodenext',
+  '--target',
+  'es2022',
+]
 let browser
 let server
 let standalone

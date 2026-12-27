@@ -1,3 +1,4 @@
+import { countLabel, defaults } from './file-limits.js'
 import { PreviewError } from './errors.js'
 import type { Line, Run, Paragraph, Page, Box, Budget, Engine } from './model.js'
 import { metrics, fontSize } from './text-metrics.js'
@@ -100,8 +101,9 @@ export function measureParagraph(
       continue
     }
     budget.glyphs += unit.floating ? 1 : unit.items.length
-    if (budget.glyphs > 150000) {
-      throw new PreviewError('当前版本最多支持 15 万个字符')
+    const maxCharacters = budget.maxCharacters ?? defaults.maxCharacters
+    if (budget.glyphs > maxCharacters) {
+      throw new PreviewError('当前版本最多支持 ' + countLabel(maxCharacters) + '个字符')
     }
     if (unit.floating) {
       if (row) {

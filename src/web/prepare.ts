@@ -4,7 +4,7 @@ import type { PdfDocument } from './pdf.js'
 import type { MarkdownDocument } from './extra.js'
 import type { PreviewResult } from '../sdk/index.js'
 import type { Format } from './file-limits.js'
-import { MiB } from './file-limits.js'
+import { MiB, defaults } from './file-limits.js'
 import { layoutBatches } from './layout.js'
 import { pictureStore } from './picture-store.js'
 
@@ -29,6 +29,8 @@ export async function prepare(
   signal: AbortSignal,
   first: (page: Page) => void,
   mark?: Mark,
+  limits = defaults,
+  sliceMs = 8,
 ): Promise<Prepared> {
   let pictures: Pictures | undefined
   function destroy() {
@@ -68,6 +70,8 @@ export async function prepare(
           ? doc.pages
           : await layoutBatches(doc, engine, {
               active: () => !signal.aborted,
+              limits,
+              sliceMs,
               onFirst(page) {
                 first(page)
                 mark?.('preview')
@@ -95,7 +99,7 @@ export async function prepare(
         pages.length > 1 &&
         (doc.images.length > 3 ||
           doc.images.some(image => image.bytes && image.bytes.length >= 8 * MiB))
-      pictures = pictureStore(doc, lazy)
+      pictures = pictureStore(doc, lazy, limits.maxImagePixels)
       // 原生位图解码不能中断，关闭队列可让迟到的位图一返回就释放。
       const close = () => {
         pictures?.close()

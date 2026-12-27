@@ -15,6 +15,11 @@ export const demos: Record<string, { name: string; path: string }> = {
   table: { path: './table.docx', name: '城市漫步路线表.docx' },
 }
 
+export function demoAllowed(name: string, formats: readonly string[]) {
+  const path = demos[name]?.path
+  return !!path && formats.some(format => path.endsWith('.' + format))
+}
+
 export function showSource(name: string, demo: string | undefined, publicOnly: boolean) {
   byId('filename').textContent = byId('filename').title = name
   for (const id of Object.keys(demos)) {

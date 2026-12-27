@@ -1,7 +1,7 @@
 import { PreviewError, failure } from './errors.js'
 import type { Command, Notice, Reply } from '../sdk/protocol.js'
-import type { DisplayOptions, OpenOptions, PreviewResult } from '../sdk/index.js'
-import { parentOrigins } from './hosts.js'
+import type { OpenOptions, PreviewResult } from '../sdk/index.js'
+import { validDisplay, validLimits } from './config.js'
 
 type Execute = (command: Command) => Promise<PreviewResult | undefined>
 
@@ -38,21 +38,13 @@ function validZoom(value: unknown): value is number | 'fit' {
   return value === 'fit' || (typeof value === 'number' && Number.isFinite(value) && value > 0)
 }
 
-function displayOptions(value: unknown): value is DisplayOptions {
-  return (
-    record(value) &&
-    (value.toolbar === undefined || typeof value.toolbar === 'boolean') &&
-    (value.sidebar === undefined || typeof value.sidebar === 'boolean') &&
-    (value.zoom === undefined || validZoom(value.zoom))
-  )
-}
-
 function openOptions(value: unknown): value is OpenOptions {
   if (!record(value)) {
     return false
   }
   const { fileName, timeout, credentials, headers } = value
   return (
+    (value.limits === undefined || validLimits(value.limits)) &&
     (fileName === undefined || typeof fileName === 'string') &&
     (timeout === undefined ||
       (typeof timeout === 'number' &&
@@ -84,7 +76,7 @@ function parseCommand(message: Record<string, unknown>): Command {
       check(openOptions(options))
       return { type, source, options }
     case 'configure':
-      check(displayOptions(options))
+      check(validDisplay(options))
       return { type, options }
     case 'zoom':
       check(validZoom(value))
@@ -106,7 +98,7 @@ function parseCommand(message: Record<string, unknown>): Command {
   }
 }
 
-function transport(params: URLSearchParams): Transport | undefined {
+function transport(params: URLSearchParams, parentOrigins: string[]): Transport | undefined {
   if (window.parent !== window) {
     // 参数仅用于选择应答目标。授权始终来自部署方配置，并在每次接收时核对发送窗口。
     const target =
@@ -146,8 +138,8 @@ function transport(params: URLSearchParams): Transport | undefined {
 }
 
 // 先创建发送端交给视图。指令分派器和打开任务都就绪后才开始监听并发送 ready。
-export function createHost(params: URLSearchParams) {
-  const host = transport(params)
+export function createHost(params: URLSearchParams, parentOrigins: string[]) {
+  const host = transport(params, parentOrigins)
   const notify = (message: Notice | Reply) => host?.send({ protocol: 1, ...message })
 
   function connect(execute: Execute, signal: AbortSignal) {

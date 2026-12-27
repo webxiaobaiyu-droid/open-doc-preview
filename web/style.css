@@ -360,13 +360,13 @@ aside {
     0 0 1px #23345040;
   margin: auto;
 }
-#wordPages {
+.pageStack {
   position: relative;
   /* 各页在工作区内独立居中，横向纸张不能将较窄的页面推到屏幕外。 */
   width: 100%;
   overflow-anchor: none;
 }
-#wordPages canvas {
+.pageStack canvas {
   position: absolute;
   inset-inline: 0;
 }
@@ -784,7 +784,7 @@ body.no-toolbar > footer {
   border: 1px solid var(--edge);
   box-shadow: 0 2px 8px #253c571f;
 }
-#wordPages {
+.pageStack {
   isolation: isolate;
 }
 @media (max-width: 560px) {

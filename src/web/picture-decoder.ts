@@ -1,4 +1,5 @@
 import type { Picture, Media, Resources, Size } from './model.js'
+import { defaults } from './file-limits.js'
 import { inflateSync } from './fflate.js'
 
 // 缩略图虽小，DOCX 的像素额度仍然按原始尺寸扣减。无法判断尺寸的格式
@@ -34,8 +35,12 @@ function sourcePixels(bytes: Uint8Array) {
 
 // counted 记录整份文档已计入像素上限的图片，resident 只记录当前保留的位图。
 // 离屏释放位图时不退还额度，翻回原页重新解码也不重复扣减。
-export function pictureDecoder({ images, warnings }: Resources, lazy: boolean) {
-  let remaining = 32000000
+export function pictureDecoder(
+  { images, warnings }: Resources,
+  lazy: boolean,
+  maxPixels = defaults.maxImagePixels,
+) {
+  let remaining = maxPixels
   // DOC 扫描页的源位图往往远大于纸面尺寸。按各图的纸面面积分摊整份文档的
   // 解码额度，避免前几张高分辨率扫描件耗尽配额。其他格式仍按原始尺寸解码。
   const area = lazy

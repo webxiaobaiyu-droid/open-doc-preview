@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { PreviewError } from '../web/errors.js'
-import { checkFileSize, fileLimitsMiB, MiB } from '../web/file-limits.js'
+import { readFile } from 'node:fs/promises'
+import { checkFileSize, fileLimitsMiB, MiB, defaults, restrictLimits } from '../web/file-limits.js'
 import { address } from '../web/grid-index.js'
 import { formatNumber } from '../web/xlsx-format.js'
 
@@ -49,4 +50,27 @@ test('列标在同一字母组内进位', () => {
   )
   assert.equal(address(0, 0), 'A1')
   assert.equal(address(2, 9), 'C10')
+})
+
+test('部署文件的默认限制与独立解析器一致，实例和单次打开保留各自限制', async () => {
+  const config = JSON.parse(await readFile(new URL('../web/config.json', import.meta.url), 'utf8'))
+  assert.deepEqual(config.limits, defaults)
+  const instance = restrictLimits(defaults, {
+    allowedFormats: ['pdf', 'md'],
+    fileLimitsMiB: { pdf: 2 },
+    maxPages: 10,
+  })
+  const once = restrictLimits(instance, {
+    allowedFormats: ['pdf', 'ppt'],
+    fileLimitsMiB: { pdf: 0.5 },
+    maxPages: 20,
+  })
+  assert.deepEqual(once.allowedFormats, ['pdf'])
+  assert.equal(once.maxPages, 10)
+  assert.doesNotThrow(() => checkFileSize('pdf', MiB / 2, once))
+  assert.throws(() => checkFileSize('pdf', MiB / 2 + 1, once), { code: 'FILE_TOO_LARGE' })
+  assert.throws(() => checkFileSize('md', 1, once), { code: 'UNSUPPORTED_FORMAT' })
+  assert.doesNotThrow(() => checkFileSize('md', 1, instance))
+  assert.equal(instance.fileLimitsMiB.pdf, 2)
+  assert.equal(defaults.fileLimitsMiB.pdf, 100)
 })

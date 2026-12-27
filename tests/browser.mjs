@@ -330,6 +330,8 @@ async function checkTableViewer(page) {
 
 // 在各测试组内部加载依赖，保证某一组导入失败后，仍能看到其他文档类型的测试结果。
 const groups = [
+  ['分页连续滚动', async page => (await import('./continuous.mjs')).checkContinuous(page)],
+  ['预览配置', async page => (await import('./settings.mjs')).checkSettings(page)],
   ['PDF 专项', async page => (await import('./pdf.mjs')).checkPdf(page)],
   [
     '阅读生命周期',

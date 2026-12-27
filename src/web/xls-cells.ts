@@ -46,9 +46,7 @@ export function cellReader(book: Book, cells: Cells, extend: (r: number, c: numb
     align = 'left',
   ) {
     extend(r, c)
-    if (--book.cellsLeft < 0) {
-      throw new PreviewError('工作簿超过 15 万个单元格')
-    }
+    book.countCell()
     const style = book.styles[xf] || book.styles[0]
     let text = value
     if (typeof value === 'number') {

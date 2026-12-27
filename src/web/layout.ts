@@ -1,3 +1,5 @@
+import { resetTextMetrics } from './text-metrics.js'
+import { defaults, type Limits } from './file-limits.js'
 import { PreviewError } from './errors.js'
 import type { Page, Section, Paper, Block, WordDocument, Engine, Budget } from './model.js'
 import type { MeasuredParagraph } from './text.js'
@@ -16,6 +18,7 @@ interface BatchOptions {
   onFirst?: (page: Page) => void
   active?: () => boolean
   sliceMs?: number
+  limits?: Limits
 }
 
 export { fallback }
@@ -25,6 +28,7 @@ const defaultPage = { width: 794, height: 1123, left: 88, right: 88, top: 88, bo
 const EPSILON = 1e-7
 
 export class Flow {
+  constructor(private readonly maxPages = defaults.maxPages) {}
   pages: Page[] = []
   owners: (Section | null)[] = []
   drawn = 0
@@ -83,8 +87,8 @@ export class Flow {
   }
 
   next(blank = false) {
-    if (this.pages.length >= 300) {
-      throw new PreviewError('当前版本最多支持 300 页')
+    if (this.pages.length >= this.maxPages) {
+      throw new PreviewError('当前版本最多支持 ' + this.maxPages + ' 页')
     }
     const { width, height, top } = this.paper
     this.page = { width, height, rows: [], cells: [] }
@@ -249,9 +253,10 @@ function* keepGroups(
   }
 }
 
-function* paginate(doc: LayoutInput, engine: Engine) {
-  const flow = new Flow()
-  const budget: Budget = { glyphs: 0 }
+function* paginate(doc: LayoutInput, engine: Engine, limits = defaults) {
+  resetTextMetrics()
+  const flow = new Flow(limits.maxPages)
+  const budget: Budget = { glyphs: 0, maxCharacters: limits.maxCharacters }
   const source = Array.isArray(doc) ? doc : doc.blocks
   for (const section of doc.sections ?? [{ page: doc.page }]) {
     const paper = doc.sections?.length === 1 ? doc.page : section.page
@@ -316,9 +321,9 @@ function yieldControl(): Promise<void> {
 export async function layoutBatches(
   doc: LayoutInput,
   engine: Engine,
-  { onFirst, active, sliceMs = 8 }: BatchOptions = {},
+  { onFirst, active, sliceMs = 8, limits }: BatchOptions = {},
 ) {
-  const job = paginate(doc, engine)
+  const job = paginate(doc, engine, limits)
   let deadline = performance.now() + sliceMs
   // 页眉页脚可能引用总页数，图片也可能尚未解码。这两类文档跳过临时首屏。
   let preview = !doc.images?.length && !doc.sections?.some(s => s.refs) && onFirst

@@ -5,6 +5,7 @@ import {
   onMounted,
   onUpdated,
   shallowRef,
+  toRaw,
   type PropType,
   type SlotsType,
   type VNode,
@@ -30,7 +31,23 @@ export const DocPreview = defineComponent({
     src: [String, Object] as PropType<BindingProps['src']>,
     fileName: String,
     baseUrl: String,
-    toolbar: { type: Boolean, default: true },
+    title: String,
+    readyTimeout: Number,
+    openOptions: Object as PropType<BindingProps['openOptions']>,
+    limits: Object as PropType<BindingProps['limits']>,
+    continuous: { type: Boolean, default: undefined },
+    pageGap: Number,
+    preloadPx: Number,
+    timeout: Number,
+    engineWaitMs: Number,
+    layoutSliceMs: Number,
+    showDemos: { type: Boolean, default: undefined },
+    showOpen: { type: Boolean, default: undefined },
+    allowDrop: { type: Boolean, default: undefined },
+    showSearch: { type: Boolean, default: undefined },
+    showPrint: { type: Boolean, default: undefined },
+    showFullscreen: { type: Boolean, default: undefined },
+    toolbar: { type: Boolean, default: undefined },
     sidebar: { type: Boolean, default: undefined },
     zoom: [Number, String] as PropType<BindingProps['zoom']>,
   },
@@ -48,7 +65,12 @@ export const DocPreview = defineComponent({
     const viewer = shallowRef<Viewer | null>(null)
     let binding: Binding | undefined
 
-    const update = () => binding?.update(props, !!slots.toolbar)
+    // postMessage 不能克隆 Vue 的响应式代理。
+    const update = () =>
+      binding?.update(
+        { ...props, limits: toRaw(props.limits), openOptions: toRaw(props.openOptions) },
+        !!slots.toolbar,
+      )
     onMounted(() => {
       if (!host.value) {
         return

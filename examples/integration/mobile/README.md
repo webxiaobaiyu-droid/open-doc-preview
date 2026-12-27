@@ -31,8 +31,8 @@ navigationController?.pushViewController(PreviewController(), animated: true)
 - 收到 `{"protocol":1,"type":"ready"}` 后，向顶层页面的 `window.odpDispatch` 传入命令对象。每个命令使用不同的正整数 `requestId`。接收 `open:result` 等回执时按 ID 匹配，检查 `error`。独立的 `loaded` 和 `error` 事件也覆盖网页按钮打开的文件。命令定义见[通信协议](../../../src/sdk/protocol.ts)。
 - 选取本地文档优先通过页面上的用户手势触发。原生端调用 `pickFile` 时，部分系统会限制无用户手势的选择行为。
 - 私有资料可在用户选择后通过系统面板交给 WebView。也可使用受控 HTTPS 文件地址，用下面的结构传递短期鉴权头。只允许受信预览页获取该文档的访问权限，别记录头部、令牌或整条消息。跨域服务需允许预览来源和所用请求头。用原生字典或 JSON 序列化构造命令，避免把文件名直接拼进脚本。
-- 成功打开后，示例按 `detail.format` 显示当前格式，只有 `detail.pages > 1` 才发送翻页命令。PDF 可翻页，Markdown 使用连续滚动。`.md` 和 `.markdown` 都返回 `md`。部署时保留构建生成的模块 Worker、字体与字符映射等资源。
-- 大文件沿用页面的流式下载限制。PowerPoint（PPT、PPTX）和 PDF 单文件最大 100 MiB（104,857,600 字节），Word 为 50 MiB，Excel 为 16 MiB，Markdown 为 2 MiB。页面仍会在内存中解析整份文档。移动设备的实际可用内存需要分别测量。不要把完整文件转为 Base64 或放进页面参数。
+- 成功打开后，示例按 `detail.format` 显示当前格式，只有 `detail.pages > 1` 才发送翻页命令。Word、PDF 和 PowerPoint 支持连续滚动和翻页，Markdown 使用连续滚动。`.md` 和 `.markdown` 都返回 `md`。部署时保留构建生成的模块 Worker、字体与字符映射等资源。
+- 大文件沿用页面的流式下载限制，详见[部署与配置](../configuration.md)。默认情况下，PowerPoint（PPT、PPTX）和 PDF 单文件最大 100 MiB（104,857,600 字节），Word 为 50 MiB，Excel 为 16 MiB，Markdown 为 2 MiB。页面仍会在内存中解析整份文档。移动设备的实际可用内存需要分别测量。不要把完整文件转为 Base64 或放进页面参数。
 
 ```js
 window.odpDispatch({

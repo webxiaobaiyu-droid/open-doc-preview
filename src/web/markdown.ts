@@ -2,11 +2,11 @@ import { PreviewError, abortReason } from './errors.js'
 import type { MarkdownDocument, MarkdownHost } from './extra.js'
 import type { Part, Content } from './markdown-worker.js'
 import { articleSearch } from './markdown-search.js'
-import { checkFileSize } from './file-limits.js'
+import { defaults, checkFileSize } from './file-limits.js'
 
-async function readMarkdown(bytes: Uint8Array, signal: AbortSignal) {
+async function readMarkdown(bytes: Uint8Array, signal: AbortSignal, limits = defaults) {
   signal.throwIfAborted()
-  checkFileSize('md', bytes.byteLength)
+  checkFileSize('md', bytes.byteLength, limits)
   let text: string
   try {
     text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
@@ -31,13 +31,17 @@ async function readMarkdown(bytes: Uint8Array, signal: AbortSignal) {
       worker.onerror = () => reject(new PreviewError('无法加载 Markdown 解析器'))
       const timeout = setTimeout(
         () => reject(new PreviewError('Markdown 解析超时，请减少内容或嵌套层数')),
-        15000,
+        limits.markdownTimeoutMs,
       )
       lifetime.signal.onabort = () => clearTimeout(timeout)
       signal.addEventListener('abort', () => reject(abortReason(signal)), {
         signal: lifetime.signal,
       })
-      worker.postMessage(text)
+      worker.postMessage({
+        text,
+        maxNodes: limits.maxMarkdownNodes,
+        maxDepth: limits.maxMarkdownDepth,
+      })
     })
   } finally {
     lifetime.abort()
@@ -207,8 +211,9 @@ function createOutline(
 export async function parseMarkdown(
   bytes: Uint8Array,
   signal: AbortSignal,
+  limits = defaults,
 ): Promise<MarkdownDocument> {
-  const { parts, warnings } = await readMarkdown(bytes, signal)
+  const { parts, warnings } = await readMarkdown(bytes, signal, limits)
   signal.throwIfAborted()
   const content = await build(parts, signal)
   const { article } = content

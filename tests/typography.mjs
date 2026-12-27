@@ -38,7 +38,54 @@ function typographySample() {
   ]
 }
 
+async function checkFontChange(page) {
+  const data = docxSample(
+    '<w:p><w:r><w:rPr><w:rFonts w:ascii="ReviewSans"/><w:sz w:val="45"/></w:rPr><w:t>' +
+      'i'.repeat(90) +
+      '</w:t></w:r></w:p>',
+  )
+  const results = await page.evaluate(
+    async bytes => {
+      const { parseDocx } = await import('/docx.js')
+      const { layout } = await import('/layout.js')
+      const sample = () => {
+        const rows = layout(parseDocx(new Uint8Array(bytes)))[0].rows
+        const item = rows[0].items[0]
+        const context = document.createElement('canvas').getContext('2d')
+        context.font = item.font
+        const metrics = context.measureText('国Mg')
+        return {
+          width: item.width,
+          expected: context.measureText('i').width,
+          height: rows[0].height,
+          expectedHeight: metrics.fontBoundingBoxAscent + metrics.fontBoundingBoxDescent,
+          lines: rows.length,
+        }
+      }
+      const before = sample()
+      const buffer = await (
+        await fetch('/pdf-assets/standard_fonts/LiberationSans-Regular.ttf')
+      ).arrayBuffer()
+      const face = await new FontFace('ReviewSans', buffer).load()
+      document.fonts.add(face)
+      await document.fonts.ready
+      const after = sample()
+      document.fonts.delete(face)
+      return [before, after, sample()]
+    },
+    [...data],
+  )
+  for (const sample of results) {
+    assert.ok(Math.abs(sample.width - sample.expected) < 1e-5, JSON.stringify(sample))
+    if (sample.expectedHeight) {
+      assert.equal(sample.height, sample.expectedHeight)
+    }
+  }
+  assert.deepEqual(results[0], results[2])
+}
+
 export async function checkTypography(page) {
+  await checkFontChange(page)
   const [js, wasm] = await page.evaluate(
     async ({ bytes, hasWasm }) => {
       const { parseDocx } = await import('/docx.js')

@@ -1,3 +1,5 @@
+import type { DisplayOptions } from '../sdk/index.js'
+import type { PdfDocument } from './pdf.js'
 import { createWordPrint } from './word-print.js'
 import { wordNavigation } from './word-navigation.js'
 import { createWordText } from './word-text.js'
@@ -5,11 +7,14 @@ import type { pictureStore } from './picture-store.js'
 import type { Highlights, Page } from './model.js'
 import { paint } from './paint.js'
 import { revealMatch } from './search.js'
-import { wordPositions, type measureView } from './page-geometry.js'
+import { pagePositions, type measureView } from './page-geometry.js'
 
 export { measureView, type ZoomMode } from './page-geometry.js'
 
-interface WordOptions {
+interface PageOptions {
+  word?: boolean
+  pdf?: PdfDocument | undefined
+  options?: DisplayOptions
   workspace: HTMLElement
   paper: HTMLCanvasElement
   pages: Page[]
@@ -19,7 +24,10 @@ interface WordOptions {
   warn: (warnings: string[]) => void
 }
 
-export function createWordView({
+export function createPageView({
+  word = true,
+  pdf,
+  options = {},
   workspace,
   paper,
   pages,
@@ -27,21 +35,25 @@ export function createWordView({
   highlights,
   select,
   warn,
-}: WordOptions) {
+}: PageOptions) {
   const stack = document.createElement('div')
-  stack.id = 'wordPages'
+  stack.id = word ? 'wordPages' : 'documentPages'
+  stack.className = 'pageStack'
   paper.replaceWith(stack)
   const canvases = new Map<number, HTMLCanvasElement>()
-  const positions = wordPositions(pages)
+  const positions = pagePositions(pages, !word && !pdf, options)
   let current = 0
   let lastTop = 0
   let frame = 0
-  const printer = createWordPrint(pages, pictures)
+  let printer: ReturnType<typeof createWordPrint> | undefined
   const readingPage = () => positions.readingPage(workspace, lastTop, current)
-  const navigation = wordNavigation(pages, workspace, positions.at, readingPage, render)
-  const text = createWordText(stack, positions.at, navigation.link)
+  const navigation = word
+    ? wordNavigation(pages, workspace, positions.at, readingPage, render)
+    : undefined
+  const text = navigation ? createWordText(stack, positions.at, navigation.link) : undefined
 
   function release(index: number, canvas: HTMLCanvasElement) {
+    pdf?.hide(canvas)
     pictures?.hide(canvas)
     canvas.remove()
     canvas.width = canvas.height = 0
@@ -81,6 +93,13 @@ export function createWordView({
       return
     }
     const { page } = positions.at(index)
+    const scale = positions.at(index).percent / 100
+    if (pdf) {
+      if (fresh || redraw) {
+        pdf.render(canvas, index, scale, highlights(index))
+      }
+      return
+    }
     const paintPage = () =>
       paint(canvas, page, positions.at(index).percent / 100, highlights(index))
     if (fresh || redraw) {
@@ -110,6 +129,10 @@ export function createWordView({
     }
     const changed = current !== index || !previous
     current = index
+    const single = options.continuous === false
+    if (single) {
+      stack.style.height = positions.at(index).height + 'px'
+    }
     const active = mount(index)
     if (changed) {
       active.id = 'paper'
@@ -119,7 +142,9 @@ export function createWordView({
       revealMatch(highlights(index), workspace, active, positions.at(index).page)
     }
     lastTop = workspace.scrollTop
-    const { first, last } = positions.visible(lastTop, workspace.clientHeight, !!pictures?.lazy)
+    const { first, last } = single
+      ? { first: index, last: index }
+      : positions.visible(lastTop, workspace.clientHeight, !!pictures?.lazy)
     for (const [i, canvas] of canvases) {
       if (i !== index && (i < first || i > last)) {
         release(i, canvas)
@@ -132,7 +157,7 @@ export function createWordView({
         draw(i, redraw)
       }
     }
-    text.update(canvases)
+    text?.update(canvases)
     if (changed || redraw || reveal) {
       select(index, positions.at(index).percent)
     }
@@ -152,6 +177,12 @@ export function createWordView({
 
   return {
     resize(view: ReturnType<typeof measureView>, reveal = false) {
+      if (word && options.showPrint !== false) {
+        printer ??= createWordPrint(pages, pictures)
+      } else {
+        printer?.destroy()
+        printer = undefined
+      }
       // 滚动和工具栏操作可能发生在同一帧，先读取实际位置。
       const index = readingPage()
       const next = positions.resize(view, index, workspace.scrollTop)
@@ -173,9 +204,9 @@ export function createWordView({
     destroy() {
       workspace.removeEventListener('scroll', onScroll)
       cancelAnimationFrame(frame)
-      printer.destroy()
-      text.destroy()
-      navigation.destroy()
+      printer?.destroy()
+      text?.destroy()
+      navigation?.destroy()
       for (const [i, canvas] of canvases) {
         release(i, canvas)
       }
@@ -188,3 +219,6 @@ export function createWordView({
     },
   }
 }
+
+// 保留原来的 Word 模块入口。
+export { createPageView as createWordView }

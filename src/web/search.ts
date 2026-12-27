@@ -206,6 +206,12 @@ export function createSearch(go: Go, redraw: () => void, highlightCell: Highligh
   previous.onclick = () => select(-1)
   next.onclick = () => select(1)
   return {
+    enable(enabled: boolean) {
+      if (!enabled && !bar.hidden) {
+        close()
+      }
+      find.hidden = !enabled || (!pages.length && !sheets && !markdown)
+    },
     reset(rendered: Page[], workbookSheets?: Sheet[], article?: MarkdownDocument) {
       pages = rendered
       sheets = workbookSheets

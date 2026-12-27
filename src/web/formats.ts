@@ -6,7 +6,7 @@ import type { Format } from './file-limits.js'
 import type { PdfDocument } from './pdf.js'
 import type { MarkdownDocument } from './extra.js'
 import { publicFileOrigins } from './hosts.js'
-import { checkFileSize } from './file-limits.js'
+import { checkFileSize, defaults, type Limits } from './file-limits.js'
 
 type Documents = {
   doc: WordDocument
@@ -28,23 +28,38 @@ type Reader<F extends Format> = (
 ) => Documents[F] | Promise<Documents[F]>
 
 // 扩展名选择读取器。ZIP 内的主部件、复合文档根流和各格式的记录由读取器继续核对。
-const readers: { [F in Format]: () => Promise<Reader<F>> } = {
-  docx: async () => {
+const readers: { [F in Format]: (limits: Limits) => Promise<Reader<F>> } = {
+  docx: async limits => {
     const { parseDocx } = await import('./docx.js')
-    return (bytes, _engine, mark) => parseDocx(bytes, mark)
+    return (bytes, _engine, mark) => parseDocx(bytes, mark, limits)
   },
-  doc: async () => (await import('./doc.js')).parseDoc,
-  xlsx: async () => (await import('./xlsx.js')).parseXlsx,
-  xls: async () => (await import('./xls.js')).parseXls,
-  pptx: async () => (await import('./pptx.js')).parsePptx,
-  ppt: async () => (await import('./ppt.js')).parsePpt,
-  pdf: async () => {
+  doc: async limits => {
+    const { parseDoc } = await import('./doc.js')
+    return bytes => parseDoc(bytes, limits)
+  },
+  xlsx: async limits => {
+    const { parseXlsx } = await import('./xlsx.js')
+    return bytes => parseXlsx(bytes, limits)
+  },
+  xls: async limits => {
+    const { parseXls } = await import('./xls.js')
+    return bytes => parseXls(bytes, limits)
+  },
+  pptx: async limits => {
+    const { parsePptx } = await import('./pptx.js')
+    return (bytes, engine) => parsePptx(bytes, engine, limits)
+  },
+  ppt: async limits => {
+    const { parsePpt } = await import('./ppt.js')
+    return (bytes, engine) => parsePpt(bytes, engine, limits)
+  },
+  pdf: async limits => {
     const { parsePdf } = await import('./pdf.js')
-    return (bytes, _engine, _mark, signal, ownsBytes) => parsePdf(bytes, signal, ownsBytes)
+    return (bytes, _engine, _mark, signal, ownsBytes) => parsePdf(bytes, signal, ownsBytes, limits)
   },
-  md: async () => {
+  md: async limits => {
     const { parseMarkdown } = await import('./markdown.js')
-    return (bytes, _engine, _mark, signal) => parseMarkdown(bytes, signal)
+    return (bytes, _engine, _mark, signal) => parseMarkdown(bytes, signal, limits)
   },
 }
 
@@ -52,17 +67,22 @@ function isFormat(value: string | undefined): value is Format {
   return !!value && Object.hasOwn(readers, value)
 }
 
-export function formatOf(name: string, size: number) {
+export function formatOf(name: string, size: number, limits = defaults) {
   const suffix = /[.]([a-z]+)$/i.exec(name)?.[1]?.toLowerCase()
   const extension = suffix === 'markdown' ? 'md' : suffix
   if (!isFormat(extension)) {
     throw failure('UNSUPPORTED_FORMAT', '当前支持 Word、Excel、PowerPoint、PDF 和 Markdown 文件')
   }
-  checkFileSize(extension, size)
-  return { extension, load: readers[extension] }
+  checkFileSize(extension, size, limits)
+  return { extension, load: () => readers[extension](limits) }
 }
 
-export function sourceName(source: WireSource, options: OpenOptions, publicOnly: boolean) {
+export function sourceName(
+  source: WireSource,
+  options: OpenOptions,
+  publicOnly: boolean,
+  allowedOrigins = publicFileOrigins,
+) {
   if (typeof source === 'string') {
     let url
     try {
@@ -75,7 +95,7 @@ export function sourceName(source: WireSource, options: OpenOptions, publicOnly:
       !['http:', 'https:'].includes(url.protocol) ||
       url.username ||
       url.password ||
-      (publicOnly && !publicFileOrigins.includes(url.origin))
+      (publicOnly && !allowedOrigins.includes(url.origin))
     ) {
       throw failure('INVALID_URL', '文档地址无效或来源未获允许')
     }
@@ -90,10 +110,10 @@ export function sourceName(source: WireSource, options: OpenOptions, publicOnly:
   )
 }
 
-async function readResponse(response: Response, extension: Format) {
+async function readResponse(response: Response, extension: Format, limits: Limits) {
   // 响应可能没有长度头，也可能经浏览器自动解压。实际字节数始终按格式复查。
   const length = Number(response.headers.get('content-length'))
-  checkFileSize(extension, length)
+  checkFileSize(extension, length, limits)
   if (!response.body) {
     throw failure('EMPTY_RESPONSE', '远程文档为空')
   }
@@ -112,7 +132,7 @@ async function readResponse(response: Response, extension: Format) {
         break
       }
       total += value.byteLength
-      checkFileSize(extension, total)
+      checkFileSize(extension, total, limits)
       if (target && total <= target.length) {
         target.set(value, total - value.length)
       } else {
@@ -140,7 +160,13 @@ async function readResponse(response: Response, extension: Format) {
   return bytes.buffer
 }
 
-async function download(url: string, extension: Format, signal: AbortSignal, options: OpenOptions) {
+async function download(
+  url: string,
+  extension: Format,
+  signal: AbortSignal,
+  options: OpenOptions,
+  limits: Limits,
+) {
   try {
     const response = await fetch(url, {
       signal,
@@ -156,7 +182,7 @@ async function download(url: string, extension: Format, signal: AbortSignal, opt
         '远程文件请求失败（' + response.status + '）',
       )
     }
-    return await readResponse(response, extension)
+    return await readResponse(response, extension, limits)
   } catch (error) {
     signal.throwIfAborted()
     if (error instanceof PreviewError) {
@@ -172,9 +198,10 @@ export async function readSource(
   signal: AbortSignal,
   options: OpenOptions,
   extension: Format,
+  limits = defaults,
 ) {
   if (typeof file === 'string') {
-    return download(file, extension, signal, options)
+    return download(file, extension, signal, options, limits)
   }
   if (file instanceof ArrayBuffer) {
     return file
@@ -187,7 +214,7 @@ export async function readSource(
     if (!response.ok) {
       throw new PreviewError('无法加载示例文档')
     }
-    return readResponse(response, extension)
+    return readResponse(response, extension, limits)
   }
   // 读取大文件时切换或取消，立刻停止读取，避免上一份 File 继续占用整块缓冲区。
   return new Promise<ArrayBuffer>((resolve, reject) => {

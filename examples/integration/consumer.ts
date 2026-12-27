@@ -1,7 +1,30 @@
 import defaultViewer, { createViewer, type Viewer, type PreviewResult } from 'open-doc-preview'
 
 // 在独立安装目录中编译。保留调用点的上下文推断，避免手写回调参数类型遮蔽声明退化。
-const viewer = createViewer('#host', { zoom: 'fit' })
+const viewer = createViewer('#host', {
+  zoom: 'fit',
+  continuous: true,
+  pageGap: 16,
+  preloadPx: 160,
+  limits: { fileLimitsMiB: { docx: 20 } },
+})
+void viewer.setOptions({
+  continuous: false,
+  limits: { maxPages: 10, allowedFormats: ['pdf', 'docx'] },
+})
+// @ts-expect-error 文件大小按数字 MiB 传入
+void viewer.setOptions({ limits: { fileLimitsMiB: { pdf: '10' } } })
+// @ts-expect-error 仅支持已注册的格式
+void viewer.open('/a.pdf', { limits: { allowedFormats: ['html'] } })
+// @ts-expect-error 即使是分页文档也不应出现 sheets 字段
+const resultWithSheets: PreviewResult = {
+  format: 'pdf',
+  engine: 'js',
+  pages: 2,
+  sheets: undefined,
+  warnings: [],
+}
+void resultWithSheets
 const other: Viewer = defaultViewer(document.body)
 const unsubscribe: () => void = viewer.on('loaded', result => {
   if (result.format === 'xlsx' || result.format === 'xls') {

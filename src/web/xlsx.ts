@@ -10,7 +10,7 @@ import {
   type SheetBudget,
 } from './sheet.js'
 import { unzipSync, strFromU8 } from './fflate.js'
-import { checkFileSize, MiB } from './file-limits.js'
+import { defaults, type Limits, checkFileSize, MiB } from './file-limits.js'
 import { formatNumber } from './xlsx-format.js'
 import {
   attr,
@@ -42,8 +42,8 @@ export type Book = SheetBudget &
 export type SheetPart = ReturnType<typeof readSheet>
 
 // 分批解压引用到的包内资源。各批次共用大小上限，已加载的路径只计一次。
-function openArchive(bytes: Uint8Array) {
-  checkFileSize('xlsx', bytes.length)
+function openArchive(bytes: Uint8Array, limits: Limits) {
+  checkFileSize('xlsx', bytes.length, limits)
   let total = 0
   const loaded = new Map<string, Uint8Array>()
 
@@ -232,9 +232,7 @@ function readSheet(root: Element, { name, path }: Tab, book: Book) {
       : rowHeight(number(row, 'ht', (defaultHeight * 3) / 4))
     let nextCol = 0
     for (const node of list(row, 'c')) {
-      if (--book.cellsLeft < 0) {
-        throw new PreviewError('工作簿超过 15 万个单元格')
-      }
+      book.countCell()
       const pos = cellAddress(attr(node, 'r')) || { r, c: nextCol }
       extend(pos.r, pos.c)
       nextCol = pos.c + 1
@@ -290,8 +288,8 @@ function readSheet(root: Element, { name, path }: Tab, book: Book) {
   }
 }
 
-export function parseXlsx(bytes: Uint8Array): Workbook {
-  const archive = openArchive(bytes)
+export function parseXlsx(bytes: Uint8Array, limits = defaults): Workbook {
+  const archive = openArchive(bytes, limits)
   const { load, xml } = archive
   load(['_rels/.rels'])
   const path =
@@ -337,13 +335,13 @@ export function parseXlsx(bytes: Uint8Array): Workbook {
   if (!visible.length) {
     throw new PreviewError('未找到可预览的工作表')
   }
-  if (visible.length > 50) {
-    throw new PreviewError('当前版本最多预览 50 张工作表')
+  if (visible.length > limits.maxSheets) {
+    throw new PreviewError('当前版本最多预览 ' + limits.maxSheets + ' 张工作表')
   }
   load([stylePath, stringsPath, themePath, ...paths])
   // 各表共用一份预算。字符数按单元格显示文本的长度累计，同一共享字符串被引用多次也要分别计数。
   const book: Book = {
-    ...sheetBudget(warnings),
+    ...sheetBudget(warnings, limits.maxCells),
     date1904: flag(attr(child(root, 'workbookPr'), 'date1904')),
     strings: list(xml(stringsPath, 'sst'), 'si').map(richString),
     ...readStyles(xml(stylePath, 'styleSheet'), xml(themePath, 'theme')),

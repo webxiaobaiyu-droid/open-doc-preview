@@ -7,6 +7,10 @@ const vue = shallowRef<InstanceType<typeof VueViewer> | null>(null)
 h(VueViewer, {
   ref: vue,
   src: '/sample.doc',
+  continuous: true,
+  showOpen: false,
+  limits: { maxPages: 10 },
+  openOptions: { timeout: 2000 },
   onReady: instance => instance.nextPage(),
   onLoaded: result => {
     if (result.format === 'md') {

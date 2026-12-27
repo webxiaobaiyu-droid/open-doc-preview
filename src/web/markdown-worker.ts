@@ -12,13 +12,18 @@ export interface Content {
   warnings: string[]
 }
 
-const tooComplex = new Error('Markdown 内容过于复杂，最多支持 5 万个节点和 64 层嵌套')
+interface MarkdownRequest {
+  text: string
+  maxNodes: number
+  maxDepth: number
+}
+const tooComplex = new Error()
 
-function structure(tokens: Token[]): Content {
+function structure(tokens: Token[], { maxNodes, maxDepth }: MarkdownRequest): Content {
   const parts: Part[] = []
   const warnings = new Set<string>()
   function add(depth: number, tag: Part['tag'], value?: string) {
-    if (parts.length >= 50_000 || depth > 64) {
+    if (parts.length >= maxNodes || depth > maxDepth) {
       throw tooComplex
     }
     parts.push({ depth, tag, value })
@@ -118,7 +123,7 @@ function structure(tokens: Token[]): Content {
 }
 
 // 词法分析是同步操作，取消时可直接终止独立 Worker。
-self.onmessage = async ({ data }: MessageEvent<string>) => {
+self.onmessage = async ({ data }: MessageEvent<MarkdownRequest>) => {
   try {
     const { Lexer, Tokenizer } = await import('./marked.js')
     // 连续空行很长时，重复匹配整行的正则会耗尽栈。只消费完整空行和文件末尾的空白。
@@ -137,18 +142,27 @@ self.onmessage = async ({ data }: MessageEvent<string>) => {
     // GFM 表格会按表头补齐每一行，在生成大量空单元格之前检查队列。
     class LimitedLexer extends Lexer {
       override inline(source: string, tokens?: Token[]) {
-        if (this.inlineQueue.length >= 50_000) {
+        if (this.inlineQueue.length >= data.maxNodes) {
           throw tooComplex
         }
         return super.inline(source, tokens)
       }
     }
     self.postMessage(
-      structure(new LimitedLexer({ gfm: true, tokenizer: new LineTokenizer() }).lex(data)),
+      structure(
+        new LimitedLexer({ gfm: true, tokenizer: new LineTokenizer() }).lex(data.text),
+        data,
+      ),
     )
   } catch (error) {
     self.postMessage(
-      error === tooComplex ? tooComplex.message : '无法解析 Markdown，请检查文件内容和嵌套层数',
+      error === tooComplex
+        ? 'Markdown 内容过于复杂，最多支持 ' +
+            data.maxNodes +
+            ' 个节点和 ' +
+            data.maxDepth +
+            ' 层嵌套'
+        : '无法解析 Markdown，请检查文件内容和嵌套层数',
     )
   }
 }

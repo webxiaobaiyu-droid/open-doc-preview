@@ -30,7 +30,7 @@ export interface Box extends Size {
 export interface Stroke {
   width: number
   color: string
-  strokes?: [number, number, number] | undefined
+  strokes?: [number, number, number]
 }
 
 export type Sides<T> = Record<'top' | 'bottom' | 'left' | 'right', T>
@@ -47,7 +47,7 @@ export interface Shape extends Box {
   fill?: Fill | null | undefined
   stroke?: string | null | undefined
   weight?: number | undefined
-  reverse?: boolean | undefined
+  reverse?: boolean
 }
 
 export interface PaintedCell extends Box {
@@ -64,9 +64,9 @@ export interface Series {
 export interface Chart {
   title: string
   legend: boolean
-  blanks?: string | undefined
-  categoryTitle?: string | undefined
-  valueTitle?: string | undefined
+  blanks?: string
+  categoryTitle?: string
+  valueTitle?: string
   categories: string[]
   series: Series[]
   ticks: number[]
@@ -79,7 +79,7 @@ export interface MetafileFont {
   face: string
   bold?: boolean | undefined
   italic?: boolean | undefined
-  symbol?: boolean | undefined
+  symbol?: boolean
 }
 
 export interface Metafile extends Size {
@@ -95,11 +95,11 @@ export interface Metafile extends Size {
 export type Media = Uint8Array | { packed: Uint8Array; length: number }
 
 export interface Picture {
-  bytes?: Media | undefined
-  display?: Size | undefined
-  bitmap?: ImageBitmap | undefined
-  chart?: Chart | undefined
-  metafile?: Metafile | undefined
+  bytes?: Media
+  display?: Size
+  bitmap?: ImageBitmap
+  chart?: Chart
+  metafile?: Metafile
 }
 
 export interface Resources {
@@ -108,15 +108,15 @@ export interface Resources {
 }
 
 export interface Navigation {
-  link?: string | undefined
-  bookmarks?: string[] | undefined
+  link?: string
+  bookmarks?: string[]
 }
 
 interface Spacing {
-  squeeze?: number | undefined
-  reserve?: number | undefined
-  gap?: number | undefined
-  minimumGap?: number | undefined
+  squeeze?: number
+  reserve?: number
+  gap?: number
+  minimumGap?: number
 }
 
 export interface Glyph extends Navigation, Spacing {
@@ -125,8 +125,8 @@ export interface Glyph extends Navigation, Spacing {
   color: string
   x: number
   width: number
-  fit?: number | undefined
-  dy?: number | undefined
+  fit?: number
+  dy?: number
   leader?: string | undefined
   image?: never
 }
@@ -148,10 +148,10 @@ export interface Line {
 export interface Row extends Line {
   y: number
   clip?: Box | undefined
-  region?: 'header' | 'footer' | undefined
-  transform?: [number, number, number, number, number, number] | undefined
-  shape?: Shape | undefined
-  cells?: PaintedCell[] | undefined
+  region?: 'header' | 'footer'
+  transform?: [number, number, number, number, number, number]
+  shape?: Shape
+  cells?: PaintedCell[]
 }
 
 export interface Page extends Size {
@@ -163,22 +163,23 @@ export type Highlights = Map<Row, (Box & { active: boolean })[]>
 
 export interface Budget {
   glyphs: number
-  pageHeight?: number | undefined
-  paper?: Paper | undefined
+  maxCharacters?: number
+  pageHeight?: number
+  paper?: Paper
 }
 
 export interface TextStyle {
-  size?: number | undefined
+  size?: number
   bold?: boolean | undefined
   italic?: boolean | undefined
   hidden?: boolean | undefined
-  script?: number | undefined
-  spacing?: number | undefined
+  script?: number
+  spacing?: number
   color?: string | undefined
   font?: string | undefined
   latinFont?: string | undefined
   highAnsi?: string | undefined
-  picture?: number | undefined
+  picture?: number
 }
 
 export interface Anchor {
@@ -226,35 +227,35 @@ export interface Rule {
 
 export interface ParagraphStyle {
   styleId?: string | undefined
-  numId?: string | undefined
-  ilvl?: number | string | undefined
+  numId?: string
+  ilvl?: number | string
   align?: string | undefined
   line?: number | undefined
-  lineRule?: 'auto' | 'exact' | 'atLeast' | undefined
-  before?: number | undefined
-  after?: number | undefined
-  left?: number | undefined
-  right?: number | undefined
-  indent?: number | undefined
+  lineRule?: 'auto' | 'exact' | 'atLeast'
+  before?: number
+  after?: number
+  left?: number
+  right?: number
+  indent?: number
   indentChars?: number | undefined
-  keepNext?: boolean | undefined
-  keepLines?: boolean | undefined
-  pageBreakBefore?: boolean | undefined
-  widowControl?: boolean | undefined
-  inTable?: boolean | undefined
-  rowEnd?: boolean | undefined
-  docFormat?: boolean | undefined
-  legacyFonts?: boolean | undefined
+  keepNext?: boolean
+  keepLines?: boolean
+  pageBreakBefore?: boolean
+  widowControl?: boolean
+  inTable?: boolean
+  rowEnd?: boolean
+  docFormat?: boolean
+  legacyFonts?: boolean
   markStyle?: TextStyle | undefined
-  autoSpaceDE?: boolean | undefined
-  autoSpaceDN?: boolean | undefined
-  adjustRight?: boolean | undefined
-  contextualSpacing?: boolean | undefined
-  snap?: boolean | undefined
-  pitch?: number | undefined
+  autoSpaceDE?: boolean
+  autoSpaceDN?: boolean
+  adjustRight?: boolean
+  contextualSpacing?: boolean
+  snap?: boolean
+  pitch?: number
   gridUnit?: number | undefined
-  rightTab?: { position: number; leader?: string | undefined } | undefined
-  bottomBorder?: number | undefined
+  rightTab?: { position: number; leader?: string | undefined }
+  bottomBorder?: number
   rule?: Rule | undefined
 }
 
@@ -266,19 +267,19 @@ export interface Paragraph extends ParagraphStyle {
 export interface TableStyle {
   align?: string | undefined
   width?: number | string | undefined
-  padding?: Partial<Sides<number>> | undefined
+  padding?: Partial<Sides<number>>
   borders?: Borders | undefined
 }
 
 export interface TableCell extends TableStyle {
   paragraphs: Paragraph[]
-  colSpan?: number | undefined
+  colSpan?: number
   vMerge?: string | undefined
   fill?: string | undefined
 }
 
 export interface TableRow {
-  header?: boolean | undefined
+  header?: boolean
   minHeight: number
   exactHeight: boolean
   cells: TableCell[]
@@ -288,8 +289,8 @@ export interface Table extends TableStyle {
   type: 'table'
   grid: number[]
   rows: TableRow[]
-  legacyRowHeight?: boolean | undefined
-  offsetX?: number | undefined
+  legacyRowHeight?: boolean
+  offsetX?: number
   floating?: { y: number } | undefined
 }
 
@@ -299,15 +300,15 @@ export type Paper = Size & Sides<number>
 
 export interface Section {
   page?: Paper | undefined
-  start?: number | undefined
-  end?: number | undefined
+  start?: number
+  end?: number
   type?: string | undefined
-  pitch?: number | undefined
-  titlePage?: boolean | undefined
-  evenOdd?: boolean | undefined
+  pitch?: number
+  titlePage?: boolean
+  evenOdd?: boolean
   startNumber?: number | undefined
-  header?: number | undefined
-  footer?: number | undefined
+  header?: number
+  footer?: number
   refs?: Record<string, Paragraph[]> | undefined
 }
 

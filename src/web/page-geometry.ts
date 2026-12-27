@@ -1,3 +1,4 @@
+import type { DisplayOptions } from '../sdk/index.js'
 import { PreviewError } from './errors.js'
 import type { Page } from './model.js'
 
@@ -37,7 +38,8 @@ export interface PagePosition {
 }
 
 // 缩放后一次性重建坐标，画布、文字层和书签都从同一份记录取得页面与位置。
-export function wordPositions(pages: Page[]) {
+export function pagePositions(pages: Page[], slide = false, options: DisplayOptions = {}) {
+  let gap = 0
   let positions: PagePosition[] = []
   let height = 0
   let padding = 0
@@ -50,13 +52,13 @@ export function wordPositions(pages: Page[]) {
     return position
   }
 
-  // 页间距取上下内边距的大小。二分查找以页间空隙的中点为界。
+  // 默认页间距与工作区内边距一致。二分查找以页间空隙的中点为界。
   function pageAt(y: number) {
     let low = 0
     let high = positions.length - 1
     while (low < high) {
       const mid = (low + high) >> 1
-      if (y < at(mid + 1).top - padding / 2) {
+      if (y < at(mid + 1).top - gap / 2) {
         high = mid
       } else {
         low = mid + 1
@@ -72,11 +74,14 @@ export function wordPositions(pages: Page[]) {
     const anchor = old ? (offset + height / 2) / old.height : 0
     height = view.height
     padding = view.padding
+    gap = options.pageGap ?? padding
     let top = 0
     positions = pages.map(page => {
-      const percent = view.scale(page)
+      const percent = view.scale(page, slide)
       const position = { page, top, height: page.height * (percent / 100), percent }
-      top += position.height + padding
+      if (options.continuous !== false) {
+        top += position.height + gap
+      }
       return position
     })
     const position = at(index)
@@ -84,24 +89,28 @@ export function wordPositions(pages: Page[]) {
       Math.abs(offset) > 1
         ? (anchor >= 0 && anchor <= 1 ? anchor : 0.5) * position.height - height / 2
         : 0
-    return { height: top - padding, scrollTop: position.top + y, initial: !old }
+    return {
+      height: options.continuous === false ? position.height : top - gap,
+      scrollTop: position.top + y,
+      initial: !old,
+    }
   }
 
   function visible(scrollTop: number, clientHeight: number, lazy: boolean) {
     // 普通页面提前绘制视口外一小段。大图只为实际可见的纸张保留原尺寸位图。
     const start = scrollTop - padding
     const end = start + clientHeight
-    const buffer = lazy ? 0 : 96
+    const buffer = lazy ? 0 : (options.preloadPx ?? 96)
     return {
-      first: pageAt(start - buffer + padding / 2 + 0.5),
-      last: pageAt(end + buffer - padding / 2 - 0.5),
+      first: pageAt(start - buffer + gap / 2 + 0.5),
+      last: pageAt(end + buffer - gap / 2 - 0.5),
     }
   }
 
   function readingPage(workspace: HTMLElement, lastTop: number, current: number) {
     const top = workspace.scrollTop
     // 跳页、缩放和查找已同步定位，浏览器后发的 scroll 不应覆盖指定页。
-    if (top === lastTop || !positions.length) {
+    if (options.continuous === false || top === lastTop || !positions.length) {
       return current
     }
     // 视口增高会自动收短滚动范围。浏览器将位置压到新边界时，仍保留所选页。
@@ -122,3 +131,5 @@ export function wordPositions(pages: Page[]) {
   }
   return { at, resize, visible, readingPage, pageTop }
 }
+
+export { pagePositions as wordPositions }

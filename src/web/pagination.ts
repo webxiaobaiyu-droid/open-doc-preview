@@ -1,11 +1,10 @@
+import type { DisplayOptions } from '../sdk/index.js'
 import type { Notice } from '../sdk/protocol.js'
 import type { Highlights } from './model.js'
 import type { Content, Pictures } from './prepare.js'
 import { byId } from './dom.js'
-import { paint } from './paint.js'
-import { createWordView, measureView, type ZoomMode } from './page-view.js'
+import { createPageView, measureView, type ZoomMode } from './page-view.js'
 import { createThumbnails } from './thumbnails.js'
-import { revealMatch } from './search.js'
 
 interface PageHost {
   paper: HTMLCanvasElement
@@ -21,6 +20,7 @@ export function createPagination(
   { pages, word, pdf }: Extract<Content, { kind: 'pages' }>,
   pictures: Pictures | undefined,
   host: PageHost,
+  options: DisplayOptions,
 ) {
   const { paper, workspace, highlights, showWarnings, notify, collapse } = host
   let current = -1
@@ -40,41 +40,26 @@ export function createPagination(
     scale = percent
     host.setScale(percent)
   }
-  const wordView = word
-    ? createWordView({
-        workspace,
-        paper,
-        pages,
-        pictures,
-        highlights,
-        select(index, percent) {
-          setScale(percent)
-          selectPage(index)
-        },
-        warn: showWarnings,
-      })
-    : undefined
+  const view = createPageView({
+    word,
+    pdf,
+    options,
+    workspace,
+    paper,
+    pages,
+    pictures,
+    highlights,
+    select(index, percent) {
+      setScale(percent)
+      selectPage(index)
+    },
+    warn: showWarnings,
+  })
   byId('total').textContent = String(pages.length)
 
   function zoom(percent: number, nextMode: ZoomMode, reveal = true) {
     mode = nextMode
-    const view = measureView(workspace, mode, percent)
-    if (wordView) {
-      wordView.resize(view, reveal)
-      return
-    }
-    const page = pages[current]
-    if (!page) {
-      return
-    }
-    setScale(view.scale(page, !pdf))
-    const marks = highlights(current)
-    if (pdf) {
-      pdf.render(paper, current, scale / 100, marks)
-    } else {
-      paint(paper, page, scale / 100, marks)
-    }
-    revealMatch(marks, workspace, paper, page)
+    view.resize(measureView(workspace, mode, percent), reveal)
   }
 
   // 滚动跨页与显式翻页共用状态同步，避免在滚动中再次跳转或改变焦点。
@@ -101,30 +86,7 @@ export function createPagination(
 
   function go(index: number, searchChanged = false) {
     const next = Math.max(0, Math.min(pages.length - 1, index))
-    if (wordView) {
-      wordView.go(next, searchChanged)
-    } else {
-      showPage(next, scale)
-    }
-  }
-  function showPage(index: number, percent: number) {
-    selectPage(index)
-    paper.setAttribute('aria-label', '第 ' + (current + 1) + ' 页')
-    paper.hidden = false
-    workspace.scrollTo(0, 0)
-    zoom(percent, mode)
-    const page = pages[index]
-    if (pictures?.lazy && page) {
-      pictures.watch(null, page, () => {
-        if (index !== current) {
-          return
-        }
-        paint(paper, page, scale / 100, highlights(index))
-        if (pictures?.warnings.length) {
-          showWarnings(pictures.warnings)
-        }
-      })
-    }
+    view.go(next, searchChanged)
   }
 
   return {
@@ -143,28 +105,17 @@ export function createPagination(
       }
     },
     start(percent: number, initial: ZoomMode) {
-      mode = initial
-      if (wordView) {
-        zoom(percent, initial, false)
-      } else {
-        showPage(0, percent)
-      }
+      zoom(percent, initial, false)
     },
     resize() {
-      if (wordView || mode !== 'manual') {
-        zoom(scale, mode, false)
-      }
+      zoom(scale, mode, false)
     },
     redraw() {
-      if (wordView) {
-        wordView.redraw()
-      } else {
-        zoom(scale, mode)
-      }
+      view.redraw()
     },
     destroy() {
       thumbs.destroy()
-      wordView?.destroy()
+      view.destroy()
     },
   }
 }

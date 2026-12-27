@@ -1,3 +1,4 @@
+import { countLabel, defaults } from './file-limits.js'
 import { PreviewError } from './errors.js'
 import type { Borders, Box, Chart, Picture } from './model.js'
 
@@ -19,17 +20,17 @@ export interface CellStyle {
   italic?: boolean | undefined
   color?: string | undefined
   fill?: string | undefined
-  wrap?: boolean | undefined
+  wrap?: boolean
   align?: string | undefined
-  vertical?: string | undefined
+  vertical?: string
   borders?: Borders | undefined
-  bar?: { start: number; end: number; hideValue: boolean; color: string } | undefined
+  bar?: { start: number; end: number; hideValue: boolean; color: string }
 }
 
 // text 是绘制和查找使用的显示值，number 保留 BIFF 图表和条件格式所需的数值。
 export interface Cell extends CellStyle {
   text: string
-  number?: number | undefined
+  number?: number
 }
 
 export type Cells = Map<string, Cell>
@@ -88,7 +89,7 @@ export interface Sheet {
 
 export interface SheetBudget {
   warnings: Set<string>
-  cellsLeft: number
+  countCell(): void
   characters: number
   mergeBudget: number
   columnBudget: number
@@ -97,10 +98,15 @@ export interface SheetBudget {
 }
 
 // 两种工作簿共享累计上限。每次打开单独创建，不能在切表时重置。
-export function sheetBudget(warnings: Set<string>): SheetBudget {
+export function sheetBudget(warnings: Set<string>, maxCells = defaults.maxCells): SheetBudget {
+  let cellsLeft = maxCells
   return {
     warnings,
-    cellsLeft: 150000,
+    countCell() {
+      if (--cellsLeft < 0) {
+        throw new PreviewError('工作簿超过 ' + countLabel(maxCells) + '个单元格')
+      }
+    },
     characters: 8000000,
     mergeBudget: 1000000,
     columnBudget: 1000000,

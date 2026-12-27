@@ -2,7 +2,7 @@ import { PreviewError, abortReason } from './errors.js'
 import type { Highlights, Page, Row } from './model.js'
 import type { PageViewport, PDFPageProxy, RenderTask } from './pdf-lib.js'
 import { AnnotationMode, getDocument, GlobalWorkerOptions, PasswordException } from './pdf-lib.js'
-import { checkFileSize } from './file-limits.js'
+import { checkFileSize, defaults, countLabel } from './file-limits.js'
 
 const cssScale = 96 / 72
 const asset = (path: string) => new URL('./pdf-assets/' + path + '/', import.meta.url).href
@@ -70,7 +70,7 @@ async function readText(
   source: PDFPageProxy,
   view: PageViewport,
   ctx: CanvasRenderingContext2D,
-  budget: { left: number },
+  budget: { left: number; max: number },
   signal: AbortSignal,
 ): Promise<Row[]> {
   const rows: Row[] = []
@@ -97,7 +97,9 @@ async function readText(
         }
         budget.left -= item.str.length
         if (budget.left < 0) {
-          throw new PreviewError('PDF 文字量超出限制，最多支持 15 万个字符')
+          throw new PreviewError(
+            'PDF 文字量超出限制，最多支持 ' + countLabel(budget.max) + '个字符',
+          )
         }
         rows.push(textRow(item, styles.get(item.fontName), view, ctx))
       }
@@ -130,12 +132,18 @@ export interface PdfDocument {
   format: 'pdf'
   pages: Page[]
   warnings: string[]
-  render(canvas: HTMLCanvasElement, index: number, scale: number, highlights?: Highlights): void
+  render(
+    canvas: HTMLCanvasElement,
+    index: number,
+    scale: number,
+    highlights?: Highlights,
+    thumbnail?: boolean,
+  ): void
   hide(canvas: HTMLCanvasElement): void
   destroy(): void
 }
 
-// 保留主画布和一张无高亮的底图。每张最多 1,275 万像素，300 张缩略图合计不超过 630 万。
+// 正文按可见画布分别渲染。缩略图显式指定低分辨率，当前页切换不会改变相邻页的清晰度。
 function resolution(page: Page, scale: number, thumbnail: boolean) {
   const { width, height } = page
   const limit = thumbnail ? 21_000 : 12_750_000
@@ -163,49 +171,34 @@ function paintError(canvas: HTMLCanvasElement) {
 
 function renderer(sources: PDFPageProxy[], pages: Page[]) {
   const tasks = new Map<HTMLCanvasElement, RenderTask>()
-  const thumbnails = new Set<HTMLCanvasElement>()
-  const base = document.createElement('canvas')
-  let current = -1
-  let target: HTMLCanvasElement | undefined
-  let selected: Highlights | undefined
+  const canvases = new Set<HTMLCanvasElement>()
+  const cover = document.createElement('canvas')
   let closed = false
 
   function release(canvas: HTMLCanvasElement) {
     const task = tasks.get(canvas)
     tasks.delete(canvas)
     task?.cancel()
+    canvases.delete(canvas)
     canvas.width = canvas.height = 0
-  }
-
-  function show() {
-    if (!target) {
-      return
-    }
-    if (base.width > target.width) {
-      target.height = 0
-    }
-    target.width = base.width
-    target.height = base.height
-    target.getContext('2d')!.drawImage(base, 0, 0)
-    const page = pages[current]
-    if (selected && page) {
-      highlight(target, page, selected)
-    }
   }
 
   async function draw(
     canvas: HTMLCanvasElement,
     index: number,
     size: ReturnType<typeof resolution>,
+    marks?: Highlights,
   ) {
-    const page = sources[index]
-    if (!page) {
+    const source = sources[index]
+    const page = pages[index]
+    if (!source || !page) {
       throw new PreviewError('PDF 页码超出范围')
     }
+    canvases.add(canvas)
     canvas.width = size.width
     canvas.height = size.height
-    const viewport = page.getViewport({ scale: cssScale })
-    const task = page.render({
+    const viewport = source.getViewport({ scale: cssScale })
+    const task = source.render({
       canvas,
       viewport,
       transform: [size.width / viewport.width, 0, 0, size.height / viewport.height, 0, 0],
@@ -214,91 +207,71 @@ function renderer(sources: PDFPageProxy[], pages: Page[]) {
     tasks.set(canvas, task)
     try {
       await task.promise
-    } catch (error) {
-      if (tasks.get(canvas) === task) {
-        throw error
+      if (tasks.get(canvas) === task && marks) {
+        highlight(canvas, page, marks)
       }
-      return
+    } catch (error) {
+      // 离屏回收、缩放或新查找已撤销旧任务，迟到的结果不能覆盖新画面。
+      if (tasks.get(canvas) === task) {
+        if (canvas === cover) {
+          throw error
+        }
+        paintError(canvas)
+      }
     } finally {
       if (tasks.get(canvas) === task) {
         tasks.delete(canvas)
       }
-      page.cleanup()
-    }
-    if (canvas === base && current === index && !tasks.has(base) && !closed) {
-      show()
+      source.cleanup()
     }
   }
 
   return {
-    // 首次提交前先绘制首页，失败时由宿主恢复原文档。适宽或手动缩放后可先展示这张底图。
     async prepare(first: Page) {
-      current = 0
-      await draw(base, 0, resolution(first, 1, false))
+      await draw(cover, 0, resolution(first, 1, false))
     },
     render(
       this: void,
       canvas: HTMLCanvasElement,
       index: number,
       scale: number,
-      highlights?: Highlights,
+      marks?: Highlights,
+      thumbnail = false,
     ) {
-      if (closed || !pages[index]) {
+      const page = pages[index]
+      if (closed || !page) {
         return
       }
-      const page = pages[index]
-      const thumbnail = canvas.id !== 'paper'
       const size = resolution(page, scale, thumbnail)
+      release(canvas)
       canvas.style.width = page.width * scale + 'px'
       canvas.style.height = page.height * scale + 'px'
-      if (thumbnail) {
-        release(canvas)
-        thumbnails.add(canvas)
-        void draw(canvas, index, size).catch(() => paintError(canvas))
-        return
-      }
-      target = canvas
-      selected = highlights
-      if (current === index) {
-        if (!tasks.has(base)) {
-          show()
-        }
-        if (base.width === size.width && base.height === size.height) {
+      if (!thumbnail && index === 0 && cover.width) {
+        if (cover.width === size.width && cover.height === size.height) {
+          canvases.add(canvas)
+          canvas.width = cover.width
+          canvas.height = cover.height
+          canvas.getContext('2d')!.drawImage(cover, 0, 0)
+          release(cover)
+          if (marks) {
+            highlight(canvas, page, marks)
+          }
           return
         }
-      } else {
-        canvas.width = canvas.height = 0
+        release(cover)
       }
-      release(base)
-      current = index
-      void draw(base, index, size).catch(() => {
-        if (!closed && current === index) {
-          paintError(base)
-          show()
+      void draw(canvas, index, size, marks).catch(() => {
+        if (!closed && canvases.has(canvas) && !tasks.has(canvas)) {
+          paintError(canvas)
         }
       })
     },
-    hide(this: void, canvas: HTMLCanvasElement) {
-      thumbnails.delete(canvas)
-      if (canvas === target) {
-        target = undefined
-        current = -1
-        release(base)
-      }
-      release(canvas)
-    },
+    hide: release,
     destroy() {
       closed = true
-      for (const canvas of thumbnails) {
+      for (const canvas of canvases) {
         release(canvas)
       }
-      thumbnails.clear()
-      release(base)
-      if (target) {
-        release(target)
-      }
-      target = undefined
-      selected = undefined
     },
   }
 }
@@ -307,8 +280,9 @@ export async function parsePdf(
   bytes: Uint8Array,
   signal: AbortSignal,
   ownsBytes = false,
+  limits = defaults,
 ): Promise<PdfDocument> {
-  checkFileSize('pdf', bytes.byteLength)
+  checkFileSize('pdf', bytes.byteLength, limits)
   signal.throwIfAborted()
   if (!new TextDecoder().decode(bytes.subarray(0, 1024)).includes('%PDF-')) {
     throw new PreviewError('文件内容与 PDF 格式不符，或文件已损坏')
@@ -320,7 +294,7 @@ export async function parsePdf(
     standardFontDataUrl: asset('standard_fonts'),
     wasmUrl: asset('wasm'),
     iccUrl: asset('iccs'),
-    maxImageSize: 32_000_000,
+    maxImageSize: limits.maxImagePixels,
     canvasMaxAreaInBytes: 128_000_000,
     stopAtErrors: true,
     disableWorkerRendering: true,
@@ -336,10 +310,10 @@ export async function parsePdf(
   }
   async function prepare() {
     const doc = await load.promise
-    if (doc.numPages < 1 || doc.numPages > 300) {
-      throw new PreviewError('PDF 页数无效，最多支持 300 页')
+    if (doc.numPages < 1 || doc.numPages > limits.maxPages) {
+      throw new PreviewError('PDF 页数无效，最多支持 ' + limits.maxPages + ' 页')
     }
-    const budget = { left: 150_000 }
+    const budget = { left: limits.maxCharacters, max: limits.maxCharacters }
     const ctx = document.createElement('canvas').getContext('2d')!
     for (let index = 1; index <= doc.numPages; index++) {
       signal.throwIfAborted()

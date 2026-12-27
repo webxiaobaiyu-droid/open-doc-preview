@@ -28,7 +28,7 @@ npm run dev
 
 自有浏览器模块在 `src/web/` 维护。`.ts` 内的相对模块导入保留 `.js` 后缀，类型依赖使用 `import type`。浏览器按原相对路径直接加载 ESM，无需打包器。构建会覆盖生成的 JS 和声明，修改时请编辑源文件。`fflate.js` 和许可证来自安装的 fflate 包，[类型转发](src/web/fflate.d.ts)使用同一个包的浏览器声明。
 
-[tsconfig.json](tsconfig.json) 检查源码和 [Web 类型用例](tests/types/preview.ts)。[tsconfig.build.json](tsconfig.build.json) 继承严格选项，仅编译 `src/`。构建时先在 `target/types/` 生成声明，再把 SDK 和组件声明复制到对应导出目录。静态部署只需要构建后的 `web/`。来源配置可在构建前改 `src/web/hosts.ts`，或在构建后按部署环境配置 `web/hosts.js`。
+[tsconfig.json](tsconfig.json) 检查源码和 [Web 类型用例](tests/types/preview.ts)。[tsconfig.build.json](tsconfig.build.json) 继承严格选项，仅编译 `src/`。构建时先在 `target/types/` 生成声明，再把 SDK 和组件声明复制到对应导出目录。静态部署只需要构建后的 `web/`。在 [web/config.json](web/config.json) 配置部署来源、预览默认值与容量上限。构建时保留此文件，详细说明见[部署指南](examples/integration/configuration.md)。
 
 ## 解析与排版分工
 
@@ -52,7 +52,7 @@ Word 的[书签定位](src/web/word-navigation.ts)、[文字选择](src/web/word
 
 - 调整 SDK 参数或事件时，同步检查 `ViewerEvents`、`Command`、`Notice` 和组件回调。iframe 与原生通道收到的是外部数据，进入命令分派前要做运行时校验。保持根入口可在无 DOM、未安装框架的环境导入，React 和 Vue 继续作为可选 peer 依赖。
 - 修改解析器时，按扩展名注册对应的文档模型。Word 产出正文块，PowerPoint 产出固定页面，Excel 产出工作表。共用的行、图片、图表和边框类型由解析、排版及绘制模块共同检查。为输入上限、损坏文件及格式切换保留回归用例。
-- 修改阅读区时，保持 `#workspace` 负责文档滚动，外层页头和页脚固定在视口内。Word 的 `#paper` 始终指向当前画布，跨页后应重新查询。用 `node tests/browser.mjs 'Word 连续滚动' 视图集成 正文查找 按需解码 DOC精度` 检查混排、窗口变化、图片回收与缩放，再运行 SDK 用例检查实例隔离和页码事件。
+- 修改阅读区时，保持 `#workspace` 负责文档滚动，外层页头和页脚固定在视口内。Word、PDF 和 PowerPoint 的 `#paper` 始终指向当前画布，跨页后应重新查询。用 `node tests/browser.mjs 'Word 连续滚动' 分页连续滚动 预览配置 视图集成 正文查找 按需解码 DOC精度` 检查混排、窗口变化、图片回收与缩放，再运行 SDK 用例检查实例隔离和页码事件。
 - 修改断行或分页时，同步核对 [Rust 导出](crates/layout/src/lib.rs) 和 [JS 回退](src/web/flow.ts) 的参数顺序、单位、标志位及边界行为。要构建 WASM，先执行 `rustup target add wasm32-unknown-unknown`。未安装 Rust 或该目标时构建会清除旧内核并使用 JS。
 - 为合法调用保留推断，让错误调用用带原因的 `@ts-expect-error` 验证。声明被意外放宽时，未使用的指令会令检查失败。公开类型用例见 [SDK](examples/integration/consumer.ts)、[React](examples/integration/consumer-react.ts) 和 [Vue](examples/integration/consumer-vue.ts)。它们通过真实安装包解析导出路径，避免直接引用仓库源码掩盖漏发的声明。
 

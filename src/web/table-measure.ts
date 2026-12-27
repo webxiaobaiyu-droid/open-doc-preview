@@ -25,8 +25,8 @@ export interface Cell extends Position {
   lines: CellLine[]
   inset: number
   contentHeight: number
-  mergeOffset?: number | undefined
-  continuations?: Borders[] | undefined
+  mergeOffset?: number
+  continuations?: Borders[]
   align?: string | undefined
   fill?: string | undefined
 }
@@ -52,7 +52,7 @@ export interface MeasuredTable {
   groups: Group[]
   count: number
   headerHeight: number
-  floating?: Table['floating'] | undefined
+  floating?: Table['floating']
   frame?: (Borders & { top: Stroke; bottom: Stroke }) | undefined
   borders?: Borders | undefined
   pageBreakBefore?: never

@@ -49,7 +49,7 @@ export function createThumbnails(
           continue
         }
         if (pdf) {
-          pdf.render(canvas, index, thumbnailScale(page))
+          pdf.render(canvas, index, thumbnailScale(page), undefined, true)
           continue
         }
         const draw = () => paint(canvas, page, thumbnailScale(page))
@@ -111,6 +111,8 @@ export function createThumbnails(
     destroy() {
       observer.disconnect()
       for (const canvas of thumbs.querySelectorAll('canvas')) {
+        pdf?.hide(canvas)
+        pictures?.hide(canvas)
         canvas.width = canvas.height = 0
       }
       thumbs.replaceChildren()

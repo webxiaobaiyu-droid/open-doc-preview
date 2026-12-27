@@ -11,7 +11,7 @@ type ArtRecord = { start: number; end: number }
 
 interface DrawingObject {
   type: number
-  hasChart?: boolean | undefined
+  hasChart?: boolean
   chart?: Chart | undefined
 }
 

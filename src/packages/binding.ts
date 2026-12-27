@@ -1,5 +1,7 @@
 import {
   createViewer,
+  displayOptionKeys,
+  type OpenOptions,
   type Viewer,
   type PreviewSource,
   type ViewerOptions,
@@ -9,7 +11,11 @@ import {
 } from '../sdk/index.js'
 
 export interface BindingProps extends DisplayOptions {
-  baseUrl?: ViewerOptions['baseUrl'] | undefined
+  baseUrl?: ViewerOptions['baseUrl']
+  title?: ViewerOptions['title']
+  readyTimeout?: ViewerOptions['readyTimeout']
+  /** 下次 src 或文件名变化时使用，可提供下载请求头和单次限制。 */
+  openOptions?: OpenOptions | undefined
   /** 更新时打开新文档，清空时取消正在读取的文件。 */
   src?: PreviewSource | null | undefined
   fileName?: string | undefined
@@ -38,13 +44,34 @@ export function bindViewer(
   let previous: BindingProps | undefined
   let ready = false
 
-  function update(
-    { baseUrl, src, fileName, toolbar = true, sidebar, zoom }: BindingProps,
-    customToolbar: boolean,
-  ) {
-    const options = { toolbar: !customToolbar && toolbar, sidebar, zoom }
+  function update(props: BindingProps, customToolbar: boolean) {
+    const { baseUrl, src, title, readyTimeout, openOptions } = props
+    const fileName = props.fileName ?? openOptions?.fileName
+    const options: ViewerOptions = { baseUrl }
+    if (title !== undefined) {
+      options.title = title
+    }
+    if (readyTimeout !== undefined) {
+      options.readyTimeout = readyTimeout
+    }
+    for (const key of displayOptionKeys) {
+      if (props[key] !== undefined) {
+        Object.assign(options, { [key]: props[key] })
+      }
+    }
+    if (props.limits) {
+      options.limits = props.limits
+    }
+    if (customToolbar) {
+      options.toolbar = false
+    }
     const changed = src !== previous?.src || fileName !== previous?.fileName
-    const create = !previous || baseUrl !== previous.baseUrl || (!viewer && !!src && changed)
+    const create =
+      !previous ||
+      baseUrl !== previous.baseUrl ||
+      title !== previous.title ||
+      readyTimeout !== previous.readyTimeout ||
+      (!viewer && !!src && changed)
     const current = viewer
     function report(error: PreviewError) {
       // 初始化错误已通过 SDK 事件转发，卸载后的指令结果也无需再通知宿主。
@@ -56,11 +83,11 @@ export function bindViewer(
       viewer?.destroy()
       ready = false
       try {
-        viewer = createViewer(host, { baseUrl, ...options })
+        viewer = createViewer(host, options)
       } catch (error) {
         // 无法创建 iframe 时没有 SDK 事件。保留失败地址，等待宿主更正后再初始化。
         viewer = null
-        previous = { baseUrl, src, fileName, ...options }
+        previous = { src, fileName, ...options }
         setViewer(null)
         callbacks().onError?.(
           Object.assign(error instanceof Error ? error : Error(String(error)), {
@@ -98,14 +125,10 @@ export function bindViewer(
     } else {
       // 只提交变更项，防止切换侧栏时覆盖用户手动调整的缩放值。
       const changes: DisplayOptions = {}
-      if (options.toolbar !== previous?.toolbar) {
-        changes.toolbar = options.toolbar
-      }
-      if (sidebar !== previous?.sidebar) {
-        changes.sidebar = sidebar
-      }
-      if (zoom !== previous?.zoom) {
-        changes.zoom = zoom
+      for (const key of [...displayOptionKeys, 'limits'] as const) {
+        if (options[key] !== previous?.[key]) {
+          Object.assign(changes, { [key]: options[key] })
+        }
       }
       if (Object.keys(changes).length) {
         viewer.setOptions(changes).catch(report)
@@ -114,12 +137,12 @@ export function bindViewer(
     if (create || changed) {
       if (src != null && src !== '') {
         // SDK 已通过 error 事件报告打开失败，取消和替换文件也会使 Promise 拒绝。
-        viewer.open(src, { fileName }).catch(() => {})
+        viewer.open(src, { ...openOptions, fileName }).catch(() => {})
       } else if (!create && previous?.src != null) {
         viewer.cancel().catch(report)
       }
     }
-    previous = { baseUrl, src, fileName, ...options }
+    previous = { src, fileName, ...options }
   }
 
   return {

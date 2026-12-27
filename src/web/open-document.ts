@@ -1,4 +1,5 @@
 import { PreviewError, failure, documentIssue, abortReason } from './errors.js'
+import type { Settings } from './config.js'
 import type { Mark } from './model.js'
 import type { WireSource, Notice } from '../sdk/protocol.js'
 import type { OpenOptions } from '../sdk/index.js'
@@ -42,7 +43,7 @@ async function validatePackage(bytes: Uint8Array, signal: AbortSignal) {
   throw new PreviewError('文件内容与扩展名不符，或文件已损坏')
 }
 
-export function createOpener(host: OpenHost, lifetime: AbortSignal) {
+export function createOpener(host: OpenHost, lifetime: AbortSignal, settings: Settings) {
   const layoutEngine = createEngineLoader(lifetime)
   const progress = createProgress(cancel, lifetime)
   let active: AbortController | undefined
@@ -68,22 +69,22 @@ export function createOpener(host: OpenHost, lifetime: AbortSignal) {
     const task = new AbortController()
     active = task
     const { signal } = task
+    const { engineWaitMs, layoutSliceMs } = settings.display
+    const duration = options.timeout ?? settings.display.timeout ?? 0
     const timeout =
-      options.timeout && options.timeout > 0
-        ? setTimeout(
-            () => task.abort(new DOMException('打开文档超时', 'TimeoutError')),
-            options.timeout,
-          )
+      duration > 0
+        ? setTimeout(() => task.abort(new DOMException('打开文档超时', 'TimeoutError')), duration)
         : undefined
     host.pause(true)
     const alert = byId('error')
     alert.hidden = true
     let candidate: Prepared | undefined
     try {
+      const limits = settings.limits(options.limits)
       const source =
         file == null
           ? Object.hasOwn(demos, demo) && demos[demo]
-          : { name: sourceName(file, options, publicOnly), path: '' }
+          : { name: sourceName(file, options, publicOnly, settings.files), path: '' }
       if (!source) {
         throw failure('INVALID_ARGUMENT', '未找到示例文档')
       }
@@ -92,10 +93,11 @@ export function createOpener(host: OpenHost, lifetime: AbortSignal) {
       const { extension, load } = formatOf(
         name,
         !file || typeof file === 'string' ? 0 : 'size' in file ? file.size : file.byteLength,
+        limits,
       )
       const [data, instance, parse] = await Promise.all([
-        readSource(file, path, signal, options, extension),
-        layoutEngine(extension, signal),
+        readSource(file, path, signal, options, extension, limits),
+        layoutEngine(extension, signal, engineWaitMs),
         waitForModule(load(), signal),
       ])
       signal.throwIfAborted()
@@ -109,7 +111,16 @@ export function createOpener(host: OpenHost, lifetime: AbortSignal) {
       // 下载和 FileReader 产生独占缓冲区。直接传入的字节归调用方所有。
       const ownsBytes = file === null || typeof file === 'string' || file instanceof Blob
       const doc = await parse(bytes, instance, mark, signal, ownsBytes)
-      candidate = await prepare(doc, extension, instance, signal, progress.first, mark)
+      candidate = await prepare(
+        doc,
+        extension,
+        instance,
+        signal,
+        progress.first,
+        mark,
+        limits,
+        layoutSliceMs,
+      )
       signal.throwIfAborted()
       // 提交前候选文档归本任务所有。提交后由视图在下次切换或销毁时释放。
       const result = candidate.result

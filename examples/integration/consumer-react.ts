@@ -8,6 +8,10 @@ const react = createRef<ComponentRef<typeof ReactViewer>>()
 createElement(ReactViewer, {
   ref: react,
   src: '/sample.doc',
+  continuous: true,
+  showOpen: false,
+  limits: { maxPages: 10 },
+  openOptions: { timeout: 2000 },
   onReady: instance => instance.nextPage(),
   renderToolbar: v => v.element.title,
   onLoaded: result => {

@@ -18,9 +18,9 @@ function check(ok: unknown): asserts ok {
 }
 
 // MS-CFB 2.2–2.6。只索引根目录下的直接流，不把嵌入对象中的同名流当成主文档。
-export function openCfb(bytes: Uint8Array) {
-  if (bytes.byteLength > containerLimitMiB * MiB) {
-    throw new PreviewError('OLE 复合文档超过 ' + containerLimitMiB + ' MB')
+export function openCfb(bytes: Uint8Array, limitMiB = containerLimitMiB) {
+  if (bytes.byteLength > limitMiB * MiB) {
+    throw new PreviewError('OLE 复合文档超过 ' + limitMiB + ' MB')
   }
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const u16 = (offset: number) => view.getUint16(offset, true)

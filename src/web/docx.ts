@@ -1,3 +1,4 @@
+import { defaults } from './file-limits.js'
 import { PreviewError } from './errors.js'
 import type { Block, Section, Paper, Paragraph, Mark, WordDocument } from './model.js'
 import { attr, child, clamp, on, parsePart, pixels } from './docx-xml.js'
@@ -15,7 +16,6 @@ import {
   settingsPart,
   numberingPart,
   readParts,
-  mediaLimitMiB,
 } from './docx-parts.js'
 
 function readPage(section: Element | undefined, warnings: Set<string>) {
@@ -49,13 +49,13 @@ function readPage(section: Element | undefined, warnings: Set<string>) {
   return page
 }
 
-export function parseDocx(bytes: Uint8Array, mark?: Mark) {
-  const parts = readParts(bytes)
+export function parseDocx(bytes: Uint8Array, mark?: Mark, limits = defaults) {
+  const parts = readParts(bytes, limits)
   mark?.('unzip')
-  return parseParts(parts)
+  return parseParts(parts, limits.docxMediaMiB)
 }
 
-export function parseParts(parts: Parts): WordDocument {
+export function parseParts(parts: Parts, mediaLimitMiB = defaults.docxMediaMiB): WordDocument {
   const bodyData = xmlPart(parts, bodyPart)
   if (!bodyData) {
     throw new PreviewError('未找到 DOCX 正文')

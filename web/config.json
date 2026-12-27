@@ -1,0 +1,39 @@
+{
+  "toolbar": true,
+  "continuous": true,
+  "preloadPx": 96,
+  "showDemos": true,
+  "showOpen": true,
+  "allowDrop": true,
+  "showSearch": true,
+  "showPrint": true,
+  "showFullscreen": true,
+  "timeout": 0,
+  "engineWaitMs": 500,
+  "layoutSliceMs": 8,
+  "blank": false,
+  "demo": "text",
+  "limits": {
+    "allowedFormats": ["doc", "docx", "xls", "xlsx", "ppt", "pptx", "pdf", "md"],
+    "fileLimitsMiB": {
+      "doc": 50,
+      "docx": 50,
+      "xls": 16,
+      "xlsx": 16,
+      "ppt": 100,
+      "pptx": 100,
+      "pdf": 100,
+      "md": 2
+    },
+    "maxPages": 300,
+    "maxCharacters": 150000,
+    "maxSheets": 50,
+    "maxCells": 150000,
+    "maxImagePixels": 32000000,
+    "docxMediaMiB": 50,
+    "pptxMediaMiB": 100,
+    "maxMarkdownNodes": 50000,
+    "maxMarkdownDepth": 64,
+    "markdownTimeoutMs": 15000
+  }
+}

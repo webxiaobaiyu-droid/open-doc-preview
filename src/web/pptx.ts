@@ -1,5 +1,7 @@
+import { resetTextMetrics } from './text-metrics.js'
 import { PreviewError } from './errors.js'
 import type { Space, Page, Engine, Fill, Picture, Presentation, Box } from './model.js'
+import { defaults } from './file-limits.js'
 import { archive, main, type Archive } from './pptx-parts.js'
 import {
   colors,
@@ -204,9 +206,14 @@ function objects(ctx: SlideContext, tree: Element, parent: Space, depth = 0) {
   }
 }
 
-export function parsePptx(bytes: Uint8Array, engine: Engine = fallback()): Presentation {
+export function parsePptx(
+  bytes: Uint8Array,
+  engine: Engine = fallback(),
+  limits = defaults,
+): Presentation {
+  resetTextMetrics()
   const warnings = new Set<string>()
-  const pkg = archive(bytes, warnings)
+  const pkg = archive(bytes, warnings, limits)
   const presentation = pkg.xml(main, 'presentation')
   if (!presentation) {
     throw new PreviewError('未找到 PPTX 演示文稿，请检查文件格式')
@@ -218,14 +225,21 @@ export function parsePptx(bytes: Uint8Array, engine: Engine = fallback()): Prese
     throw new PreviewError('幻灯片尺寸无效或过大')
   }
   const ids = list(child(presentation, 'sldIdLst'), 'sldId')
-  if (!ids.length || ids.length > 300) {
-    throw new PreviewError('演示文稿为空或超过 300 页')
+  if (!ids.length || ids.length > limits.maxPages) {
+    throw new PreviewError('演示文稿为空或超过 ' + limits.maxPages + ' 页')
   }
   const refs = pkg.links(main)
   const pages = []
   const seen = new Set<string>()
   const template = templates(pkg)
-  const budget = { glyphs: 0, objects: 0, paragraphs: 0, breaks: 0, cells: 0 }
+  const budget = {
+    glyphs: 0,
+    maxCharacters: limits.maxCharacters,
+    objects: 0,
+    paragraphs: 0,
+    breaks: 0,
+    cells: 0,
+  }
   for (const id of ids) {
     // p:sldId 同时有 id 与 r:id。只有带命名空间的关系标识符指向幻灯片部件。
     const link = Array.from(id.attributes).find(a => a.localName === 'id' && a.namespaceURI)
