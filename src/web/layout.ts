@@ -1,3 +1,4 @@
+import { PreviewError } from './errors.js'
 import type { Page, Section, Paper, Block, WordDocument, Engine, Budget } from './model.js'
 import type { MeasuredParagraph } from './text.js'
 import type { MeasuredTable } from './table.js'
@@ -77,13 +78,13 @@ export class Flow {
     // 跨页重复表头会放大绘制量，需在源文档字素上限之外单独计数。
     this.drawn += count
     if (this.drawn > 350000) {
-      throw Error('重复表头超出预览容量')
+      throw new PreviewError('重复表头超出预览容量')
     }
   }
 
   next(blank = false) {
     if (this.pages.length >= 300) {
-      throw Error('当前版本最多支持 300 页')
+      throw new PreviewError('当前版本最多支持 300 页')
     }
     const { width, height, top } = this.paper
     this.page = { width, height, rows: [], cells: [] }
@@ -129,7 +130,12 @@ function placeParagraph(block: MeasuredParagraph, reserved: number, flow: Flow, 
     const next = index === block.parts.length - 1 ? reserved : 0
     const flags = (block.keepLines ? 1 : 0) | (block.widowControl ? 2 : 0) | (next ? 4 : 0)
     // 行内图片可能只撑高一行。混排行高按实测值累计，两种路径都在手动分页符之间应用段落约束。
-    const uniform = lines.every(line => line.height === lines[0].height)
+    const first = lines[0]
+    const last = lines.at(-1)
+    if (!first || !last) {
+      continue
+    }
+    const uniform = lines.every(line => line.height === first.height)
     let contentHeight = uniform ? 0 : lines.reduce((sum, line) => sum + line.height, 0)
     let offset = 0
     while (offset < lines.length) {
@@ -137,12 +143,16 @@ function placeParagraph(block: MeasuredParagraph, reserved: number, flow: Flow, 
       const left = lines.length - offset
       let count
       if (uniform) {
-        count = engine.fit_lines(remaining, flow.height, lines[0].height, left, flags, next)
+        count = engine.fit_lines(remaining, flow.height, first.height, left, flags, next)
       } else {
         let used = 0
         let end = offset
-        while (end < lines.length && used + lines[end].height <= remaining + EPSILON) {
-          used += lines[end].height
+        while (end < lines.length) {
+          const line = lines[end]
+          if (!line || used + line.height > remaining + EPSILON) {
+            break
+          }
+          used += line.height
           end++
         }
         count = engine.fit_measured(
@@ -151,7 +161,7 @@ function placeParagraph(block: MeasuredParagraph, reserved: number, flow: Flow, 
           contentHeight,
           left,
           end - offset,
-          lines.at(-1)!.height,
+          last.height,
           flags,
           next,
         )
@@ -161,7 +171,7 @@ function placeParagraph(block: MeasuredParagraph, reserved: number, flow: Flow, 
         if (flow.used) {
           flow.next()
         } else if (!gap) {
-          throw Error('段落超出页面可用区域')
+          throw new PreviewError('段落超出页面可用区域')
         }
         gap = 0
         continue
@@ -181,6 +191,9 @@ function placeParagraph(block: MeasuredParagraph, reserved: number, flow: Flow, 
           })
         }
         const line = lines[offset++]
+        if (!line) {
+          throw new PreviewError('排版内核返回了无效的行数')
+        }
         addLine(flow.page, line, flow.paper.left, flow.y)
         flow.y += line.height
         if (!uniform) {
@@ -192,7 +205,7 @@ function placeParagraph(block: MeasuredParagraph, reserved: number, flow: Flow, 
       }
     }
   }
-  flow.after = block.parts.at(-1)!.length ? block.after || 0 : 0
+  flow.after = block.parts.at(-1)?.length ? block.after || 0 : 0
 }
 
 // 从连续标题的末端回算预留高度。只缓存当前链，每块度量一次，手动分页截断关联。
@@ -207,20 +220,26 @@ function* keepGroups(
     const group = []
     let block: MeasuredBlock
     do {
-      block = measure(source[i++])
+      const sourceBlock = source[i++]
+      if (!sourceBlock) {
+        throw new PreviewError('文档分节范围无效')
+      }
+      block = measure(sourceBlock)
       group.push({ block, reserved: 0 })
     } while (i < end && block.type !== 'table' && block.keepNext)
     let required = firstHeight(block, height)
+    let following = block
     for (let j = group.length - 2; j >= 0; j--) {
-      const heading = group[j].block
-      const following = group[j + 1].block
-      if (heading.type === 'table') {
+      const item = group[j]
+      if (!item || item.block.type === 'table') {
         continue
       }
+      const heading = item.block
       const next = following.pageBreakBefore
         ? 0
         : required + Math.max(heading.after || 0, following.before || 0)
-      group[j].reserved = next
+      item.reserved = next
+      following = heading
       required =
         heading.parts.length === 1
           ? next + heading.parts[0].reduce((sum, line) => sum + line.height, 0)
@@ -310,8 +329,9 @@ export async function layoutBatches(
     if (performance.now() < deadline) {
       continue
     }
-    if (preview && step.value.length > 1) {
-      preview(step.value[0])
+    const first = step.value[0]
+    if (preview && first && step.value.length > 1) {
+      preview(first)
       preview = undefined
     }
     await yieldControl()
