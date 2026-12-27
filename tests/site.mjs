@@ -1,0 +1,203 @@
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { readFile } from 'node:fs/promises'
+import { gunzipSync } from 'node:zlib'
+import { chromium } from 'playwright-core'
+import { createWebServer } from './server.mjs'
+
+const server = createWebServer('target/site')
+// 模拟静态站点挂载在二级目录。不向浏览器暴露构建目录中的其他文件。
+server.prependListener('request', request => {
+  request.url = request.url.replace(/^\/site\//, '/')
+})
+let browser
+try {
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const origin = 'http://127.0.0.1:' + server.address().port
+  browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome' })
+  for (const [width, height, path] of [
+    [1366, 900, '/'],
+    [360, 780, '/site/'],
+  ]) {
+    const page = await browser.newPage({
+      viewport: { width, height },
+      hasTouch: width < 500,
+      reducedMotion: 'reduce',
+    })
+    page.setDefaultTimeout(10000)
+    const errors = []
+    page.on('pageerror', error => errors.push(error.message))
+    await page.route('**/*', route => {
+      const request = route.request()
+      if (request.method() !== 'GET' || !request.url().startsWith(origin + path)) {
+        errors.push(request.method() + ' ' + request.url())
+        return route.abort()
+      }
+      return route.continue()
+    })
+    await page.goto(origin + path + 'index.html')
+    assert.ok(
+      await page.evaluate(() =>
+        Array.from(document.querySelectorAll('#advantages h3')).every(
+          heading => heading.clientHeight < 36,
+        ),
+      ),
+    )
+    const frame = page.frameLocator('#demo iframe')
+    const name = frame.locator('#filename')
+    const paper = frame.locator('#paper')
+    await paper.waitFor()
+    assert.equal(await page.locator('.drop').isVisible(), false)
+    assert.ok(await frame.locator('header').isHidden())
+    assert.ok(await frame.locator('nav').isVisible())
+    assert.equal(await frame.locator('#total').textContent(), '3')
+    assert.match(await frame.locator('#pageText').textContent(), /阿尔卑斯山/)
+    if (width < 500) {
+      await page.click('#toggle')
+      assert.ok(await page.isVisible('#menu'))
+      await page.keyboard.press('Escape')
+      assert.ok(await page.isHidden('#menu'))
+      await page.click('#toggle')
+    }
+    await page.click('#menu a[href="#demo"]')
+    await frame.locator('#next').click()
+    await frame
+      .locator('#pageText')
+      .filter({ hasText: '从山谷到高山湖泊' })
+      .waitFor({ state: 'attached' })
+    await frame.locator('#find').click()
+    await frame.locator('#query').fill('雪峰')
+    await frame.locator('#matchCount').filter({ hasText: '1 / 5' }).waitFor()
+    await frame.locator('#query').press('Escape')
+    assert.deepEqual(await page.locator('#formats article div > span').allTextContents(), [
+      '≤ 50 MiB',
+      '≤ 16 MiB',
+      '≤ 100 MiB',
+      '≤ 100 MiB',
+      '≤ 2 MiB',
+    ])
+    assert.match(await page.innerText('#formats'), /PDF/)
+    assert.match(await page.innerText('#formats'), /Markdown/)
+    assert.match(await page.getAttribute('#file', 'accept'), /\.pdf,\.md,\.markdown/)
+    await page.click('.architecture [data-try=pdf]')
+    await name.filter({ hasText: '技术概览.pdf' }).waitFor({ state: 'attached' })
+    await page.click('[data-demo=md]')
+    await frame.locator('#markdown h1').first().waitFor()
+    await page.click('[data-demo=pdf]')
+    await frame.locator('#paper').waitFor()
+    assert.equal(await frame.locator('#total').textContent(), '3')
+    await page.locator('#runtime').filter({ hasText: 'PDF.js' }).waitFor({ state: 'attached' })
+    await page.click('[data-demo=excel]')
+    await frame.locator('#grid').waitFor()
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await frame
+      .locator('#sheetTabs button')
+      .nth(1)
+      .evaluate(tab => tab.click())
+    assert.equal(await page.evaluate(() => window.scrollY), 0)
+    await page.click('[data-demo=ppt]')
+    await paper.waitFor()
+    assert.match(await name.textContent(), /\.pptx?$/i)
+    await page.click('[data-demo=word]')
+    await frame.locator('#wordPages canvas').first().waitFor()
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('#open')])
+    await chooser.setFiles('web/sample.docx')
+    await name.filter({ hasText: 'sample.docx' }).waitFor({ state: 'attached' })
+    assert.match(await frame.locator('#pageText').textContent(), /清晨，沿河走进老城/)
+    await page.setInputFiles('#file', {
+      name: '损坏.docx',
+      mimeType: 'application/octet-stream',
+      buffer: Buffer.from('invalid'),
+    })
+    const error = frame.locator('#error')
+    await error.filter({ hasText: /损坏|格式/ }).waitFor({ state: 'attached' })
+    assert.equal(await name.textContent(), 'sample.docx')
+    await page.click('[data-demo=excel]')
+    await frame.locator('#grid').waitFor()
+    assert.equal(await error.isVisible(), false)
+
+    // 站点和内嵌预览器都能直接接收文件，拖放完成后还要恢复页面交互。
+    await page.evaluate(async () => {
+      const dataTransfer = new DataTransfer()
+      const data = await (await fetch('preview/walk.ppt')).blob()
+      dataTransfer.items.add(new File([data], '拖入示例.ppt'))
+      window.dispatchEvent(new DragEvent('dragover', { dataTransfer }))
+      if (document.querySelector('.drop').hidden) {
+        throw Error('缺少拖放提示')
+      }
+      window.dispatchEvent(new DragEvent('drop', { dataTransfer }))
+    })
+    await page.locator('#current').filter({ hasText: '拖入示例.ppt' }).waitFor()
+    assert.equal(await page.locator('.drop').isVisible(), false)
+    assert.equal(await page.locator('.demos [aria-pressed=true]').count(), 0)
+
+    // 记录交给浏览器的文本，另在剪贴板不可用时检查真实选区。
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        value: {
+          async writeText(text) {
+            window.copiedCode = text
+          },
+        },
+        configurable: true,
+      })
+    })
+    for (const [type, code] of [
+      ['react', 'open-doc-preview/react'],
+      ['vue', 'open-doc-preview/vue'],
+      ['iframe', '/preview/index.html?url=sample.docx'],
+      ['js', 'createViewer'],
+    ]) {
+      await page.click('[data-code=' + type + ']')
+      await page.locator('#integration pre').filter({ hasText: code }).waitFor()
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+      await page.focus('#copy-code')
+      await page.keyboard.press('Enter')
+      assert.equal(
+        await page.evaluate(() => window.copiedCode),
+        await page.textContent('#integration pre code'),
+      )
+      assert.equal(await page.textContent('#copied'), '已复制')
+    }
+    await page.evaluate(
+      () => Object.defineProperty(navigator, 'clipboard', { value: undefined }) && true,
+    )
+    await page.focus('#copy-code')
+    await page.keyboard.press('Enter')
+    await page
+      .locator('#copied')
+      .filter({ hasText: /已选中/ })
+      .waitFor()
+    assert.equal(
+      await page.evaluate(() => window.getSelection().toString()),
+      await page.textContent('#integration pre code'),
+    )
+    await page.click('.faq details:nth-child(2) summary')
+    assert.ok(await page.isVisible('.faq details:nth-child(2) p'))
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('a[download][href$=".tgz"]:visible').first().click(),
+    ])
+    const archive = gunzipSync(await readFile(await download.path()))
+    assert.ok(
+      [
+        'sdk/index.js',
+        'web/index.html',
+        'web/app.js',
+        'web/engine.js',
+        'web/pdf.worker.js',
+        'web/marked.js',
+        'web/markdown.js',
+        'web/pdf-assets/standard_fonts/',
+        'web/pdf-assets/cmaps/',
+      ].every(name => archive.includes('package/' + name)),
+    )
+    assert.deepEqual(errors, [])
+    console.log('[通过] 官网', width, path, '示例切换、本地文件、失败恢复、接入示例与 SDK 下载')
+    await page.close()
+  }
+} finally {
+  await browser?.close()
+  server.close()
+}

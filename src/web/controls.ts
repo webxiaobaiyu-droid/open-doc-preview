@@ -1,0 +1,116 @@
+import type { View } from './viewer.js'
+import type { Opener } from './open-document.js'
+import { byId } from './dom.js'
+import { demos } from './demos.js'
+
+export function bindControls(view: View, { openDocument }: Opener, signal: AbortSignal) {
+  const listen = <K extends keyof WindowEventMap>(
+    type: K,
+    handler: (event: WindowEventMap[K]) => void,
+  ) => window.addEventListener(type, handler, { signal })
+  byId('dismiss').onclick = () => {
+    byId('error').hidden = true
+  }
+  byId('prev').onclick = () => view.pages()?.step(-1)
+  byId('next').onclick = () => view.pages()?.step(1)
+  byId('zoomIn').onclick = () => view.zoom(view.scale + 10)
+  byId('zoomOut').onclick = () => view.zoom(view.scale - 10)
+  byId('zoom').onclick = () => view.zoom(100)
+  byId('fit').onclick = () => view.zoom('fit')
+  byId('full').hidden = !document.fullscreenEnabled
+  byId('full').onclick = () =>
+    document.fullscreenElement
+      ? document.exitFullscreen()
+      : document.documentElement.requestFullscreen()
+  const pageInput = byId('page', 'input')
+  pageInput.onchange = () => {
+    const pages = view.pages()
+    if (pages) {
+      pages.go((parseInt(pageInput.value, 10) || pages.current + 1) - 1)
+    }
+  }
+  byId('page').onkeydown = event => {
+    if (event.key === 'Enter') {
+      pageInput.blur()
+    }
+  }
+
+  listen('keydown', event => {
+    if (!byId('earlyPage').hidden || view.keydown(event)) {
+      return
+    }
+    if (
+      event.target instanceof HTMLInputElement ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.altKey
+    ) {
+      return
+    }
+    const pages = view.pages()
+    if (
+      pages &&
+      !event.defaultPrevented &&
+      (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
+    ) {
+      // 接管方向键时同时禁止浏览器横向滚动。越界时不重新定位到当前页页首。
+      event.preventDefault()
+      pages.step(event.key === 'ArrowLeft' ? -1 : 1)
+    }
+    if (event.key === 'Escape') {
+      byId('error').hidden = true
+    }
+  })
+
+  const legacy = byId('legacy', 'details')
+  document.addEventListener(
+    'click',
+    event => {
+      if (!(event.target instanceof Node) || !legacy.contains(event.target)) {
+        legacy.open = false
+      }
+    },
+    { signal },
+  )
+  legacy.onkeydown = event => {
+    if (event.key === 'Escape' && legacy.open) {
+      event.stopPropagation()
+      legacy.open = false
+      legacy.querySelector<HTMLElement>('summary')?.focus()
+    }
+  }
+  byId('open').onclick = () => byId('file').click()
+  for (const id of Object.keys(demos)) {
+    byId(id + 'Demo').onclick = () => {
+      legacy.open = false
+      openDocument(null, id)
+    }
+  }
+  const fileInput = byId('file', 'input')
+  fileInput.onchange = () => {
+    const file = fileInput.files?.[0]
+    if (file) {
+      openDocument(file)
+    }
+    fileInput.value = ''
+  }
+
+  listen('dragover', event => {
+    event.preventDefault()
+    if (event.dataTransfer?.types.includes('Files')) {
+      document.body.classList.add('dragging')
+    }
+  })
+  listen('dragleave', event => {
+    if (!event.relatedTarget) {
+      document.body.classList.remove('dragging')
+    }
+  })
+  listen('drop', event => {
+    event.preventDefault()
+    document.body.classList.remove('dragging')
+    if (event.dataTransfer?.files[0]) {
+      openDocument(event.dataTransfer.files[0])
+    }
+  })
+}

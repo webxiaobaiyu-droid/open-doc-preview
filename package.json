@@ -1,0 +1,94 @@
+{
+  "name": "open-doc-preview",
+  "version": "0.1.0",
+  "homepage": "https://webxiaobaiyu-droid.github.io/open-doc-preview/",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "python3 -m http.server 4173 --bind 127.0.0.1 --directory web",
+    "build:site": "npm run build && node build-site.mjs",
+    "dev:site": "npm run build:site && python3 -m http.server 4175 --bind 127.0.0.1 --directory target/site",
+    "test:site": "npm run build:site && node tests/site.mjs",
+    "bench": "npm run build && node tests/benchmark.mjs",
+    "test": "node tests/browser.mjs",
+    "build": "node build.mjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "format:rust": "cargo fmt --all && rustfmt --edition 2021 tests/engine-batch.rs",
+    "lint": "eslint . --max-warnings 0",
+    "fix": "eslint . --fix && npm run format",
+    "check": "npm run format:check && npm run lint && npm run typecheck",
+    "check:rust": "cargo fmt --all -- --check && rustfmt --edition 2021 --check tests/engine-batch.rs && cargo test",
+    "predev": "npm run build",
+    "pretest": "npm run build",
+    "pack:check": "npm pack --dry-run",
+    "prepack": "npm run build",
+    "test:sdk": "node tests/sdk.mjs && node tests/sdk-browser.mjs && node examples/integration/mobile/uni-app/check.mjs",
+    "dev:sdk": "node tests/sdk.mjs --serve",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/react": "19.2.7",
+    "eslint": "10.17.0",
+    "fflate": "0.8.2",
+    "globals": "17.15.1",
+    "marked": "18.4.4",
+    "pdfjs-dist": "6.5.438",
+    "playwright-core": "1.61.1",
+    "prettier": "3.10.3",
+    "react": "19.2.3",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.77.0",
+    "vue": "3.3.0"
+  },
+  "license": "Apache-2.0",
+  "exports": {
+    ".": {
+      "types": "./sdk/index.d.ts",
+      "import": "./sdk/index.js"
+    },
+    "./style.css": "./sdk/style.css",
+    "./vue": {
+      "types": "./packages/vue/index.d.ts",
+      "import": "./packages/vue/index.js"
+    },
+    "./react": {
+      "types": "./packages/react/index.d.ts",
+      "import": "./packages/react/index.js"
+    },
+    "./web/*": "./web/*"
+  },
+  "files": [
+    "sdk",
+    "packages",
+    "web",
+    "LICENSE",
+    "examples/integration/*.html",
+    "examples/integration/*.js",
+    "examples/integration/*.mjs",
+    "examples/integration/*.ts",
+    "examples/integration/*.md",
+    "examples/integration/package.json",
+    "examples/integration/mobile/README.md",
+    "examples/integration/mobile/android/*.gradle",
+    "examples/integration/mobile/android/gradle.properties",
+    "examples/integration/mobile/android/src",
+    "examples/integration/mobile/ios/*.swift",
+    "examples/integration/mobile/flutter/*.dart",
+    "examples/integration/mobile/uni-app/*.html",
+    "examples/integration/mobile/uni-app/*.vue"
+  ],
+  "peerDependencies": {
+    "react": ">=18",
+    "vue": "^3.3.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "vue": {
+      "optional": true
+    }
+  }
+}

@@ -1,0 +1,209 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.spreadsheet"
+  xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+  xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+  xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"
+  xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"
+  xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0"
+  xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"
+  xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2">
+  <office:automatic-styles>
+    <number:date-style style:name="Date">
+      <number:year number:style="long"/><number:text>-</number:text><number:month number:style="long"/><number:text>-</number:text><number:day number:style="long"/>
+    </number:date-style>
+    <number:number-style style:name="Thousands">
+      <number:number number:decimal-places="0" number:min-integer-digits="1" number:grouping="true"/>
+    </number:number-style>
+    <style:style style:name="Hidden" style:family="table">
+      <style:table-properties table:display="false"/>
+    </style:style>
+    <style:style style:name="Column" style:family="table-column">
+      <style:table-column-properties style:column-width="3.87cm"/>
+    </style:style>
+    <style:style style:name="Hero" style:family="table-row">
+      <style:table-row-properties style:row-height="38pt" style:use-optimal-row-height="false"/>
+    </style:style>
+    <style:style style:name="Head" style:family="table-row">
+      <style:table-row-properties style:row-height="26pt" style:use-optimal-row-height="false"/>
+    </style:style>
+    <style:style style:name="Body" style:family="table-row">
+      <style:table-row-properties style:row-height="23pt" style:use-optimal-row-height="false"/>
+    </style:style>
+    <style:style style:name="Title" style:family="table-cell">
+      <style:table-cell-properties fo:background-color="#164461" style:vertical-align="middle"/>
+      <style:paragraph-properties fo:text-align="center"/>
+      <style:text-properties fo:color="#FFFFFF" fo:font-size="18pt" style:font-size-asian="18pt" fo:font-weight="bold" style:font-weight-asian="bold"/>
+    </style:style>
+    <style:style style:name="Header" style:family="table-cell">
+      <style:table-cell-properties fo:background-color="#BEE4DF" style:vertical-align="middle"/>
+      <style:paragraph-properties fo:text-align="center"/>
+      <style:text-properties fo:color="#15354A" fo:font-size="12pt" style:font-size-asian="12pt" fo:font-weight="bold" style:font-weight-asian="bold"/>
+    </style:style>
+    <style:style style:name="Label" style:family="table-cell">
+      <style:table-cell-properties fo:background-color="#CDEBE5" style:vertical-align="middle"/>
+      <style:paragraph-properties fo:text-align="center"/>
+      <style:text-properties fo:color="#15354A" fo:font-size="12pt" style:font-size-asian="12pt" fo:font-weight="bold" style:font-weight-asian="bold"/>
+    </style:style>
+    <style:style style:name="Total" style:family="table-cell" style:data-style-name="Thousands">
+      <style:table-cell-properties fo:background-color="#CDEBE5" style:vertical-align="middle"/>
+      <style:paragraph-properties fo:text-align="center"/>
+      <style:text-properties fo:color="#15354A" fo:font-size="12pt" style:font-size-asian="12pt" fo:font-weight="bold" style:font-weight-asian="bold"/>
+    </style:style>
+    <style:style style:name="DayA" style:family="table-cell" style:data-style-name="Date">
+      <style:table-cell-properties fo:background-color="#F0F6FA" style:vertical-align="middle"/>
+      <style:paragraph-properties fo:text-align="center"/>
+      <style:text-properties fo:color="#15354A" fo:font-size="12pt" style:font-size-asian="12pt"/>
+    </style:style>
+    <style:style style:name="CellA" style:family="table-cell">
+      <style:table-cell-properties fo:background-color="#F0F6FA" style:vertical-align="middle"/>
+      <style:paragraph-properties fo:text-align="center"/>
+      <style:text-properties fo:color="#15354A" fo:font-size="12pt" style:font-size-asian="12pt"/>
+    </style:style>
+    <style:style style:name="SumA" style:family="table-cell" style:data-style-name="Thousands">
+      <style:table-cell-properties fo:background-color="#F0F6FA" style:vertical-align="middle"/>
+      <style:paragraph-properties fo:text-align="center"/>
+      <style:text-properties fo:color="#15354A" fo:font-size="12pt" style:font-size-asian="12pt" fo:font-weight="bold" style:font-weight-asian="bold"/>
+    </style:style>
+    <style:style style:name="DayB" style:family="table-cell" style:data-style-name="Date">
+      <style:table-cell-properties fo:background-color="#FFFFFF" style:vertical-align="middle"/>
+      <style:paragraph-properties fo:text-align="center"/>
+      <style:text-properties fo:color="#15354A" fo:font-size="12pt" style:font-size-asian="12pt"/>
+    </style:style>
+    <style:style style:name="CellB" style:family="table-cell">
+      <style:table-cell-properties fo:background-color="#FFFFFF" style:vertical-align="middle"/>
+      <style:paragraph-properties fo:text-align="center"/>
+      <style:text-properties fo:color="#15354A" fo:font-size="12pt" style:font-size-asian="12pt"/>
+    </style:style>
+    <style:style style:name="SumB" style:family="table-cell" style:data-style-name="Thousands">
+      <style:table-cell-properties fo:background-color="#FFFFFF" style:vertical-align="middle"/>
+      <style:paragraph-properties fo:text-align="center"/>
+      <style:text-properties fo:color="#15354A" fo:font-size="12pt" style:font-size-asian="12pt" fo:font-weight="bold" style:font-weight-asian="bold"/>
+    </style:style>
+  </office:automatic-styles>
+  <office:body>
+    <office:spreadsheet>
+      <table:table table:name="客流记录">
+        <table:table-column table:style-name="Column" table:number-columns-repeated="5"/>
+        <table:table-row table:style-name="Hero">
+          <table:table-cell table:style-name="Title" table:number-columns-spanned="5" office:value-type="string"><text:p>滨河步道 · 每日客流</text:p></table:table-cell>
+          <table:covered-table-cell table:number-columns-repeated="4"/>
+        </table:table-row>
+        <table:table-row table:style-name="Head">
+          <table:table-cell table:style-name="Header" office:value-type="string"><text:p>日期</text:p></table:table-cell>
+          <table:table-cell table:style-name="Header" office:value-type="string"><text:p>监测点</text:p></table:table-cell>
+          <table:table-cell table:style-name="Header" office:value-type="string"><text:p>上午（人次）</text:p></table:table-cell>
+          <table:table-cell table:style-name="Header" office:value-type="string"><text:p>下午（人次）</text:p></table:table-cell>
+          <table:table-cell table:style-name="Header" office:value-type="string"><text:p>全天（人次）</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Body">
+          <table:table-cell table:style-name="DayA" office:value-type="date" office:date-value="2026-05-01"/>
+          <table:table-cell table:style-name="CellA" office:value-type="string"><text:p>白鹭桥</text:p></table:table-cell>
+          <table:table-cell table:style-name="CellA" office:value-type="float" office:value="462"/>
+          <table:table-cell table:style-name="CellA" office:value-type="float" office:value="781"/>
+          <table:table-cell table:style-name="SumA" table:formula="of:=SUM([.C3:.D3])" office:value-type="float" office:value="1243"/>
+        </table:table-row>
+        <table:table-row table:style-name="Body">
+          <table:table-cell table:style-name="DayB" office:value-type="date" office:date-value="2026-05-01"/>
+          <table:table-cell table:style-name="CellB" office:value-type="string"><text:p>芦花栈道</text:p></table:table-cell>
+          <table:table-cell table:style-name="CellB" office:value-type="float" office:value="320"/>
+          <table:table-cell table:style-name="CellB" office:value-type="float" office:value="459"/>
+          <table:table-cell table:style-name="SumB" table:formula="of:=SUM([.C4:.D4])" office:value-type="float" office:value="779"/>
+        </table:table-row>
+        <table:table-row table:style-name="Body">
+          <table:table-cell table:style-name="DayA" office:value-type="date" office:date-value="2026-05-01"/>
+          <table:table-cell table:style-name="CellA" office:value-type="string"><text:p>风帆广场</text:p></table:table-cell>
+          <table:table-cell table:style-name="CellA" office:value-type="float" office:value="355"/>
+          <table:table-cell table:style-name="CellA" office:value-type="float" office:value="712"/>
+          <table:table-cell table:style-name="SumA" table:formula="of:=SUM([.C5:.D5])" office:value-type="float" office:value="1067"/>
+        </table:table-row>
+        <table:table-row table:style-name="Body">
+          <table:table-cell table:style-name="DayB" office:value-type="date" office:date-value="2026-05-01"/>
+          <table:table-cell table:style-name="CellB" office:value-type="string"><text:p>柳湾码头</text:p></table:table-cell>
+          <table:table-cell table:style-name="CellB" office:value-type="float" office:value="311"/>
+          <table:table-cell table:style-name="CellB" office:value-type="float" office:value="409"/>
+          <table:table-cell table:style-name="SumB" table:formula="of:=SUM([.C6:.D6])" office:value-type="float" office:value="720"/>
+        </table:table-row>
+        <table:table-row table:style-name="Body">
+          <table:table-cell table:style-name="DayA" office:value-type="date" office:date-value="2026-05-02"/>
+          <table:table-cell table:style-name="CellA" office:value-type="string"><text:p>白鹭桥</text:p></table:table-cell>
+          <table:table-cell table:style-name="CellA" office:value-type="float" office:value="401"/>
+          <table:table-cell table:style-name="CellA" office:value-type="float" office:value="824"/>
+          <table:table-cell table:style-name="SumA" table:formula="of:=SUM([.C7:.D7])" office:value-type="float" office:value="1225"/>
+        </table:table-row>
+        <table:table-row table:style-name="Body">
+          <table:table-cell table:style-name="DayB" office:value-type="date" office:date-value="2026-05-02"/>
+          <table:table-cell table:style-name="CellB" office:value-type="string"><text:p>芦花栈道</text:p></table:table-cell>
+          <table:table-cell table:style-name="CellB" office:value-type="float" office:value="542"/>
+          <table:table-cell table:style-name="CellB" office:value-type="float" office:value="820"/>
+          <table:table-cell table:style-name="SumB" table:formula="of:=SUM([.C8:.D8])" office:value-type="float" office:value="1362"/>
+        </table:table-row>
+        <table:table-row table:style-name="Body">
+          <table:table-cell table:style-name="DayA" office:value-type="date" office:date-value="2026-05-02"/>
+          <table:table-cell table:style-name="CellA" office:value-type="string"><text:p>风帆广场</text:p></table:table-cell>
+          <table:table-cell table:style-name="CellA" office:value-type="float" office:value="462"/>
+          <table:table-cell table:style-name="CellA" office:value-type="float" office:value="675"/>
+          <table:table-cell table:style-name="SumA" table:formula="of:=SUM([.C9:.D9])" office:value-type="float" office:value="1137"/>
+        </table:table-row>
+        <table:table-row table:style-name="Body">
+          <table:table-cell table:style-name="DayB" office:value-type="date" office:date-value="2026-05-02"/>
+          <table:table-cell table:style-name="CellB" office:value-type="string"><text:p>柳湾码头</text:p></table:table-cell>
+          <table:table-cell table:style-name="CellB" office:value-type="float" office:value="412"/>
+          <table:table-cell table:style-name="CellB" office:value-type="float" office:value="537"/>
+          <table:table-cell table:style-name="SumB" table:formula="of:=SUM([.C10:.D10])" office:value-type="float" office:value="949"/>
+        </table:table-row>
+        <table:table-row table:style-name="Body">
+          <table:table-cell table:style-name="Label" table:number-columns-spanned="2" office:value-type="string"><text:p>两日合计</text:p></table:table-cell>
+          <table:covered-table-cell table:number-columns-repeated="1"/>
+          <table:table-cell table:style-name="Total" table:formula="of:=SUM([.C3:.C10])" office:value-type="float" office:value="3265"/>
+          <table:table-cell table:style-name="Total" table:formula="of:=SUM([.D3:.D10])" office:value-type="float" office:value="5217"/>
+          <table:table-cell table:style-name="Total" table:formula="of:=SUM([.E3:.E10])" office:value-type="float" office:value="8482"/>
+        </table:table-row>
+      </table:table>
+      <table:table table:name="登记草稿" table:style-name="Hidden">
+        <table:table-row><table:table-cell office:value-type="string"><text:p>隐藏样本</text:p></table:table-cell></table:table-row>
+      </table:table>
+      <table:table table:name="点位说明">
+        <table:table-column table:style-name="Column" table:number-columns-repeated="5"/>
+        <table:table-row table:style-name="Hero">
+          <table:table-cell table:style-name="Title" table:number-columns-spanned="5" office:value-type="string"><text:p>滨河步道 · 观察点位</text:p></table:table-cell>
+          <table:covered-table-cell table:number-columns-repeated="4"/>
+        </table:table-row>
+        <table:table-row table:style-name="Head">
+          <table:table-cell table:style-name="Header" table:number-columns-spanned="2" office:value-type="string"><text:p>监测点</text:p></table:table-cell>
+          <table:covered-table-cell table:number-columns-repeated="1"/>
+          <table:table-cell table:style-name="Header" table:number-columns-spanned="3" office:value-type="string"><text:p>计数位置</text:p></table:table-cell>
+          <table:covered-table-cell table:number-columns-repeated="2"/>
+        </table:table-row>
+        <table:table-row table:style-name="Body">
+          <table:table-cell table:style-name="CellA" table:number-columns-spanned="2" office:value-type="string"><text:p>白鹭桥</text:p></table:table-cell>
+          <table:covered-table-cell table:number-columns-repeated="1"/>
+          <table:table-cell table:style-name="CellA" table:number-columns-spanned="3" office:value-type="string"><text:p>南侧桥头的步行入口</text:p></table:table-cell>
+          <table:covered-table-cell table:number-columns-repeated="2"/>
+        </table:table-row>
+        <table:table-row table:style-name="Body">
+          <table:table-cell table:style-name="CellB" table:number-columns-spanned="2" office:value-type="string"><text:p>芦花栈道</text:p></table:table-cell>
+          <table:covered-table-cell table:number-columns-repeated="1"/>
+          <table:table-cell table:style-name="CellB" table:number-columns-spanned="3" office:value-type="string"><text:p>栈道西端的木质标牌</text:p></table:table-cell>
+          <table:covered-table-cell table:number-columns-repeated="2"/>
+        </table:table-row>
+        <table:table-row table:style-name="Body">
+          <table:table-cell table:style-name="CellA" table:number-columns-spanned="2" office:value-type="string"><text:p>风帆广场</text:p></table:table-cell>
+          <table:covered-table-cell table:number-columns-repeated="1"/>
+          <table:table-cell table:style-name="CellA" table:number-columns-spanned="3" office:value-type="string"><text:p>广场西侧的滨水入口</text:p></table:table-cell>
+          <table:covered-table-cell table:number-columns-repeated="2"/>
+        </table:table-row>
+        <table:table-row table:style-name="Body">
+          <table:table-cell table:style-name="CellB" table:number-columns-spanned="2" office:value-type="string"><text:p>柳湾码头</text:p></table:table-cell>
+          <table:covered-table-cell table:number-columns-repeated="1"/>
+          <table:table-cell table:style-name="CellB" table:number-columns-spanned="3" office:value-type="string"><text:p>登船处右侧的石阶</text:p></table:table-cell>
+          <table:covered-table-cell table:number-columns-repeated="2"/>
+        </table:table-row>
+        <table:table-row/>
+        <table:table-row table:style-name="Body">
+          <table:table-cell table:style-name="Label" table:number-columns-spanned="5" office:value-type="string"><text:p>同一行人经过多个点位会重复计数。以上均为虚构数据。</text:p></table:table-cell>
+          <table:covered-table-cell table:number-columns-repeated="4"/>
+        </table:table-row>
+      </table:table>
+    </office:spreadsheet>
+  </office:body>
+</office:document>

@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <title>JavaScript 接入</title>
+  <div id="preview" style="height: 80vh"></div>
+  <script type="module">
+    import { mount } from './basic.js'
+    mount(document.querySelector('#preview'), {
+      src: './preview/sample.docx',
+      baseUrl: './preview/index.html',
+      onLoaded: result => console.log(result.format),
+      onError: error => console.error(error.code),
+    })
+  </script>
+</html>

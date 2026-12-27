@@ -1,0 +1,231 @@
+/* 正文以字号缩放，在小屏幕上重排。代码和表格保留自己的横向滚动区。 */
+#markdown {
+  width: 100%;
+  max-width: 56em;
+  min-height: 100%;
+  margin: auto;
+  padding: clamp(20px, 5vw, 58px) clamp(18px, 6vw, 72px);
+  background: #fff;
+  color: #253750;
+  border-radius: 6px;
+  box-shadow:
+    0 2px 12px #243b6412,
+    0 0 1px #18365c42;
+  font:
+    16px/1.85 system-ui,
+    'PingFang SC',
+    'Microsoft YaHei',
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+#markdown > :first-child {
+  margin-top: 0;
+}
+#markdown > :last-child {
+  margin-bottom: 0;
+}
+#markdown :is(h1, h2, h3, h4, h5, h6) {
+  scroll-margin-block-start: 20px;
+  color: #142e54;
+  margin: 1.7em 0 0.55em;
+  line-height: 1.4;
+  font-weight: 650;
+  outline-offset: 4px;
+}
+#markdown h1 {
+  font-size: 2em;
+  letter-spacing: -0.02em;
+}
+#markdown h2 {
+  font-size: 1.45em;
+  border-bottom: 1px solid #dce5f1;
+  padding-bottom: 0.38em;
+}
+#markdown h3 {
+  font-size: 1.2em;
+}
+#markdown :is(h4, h5, h6) {
+  font-size: 1em;
+}
+#markdown :is(p, ol, ul) {
+  margin: 0.85em 0;
+}
+/* 独立预览页窄屏时会隐藏页头的 strong，正文中的加粗文字保留原字号。 */
+#markdown strong {
+  display: inline;
+  font-size: inherit;
+  letter-spacing: inherit;
+  white-space: inherit;
+}
+#markdown :is(ol, ul) {
+  padding-inline-start: 1.7em;
+}
+#markdown li :is(ol, ul) {
+  margin-block: 0.4em;
+}
+#markdown li::marker {
+  color: var(--blue);
+}
+#markdown li + li {
+  margin-top: 0.28em;
+}
+#markdown li:has(> input, > p:first-child > input) {
+  list-style: none;
+}
+#markdown input[type='checkbox'] {
+  width: 1em;
+  height: 1em;
+  margin: 0 0.45em 0 -1.45em;
+  vertical-align: -0.12em;
+}
+#markdown a {
+  color: #1855cc;
+  text-underline-offset: 3px;
+}
+#markdown hr {
+  height: 1px;
+  margin: 2em 0;
+  border: none;
+  background: var(--edge);
+}
+#markdown blockquote {
+  background: #eff5ff;
+  border-left: 3px solid #6495fa;
+  margin: 1.25em 0;
+  padding: 0.8em 1.15em;
+  color: #2c5083;
+  border-radius: 0 5px 5px 0;
+}
+#markdown blockquote > :first-child {
+  margin-top: 0;
+}
+#markdown blockquote > :last-child {
+  margin-bottom: 0;
+}
+#markdown code {
+  padding: 0.14em 0.38em;
+  border-radius: 4px;
+  font:
+    0.9em/1.7 'SFMono-Regular',
+    Consolas,
+    monospace;
+  color: #254f90;
+  background: #eff3f9;
+}
+#markdown pre {
+  margin: 1.3em 0;
+  padding: 1.2em 1.4em;
+  border-radius: 9px;
+  background: #162641;
+  overflow: auto;
+  color: #e5edff;
+  tab-size: 2;
+  line-height: 1.56;
+}
+#markdown pre code {
+  padding: 0;
+  color: inherit;
+  background: none;
+}
+#markdown pre[data-language]::before {
+  display: block;
+  margin-bottom: 0.6em;
+  content: attr(data-language);
+  color: #9abaff;
+  font:
+    600 0.73em/1.5 system-ui,
+    sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+#markdown .md-table {
+  overflow: auto;
+  margin-block: 1.3em;
+}
+#markdown :is(blockquote, li) :is(blockquote, ol, ul) {
+  padding-inline: min(1.25em, 8%) 0;
+}
+#markdown table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.94em;
+}
+#markdown :is(th, td) {
+  border: 1px solid #d7e2f2;
+  padding: 0.55em 1em;
+  min-width: 7em;
+  text-align: start;
+  vertical-align: top;
+}
+#markdown th {
+  color: #213f72;
+  background: #edf4ff;
+}
+#markdown tbody tr:nth-child(even) {
+  background: #f8faff;
+}
+#markdown .md-html {
+  white-space: pre-wrap;
+}
+#markdown .md-image {
+  color: #63758c;
+  font-style: italic;
+}
+#markdown .md-image::before {
+  content: '图片 · ';
+}
+#markdownOutline {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 18px 10px;
+}
+#markdownOutline > p {
+  color: #65758c;
+  font-size: 12px;
+  margin: 0 8px 10px;
+}
+#thumbs #markdownOutline button {
+  display: block;
+  color: #435674;
+  text-align: left;
+  padding: 8px 7px;
+  font-size: 13px;
+  height: auto;
+  line-height: 1.5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#thumbs #markdownOutline button:hover {
+  background: #eff3f8;
+}
+#thumbs #markdownOutline button[aria-current] {
+  color: #1a54cb;
+  background: #e7efff;
+  font-weight: 600;
+}
+@media (max-width: 560px) {
+  #markdown h1 {
+    font-size: 1.55em;
+  }
+  #markdown h2 {
+    font-size: 1.3em;
+  }
+  #markdown pre {
+    padding: 1em;
+  }
+}
+#markdown ::highlight(md-matches) {
+  color: #303349;
+  background: #ffea8f;
+}
+#markdown ::highlight(md-selected) {
+  color: #221a16;
+  background: #ffab54;
+}
+body.markdown #thumbs:has(#markdownOutline) {
+  display: block;
+  padding: 0;
+}

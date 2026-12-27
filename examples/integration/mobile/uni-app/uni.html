@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>文档预览</title>
+    <script src="./uni.webview.js"></script>
+  </head>
+  <body style="margin: 0">
+    <iframe
+      title="文档预览"
+      style="display: block; width: 100%; height: 100dvh; border: 0"
+    ></iframe>
+    <script>
+      const frame = document.querySelector('iframe')
+      let connected = false
+      let queuedReady = false
+
+      function notify(type, detail) {
+        if (connected) {
+          const data = { protocol: 1, type }
+          if (type === 'loaded') {
+            data.format = detail.format
+            data.paginated = detail.pages > 1
+          }
+          window.uni.postMessage({ data })
+        } else if (type === 'ready') {
+          queuedReady = true
+        }
+      }
+      function connect() {
+        if (connected) return
+        connected = true
+        if (queuedReady) notify('ready')
+      }
+      document.addEventListener('UniAppJSBridgeReady', connect)
+      if (window.UniAppJSBridge) connect()
+
+      window.addEventListener('message', event => {
+        if (event.source !== frame.contentWindow || event.origin !== location.origin) return
+        const data = event.data
+        if (data?.protocol === 1 && ['ready', 'loaded', 'error'].includes(data.type)) {
+          notify(data.type, data.detail)
+        }
+      })
+      window.sendPreview = command => frame.contentWindow.postMessage(command, location.origin)
+      frame.src = './index.html?blank=true'
+    </script>
+  </body>
+</html>

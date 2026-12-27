@@ -1,0 +1,204 @@
+import type { Engine, Mark, WordDocument, Workbook, Presentation } from './model.js'
+import type { WireSource } from '../sdk/protocol.js'
+import type { OpenOptions } from '../sdk/index.js'
+import type { Format } from './file-limits.js'
+import type { PdfDocument } from './pdf.js'
+import type { MarkdownDocument } from './extra.js'
+import { failure, isIssue } from './bridge.js'
+import { publicFileOrigins } from './hosts.js'
+import { checkFileSize } from './file-limits.js'
+
+type Documents = {
+  doc: WordDocument
+  docx: WordDocument
+  xls: Workbook
+  xlsx: Workbook
+  ppt: Presentation
+  pptx: Presentation
+  pdf: PdfDocument
+  md: MarkdownDocument
+}
+
+type Reader<F extends Format> = (
+  bytes: Uint8Array,
+  engine: Engine,
+  mark: Mark | undefined,
+  signal: AbortSignal,
+  ownsBytes?: boolean,
+) => Documents[F] | Promise<Documents[F]>
+
+// 扩展名选择读取器。ZIP 内的主部件、复合文档根流和各格式的记录由读取器继续核对。
+const readers: { [F in Format]: () => Promise<Reader<F>> } = {
+  docx: async () => {
+    const { parseDocx } = await import('./docx.js')
+    return (bytes, _engine, mark) => parseDocx(bytes, mark)
+  },
+  doc: async () => (await import('./doc.js')).parseDoc,
+  xlsx: async () => (await import('./xlsx.js')).parseXlsx,
+  xls: async () => (await import('./xls.js')).parseXls,
+  pptx: async () => (await import('./pptx.js')).parsePptx,
+  ppt: async () => (await import('./ppt.js')).parsePpt,
+  pdf: async () => {
+    const { parsePdf } = await import('./pdf.js')
+    return (bytes, _engine, _mark, signal, ownsBytes) => parsePdf(bytes, signal, ownsBytes)
+  },
+  md: async () => {
+    const { parseMarkdown } = await import('./markdown.js')
+    return (bytes, _engine, _mark, signal) => parseMarkdown(bytes, signal)
+  },
+}
+
+function isFormat(value: string | undefined): value is Format {
+  return !!value && Object.hasOwn(readers, value)
+}
+
+export function formatOf(name: string, size: number) {
+  const suffix = /[.]([a-z]+)$/i.exec(name)?.[1].toLowerCase()
+  const extension = suffix === 'markdown' ? 'md' : suffix
+  if (!isFormat(extension)) {
+    throw failure('UNSUPPORTED_FORMAT', '当前支持 Word、Excel、PowerPoint、PDF 和 Markdown 文件')
+  }
+  checkFileSize(extension, size)
+  return { extension, load: readers[extension] }
+}
+
+export function sourceName(source: WireSource, options: OpenOptions, publicOnly: boolean) {
+  if (typeof source === 'string') {
+    let url
+    try {
+      url = new URL(source, location.href)
+    } catch {
+      throw failure('INVALID_URL', '文档地址无效')
+    }
+    if (
+      !source.trim() ||
+      !['http:', 'https:'].includes(url.protocol) ||
+      url.username ||
+      url.password ||
+      (publicOnly && !publicFileOrigins.includes(url.origin))
+    ) {
+      throw failure('INVALID_URL', '文档地址无效或来源未获允许')
+    }
+    try {
+      return options.fileName || decodeURIComponent(url.pathname.split('/').pop() ?? '')
+    } catch {
+      throw failure('INVALID_URL', '文件名编码无效')
+    }
+  }
+  return (
+    options.fileName || ('name' in source && typeof source.name === 'string' ? source.name : '')
+  )
+}
+
+async function readResponse(response: Response, extension: Format) {
+  // 响应可能没有长度头，也可能经浏览器自动解压。实际字节数始终按格式复查。
+  const length = Number(response.headers.get('content-length'))
+  checkFileSize(extension, length)
+  if (!response.body) {
+    throw failure('EMPTY_RESPONSE', '远程文档为空')
+  }
+  const reader = response.body.getReader()
+  // 长度已知时直接写入目标缓冲，避免下载结束时再复制整份大文件。
+  const target =
+    Number.isSafeInteger(length) && length > 0 && !response.headers.has('content-encoding')
+      ? new Uint8Array(length)
+      : undefined
+  const chunks: Uint8Array[] = []
+  let total = 0
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) {
+        break
+      }
+      total += value.byteLength
+      checkFileSize(extension, total)
+      if (target && total <= target.length) {
+        target.set(value, total - value.length)
+      } else {
+        if (target && !chunks.length) {
+          chunks.push(target.subarray(0, total - value.length))
+        }
+        chunks.push(value)
+      }
+    }
+  } finally {
+    reader.releaseLock()
+  }
+  if (!total) {
+    throw failure('EMPTY_RESPONSE', '远程文档为空')
+  }
+  if (target && !chunks.length) {
+    return total === target.length ? target.buffer : target.buffer.slice(0, total)
+  }
+  const bytes = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return bytes.buffer
+}
+
+async function download(url: string, extension: Format, signal: AbortSignal, options: OpenOptions) {
+  try {
+    const response = await fetch(url, {
+      signal,
+      headers: options.headers,
+      credentials: options.credentials ?? 'omit',
+      redirect: 'error',
+      referrerPolicy: 'no-referrer',
+    })
+    if (!response.ok) {
+      const denied = [401, 403].includes(response.status)
+      throw failure(
+        denied ? 'AUTH_FAILED' : 'HTTP_ERROR',
+        '远程文件请求失败（' + response.status + '）',
+      )
+    }
+    return await readResponse(response, extension)
+  } catch (error) {
+    signal.throwIfAborted()
+    if (isIssue(error)) {
+      throw error
+    }
+    throw failure('NETWORK_ERROR', '无法下载文档，请检查网络和跨域设置')
+  }
+}
+
+export async function readSource(
+  file: WireSource | null,
+  path: string,
+  signal: AbortSignal,
+  options: OpenOptions,
+  extension: Format,
+) {
+  if (typeof file === 'string') {
+    return download(file, extension, signal, options)
+  }
+  if (file instanceof ArrayBuffer) {
+    return file
+  }
+  if (ArrayBuffer.isView(file)) {
+    return new Uint8Array(file.buffer, file.byteOffset, file.byteLength)
+  }
+  if (!file) {
+    const response = await fetch(path, { signal })
+    if (!response.ok) {
+      throw Error('无法加载示例文档')
+    }
+    return readResponse(response, extension)
+  }
+  // 读取大文件时切换或取消，立刻停止读取，避免上一份 File 继续占用整块缓冲区。
+  return new Promise<ArrayBuffer>((resolve, reject) => {
+    const reader = new FileReader()
+    const abort = () => reader.abort()
+    signal.addEventListener('abort', abort, { once: true })
+    reader.onloadend = () => signal.removeEventListener('abort', abort)
+    reader.onabort = () => reject(signal.reason)
+    reader.onerror = () => reject(reader.error)
+    reader.onload = () =>
+      reader.result instanceof ArrayBuffer ? resolve(reader.result) : reject(reader.error)
+    reader.readAsArrayBuffer(file)
+  })
+}

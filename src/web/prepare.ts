@@ -1,0 +1,119 @@
+import type { Engine, Mark, Page, Workbook, ParsedDocument } from './model.js'
+import type { PdfDocument } from './pdf.js'
+import type { MarkdownDocument } from './extra.js'
+import type { PreviewResult } from '../sdk/index.js'
+import type { Format } from './file-limits.js'
+import { MiB } from './file-limits.js'
+import { layoutBatches } from './layout.js'
+import { pictureStore } from './docx-images.js'
+
+export type Pictures = ReturnType<typeof pictureStore>
+export type Content =
+  | { kind: 'sheets'; book: Workbook }
+  | { kind: 'md'; article: MarkdownDocument }
+  | { kind: 'pages'; pages: Page[]; pdf?: PdfDocument; word: boolean }
+
+export interface Prepared {
+  content: Content
+  result: PreviewResult
+  pictures?: Pictures
+  destroy(): void
+}
+
+// 解析器已将不同格式归为三种视图。宿主回执和画面从同一次排版结果生成。
+export async function prepare(
+  doc: ParsedDocument | PdfDocument | MarkdownDocument,
+  format: Format,
+  engine: Engine,
+  signal: AbortSignal,
+  first: (page: Page) => void,
+  mark?: Mark,
+): Promise<Prepared> {
+  let pictures: Pictures | undefined
+  function destroy() {
+    pictures?.close()
+    pictures = undefined
+    if ('format' in doc) {
+      doc.destroy()
+    }
+  }
+  try {
+    signal.throwIfAborted()
+    mark?.('parse')
+    const { warnings } = doc
+    let content: Content
+    let result: PreviewResult
+    if ('sheets' in doc && (format === 'xls' || format === 'xlsx')) {
+      content = { kind: 'sheets', book: doc }
+      result = {
+        format,
+        engine: 'js',
+        warnings,
+        sheets: doc.sheets.map(sheet => sheet.name),
+        pages: undefined,
+      }
+    } else if ('format' in doc && doc.format === 'md') {
+      content = { kind: 'md', article: doc }
+      result = { format: 'md', engine: 'js', warnings }
+    } else if ('format' in doc && doc.format === 'pdf') {
+      content = { kind: 'pages', pages: doc.pages, pdf: doc, word: false }
+      result = { format: 'pdf', engine: 'js', warnings, pages: doc.pages.length }
+    } else if (
+      !('format' in doc) &&
+      !('sheets' in doc) &&
+      (format === 'doc' || format === 'docx' || format === 'ppt' || format === 'pptx')
+    ) {
+      const pages =
+        'pages' in doc
+          ? doc.pages
+          : await layoutBatches(doc, engine, {
+              active: () => !signal.aborted,
+              onFirst(page) {
+                first(page)
+                mark?.('preview')
+              },
+            })
+      signal.throwIfAborted()
+      if (!pages?.length) {
+        throw Error('文档没有可预览的页面')
+      }
+      content = { kind: 'pages', pages, word: !('pages' in doc) }
+      result = {
+        format,
+        engine: engine.memory ? 'wasm' : 'js',
+        pages: pages.length,
+        sheets: undefined,
+        warnings,
+      }
+    } else {
+      throw Error('文档内容与格式不符')
+    }
+    mark?.('layout')
+    signal.throwIfAborted()
+    if ('images' in doc && doc.images.length) {
+      const pages = content.kind === 'pages' ? content.pages : []
+      const lazy =
+        pages.length > 1 &&
+        (doc.images.length > 3 ||
+          doc.images.some(image => image.bytes && image.bytes.length >= 8 * MiB))
+      pictures = pictureStore(doc, lazy)
+      // 原生位图解码不能中断，关闭队列可让迟到的位图一返回就释放。
+      const close = () => {
+        pictures?.close()
+        pictures = undefined
+      }
+      signal.addEventListener('abort', close, { once: true })
+      try {
+        await pictures.prepare(pages[0])
+      } finally {
+        signal.removeEventListener('abort', close)
+      }
+    }
+    signal.throwIfAborted()
+    mark?.('decode')
+    return { content, result, pictures, destroy }
+  } catch (error) {
+    destroy()
+    throw error
+  }
+}

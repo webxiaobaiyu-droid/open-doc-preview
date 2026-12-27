@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Open Doc Preview 接入示例</title>
+  <link rel="stylesheet" href="./basic.css" />
+  <style>
+    body {
+      margin: 1rem;
+      font: 14px system-ui;
+      color: #263349;
+    }
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    a {
+      color: #295cdd;
+    }
+    #host {
+      height: 80vh;
+    }
+  </style>
+  <nav>
+    <strong>接入示例</strong>
+    <a href="?mode=basic">JavaScript</a>
+    <a href="?mode=vue">Vue</a>
+    <a href="?mode=react">React</a>
+    <a href="iframe.html">iframe</a>
+    <input type="file" id="file" accept=".doc,.docx,.xls,.xlsx,.ppt,.pptx,.pdf,.md,.markdown" />
+    <button id="switch">切换示例</button>
+    <output></output>
+  </nav>
+  <div id="host"></div>
+  <script type="module">
+    const mode = new URLSearchParams(location.search).get('mode')
+    const { mount } = await import(
+      mode === 'vue' ? './vue.js' : mode === 'react' ? './react.js' : './basic.js'
+    )
+    const status = document.querySelector('output')
+    const samples = [
+      'sample.docx',
+      'sample.doc',
+      'slides.pptx',
+      'walk.ppt',
+      'sheet.xlsx',
+      'sheet.xls',
+      'report.pdf',
+      'guide.md',
+    ]
+    let current = 0
+    const sample = () => './preview/' + samples[current]
+    const app = mount(document.querySelector('#host'), {
+      src: sample(),
+      baseUrl: './preview/index.html',
+      onLoaded: ({ format, engine, pages, sheets }) => {
+        const label = format === 'md' ? 'Markdown' : format.toUpperCase()
+        const size = pages ? pages + ' 页' : sheets ? sheets.length + ' 张工作表' : '连续阅读'
+        status.textContent = [label, size, engine].join(' · ')
+      },
+      onError: error => (status.textContent = error.message),
+    })
+    document.querySelector('#switch').onclick = () => {
+      current = (current + 1) % samples.length
+      app.update({ src: sample() })
+    }
+    document.querySelector('#file').onchange = event => {
+      if (event.target.files.length) {
+        app.update({ src: event.target.files[0] })
+      }
+      event.target.value = ''
+    }
+    window.addEventListener('pagehide', event => {
+      if (!event.persisted) {
+        app.unmount()
+      }
+    })
+  </script>
+</html>

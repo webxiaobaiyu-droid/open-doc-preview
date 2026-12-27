@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:presentation="urn:oasis:names:tc:opendocument:xmlns:presentation:1.0" office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.presentation">
+  <office:automatic-styles>
+    <style:page-layout style:name="screen"><style:page-layout-properties fo:page-width="28cm" fo:page-height="15.75cm" style:print-orientation="landscape"/></style:page-layout>
+    <style:style style:name="title" style:family="paragraph"><style:text-properties fo:font-size="30pt" style:font-size-asian="30pt" fo:color="#123c5b"/></style:style>
+    <style:style style:name="body" style:family="paragraph"><style:text-properties fo:font-size="18pt" style:font-size-asian="18pt" fo:color="#234865"/></style:style>
+  </office:automatic-styles>
+  <office:master-styles><style:master-page style:name="standard" style:page-layout-name="screen"/></office:master-styles>
+  <office:body><office:presentation>
+    <draw:page draw:name="清晨" draw:master-page-name="standard">
+      <draw:frame presentation:class="title" svg:x="0.6in" svg:y="0.6in" svg:width="9in" svg:height="1in"><draw:text-box><text:p text:style-name="title">沿河慢行指南</text:p></draw:text-box></draw:frame>
+      <draw:frame presentation:class="outline" svg:x="0.6in" svg:y="2in" svg:width="9in" svg:height="2.4in"><draw:text-box><text:p text:style-name="body">清晨 07:30，从老码头出发。</text:p><text:p text:style-name="body">沿东岸向北走，在第一座石桥上看晨光落进河面。</text:p></draw:text-box></draw:frame>
+      <presentation:notes><draw:frame presentation:class="notes" svg:x="1in" svg:y="5in" svg:width="6in" svg:height="2in"><draw:text-box><text:p>演讲备注：提前十分钟集合。</text:p></draw:text-box></draw:frame></presentation:notes>
+    </draw:page>
+    <draw:page draw:name="午后" draw:master-page-name="standard">
+      <draw:frame presentation:class="title" svg:x="0.6in" svg:y="0.6in" svg:width="9in" svg:height="1in"><draw:text-box><text:p text:style-name="title">午后的渡口</text:p></draw:text-box></draw:frame>
+      <draw:frame svg:x="0.6in" svg:y="2in" svg:width="9in" svg:height="2.4in"><draw:text-box><text:p text:style-name="body">乘渡船到对岸，在树荫下稍作停留。</text:p><text:p text:style-name="body">River Ferry</text:p></draw:text-box></draw:frame>
+    </draw:page>
+    <draw:page draw:name="傍晚" draw:master-page-name="standard">
+      <draw:frame presentation:class="title" svg:x="0.6in" svg:y="0.6in" svg:width="9in" svg:height="1in"><draw:text-box><text:p text:style-name="title">回程与日落</text:p></draw:text-box></draw:frame>
+      <draw:frame svg:x="0.6in" svg:y="2in" svg:width="9in" svg:height="2.4in"><draw:text-box><text:p text:style-name="body">沿西岸步行 2.5 公里，从南门返回。</text:p></draw:text-box></draw:frame>
+      <draw:frame svg:x="0.6in" svg:y="4.6in" svg:width="8in" svg:height="1in"><draw:text-box><text:p text:style-name="body">South Gate</text:p></draw:text-box></draw:frame>
+    </draw:page>
+  </office:presentation></office:body>
+</office:document>

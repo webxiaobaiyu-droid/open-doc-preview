@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <title>iframe 双向通信</title>
+  <button id="next" disabled>下一页</button>
+  <output>初始化中</output>
+  <iframe title="文档预览" style="width: 100%; height: 80vh; border: 0"></iframe>
+  <script type="module">
+    const frame = document.querySelector('iframe')
+    const next = document.querySelector('#next')
+    const status = document.querySelector('output')
+    const page = new URL('./preview/index.html?blank=true&sidebar=false', location.href)
+    let requestId = 0
+    function send(type, payload = {}) {
+      frame.contentWindow.postMessage(
+        { protocol: 1, type, requestId: ++requestId, ...payload },
+        page.origin,
+      )
+    }
+    window.addEventListener('message', event => {
+      if (
+        event.origin !== page.origin ||
+        event.source !== frame.contentWindow ||
+        event.data?.protocol !== 1
+      ) {
+        return
+      }
+      const { type, detail, error, requestId: id } = event.data
+      if (type === 'ready') {
+        send('open', { source: './sample.docx' })
+      }
+      if (type === 'loaded') {
+        next.disabled = !detail.pages || detail.pages === 1
+        if (!detail.pages) {
+          status.textContent =
+            detail.format === 'md' ? 'Markdown · 连续阅读' : detail.sheets.length + ' 张工作表'
+        }
+      }
+      if (type === 'pageChange') {
+        status.textContent = detail.page + ' / ' + detail.total
+        next.disabled = detail.page === detail.total
+      }
+      if (error) {
+        status.textContent = '请求 ' + id + ' ' + error.message
+      }
+    })
+    next.onclick = () => send('nextPage')
+    frame.src = page.href
+  </script>
+</html>

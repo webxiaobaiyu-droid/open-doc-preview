@@ -1,0 +1,45 @@
+/* 官网外层提供文件选择和样例切换。全屏时恢复预览器原工具栏。 */
+@media screen {
+  :root:not(:fullscreen) body {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    --blue: #2465ed;
+    --edge: #e1e7ef;
+  }
+  :root:not(:fullscreen) header {
+    display: none;
+  }
+  :root:not(:fullscreen) nav {
+    grid-row: 1;
+    height: 46px;
+    background: #fbfcfe;
+  }
+  :root:not(:fullscreen) main {
+    grid-row: 2;
+  }
+  :root:not(:fullscreen) footer {
+    grid-row: 3;
+    min-height: 32px;
+  }
+  :root:not(:fullscreen) #workspace {
+    padding: 20px;
+    background: #eff3f8;
+  }
+  :root:not(:fullscreen) aside {
+    width: 166px;
+    background: #f9fbfe;
+  }
+  :root:not(:fullscreen) #thumbs {
+    padding: 21px 0;
+  }
+}
+@media (max-width: 560px) {
+  :root:not(:fullscreen) #workspace {
+    padding: 9px;
+  }
+  :root:not(:fullscreen) nav {
+    height: 41px;
+  }
+  :root:not(:fullscreen) footer:not(:has(.warning)) {
+    display: none;
+  }
+}

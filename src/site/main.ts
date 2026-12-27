@@ -1,0 +1,187 @@
+import { createViewer } from '../sdk/index.js'
+
+const menu = document.querySelector('nav')!
+const toggle = document.getElementById('toggle')!
+function showMenu(open: boolean) {
+  toggle.setAttribute('aria-expanded', String(open))
+  menu.classList.toggle('visible', open)
+}
+toggle.onclick = () => showMenu(!menu.classList.contains('visible'))
+document.addEventListener('click', event => {
+  if (event.target instanceof Node && !toggle.contains(event.target)) {
+    showMenu(false)
+  }
+})
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && menu.classList.contains('visible')) {
+    showMenu(false)
+    toggle.focus()
+  }
+})
+
+const demo = document.getElementById('demo')!
+const current = document.getElementById('current')!
+const notice = document.getElementById('status')!
+const file = document.querySelector<HTMLInputElement>('#file')!
+const samples: Record<string, [string, string]> = {
+  word: ['alpine.docx', '阿尔卑斯山徒步指南.docx'],
+  excel: ['preview/sheet.xlsx', '城市漫步点位表.xlsx'],
+  ppt: ['preview/objects.pptx', '步道流量与图表.pptx'],
+  pdf: ['preview/report.pdf', 'Open Doc Preview 技术概览.pdf'],
+  md: ['preview/guide.md', '给网页加上文档预览.md'],
+}
+const demos = document.querySelectorAll<HTMLButtonElement>('[data-demo]')
+const viewer = createViewer('#viewer', { baseUrl: 'preview/embed.html', title: 'ODP 文档预览' })
+
+// 拖入 iframe 和在全屏工具栏打开文件也会触发 loaded。只在成功后更新选中状态。
+viewer.on('loaded', result => {
+  const name = viewer.element.contentDocument?.getElementById('filename')?.textContent
+  current.textContent = name || result.format.toUpperCase()
+  const engine =
+    result.engine === 'wasm'
+      ? 'Rust / WASM'
+      : result.format === 'pdf'
+        ? 'PDF.js'
+        : result.format === 'md'
+          ? 'Markdown'
+          : 'JavaScript'
+  document.getElementById('runtime')!.textContent = engine + ' · 本地渲染'
+  for (const button of demos) {
+    const selected = samples[button.dataset.demo!][1] === name
+    button.setAttribute('aria-pressed', String(selected))
+  }
+})
+async function openFile(source: File | string) {
+  notice.hidden = true
+  try {
+    if (typeof source === 'string') {
+      const [url, fileName] = samples[source]
+      await viewer.open(url, { fileName })
+    } else {
+      demo.scrollIntoView({ block: 'start' })
+      await viewer.open(source)
+    }
+  } catch (error) {
+    // 文件错误由预览器原位显示，握手失败时才需要宿主提示。
+    if (error instanceof Error && error.name !== 'AbortError' && !viewer.element.isConnected) {
+      notice.hidden = false
+      notice.textContent = '预览器未能启动，请刷新页面重试。'
+    }
+  }
+}
+for (const button of demos) {
+  button.onclick = () => openFile(button.dataset.demo!)
+}
+for (const link of document.querySelectorAll<HTMLAnchorElement>('[data-try]')) {
+  link.onclick = () => openFile(link.dataset.try!)
+}
+document.getElementById('open')!.onclick = () => file.click()
+file.onchange = () => {
+  const selected = file.files?.[0]
+  if (selected) {
+    openFile(selected)
+  }
+  file.value = ''
+}
+const drop = document.querySelector<HTMLElement>('.drop')!
+window.addEventListener('dragover', event => {
+  if (event.dataTransfer?.types.includes('Files')) {
+    event.preventDefault()
+    drop.hidden = false
+  }
+})
+window.addEventListener('dragleave', event => {
+  if (!event.relatedTarget) {
+    drop.hidden = true
+  }
+})
+window.addEventListener('drop', event => {
+  event.preventDefault()
+  drop.hidden = true
+  const chosen = event.dataTransfer?.files[0]
+  if (chosen) {
+    openFile(chosen)
+  }
+})
+openFile('word')
+
+const snippets: Record<string, string> = {
+  js: `import { createViewer } from 'open-doc-preview'
+import 'open-doc-preview/style.css'
+
+const viewer = createViewer('#preview', {
+  baseUrl: '/preview/index.html',
+})
+await viewer.open('/preview/sample.docx')
+
+// 页面卸载时调用 viewer.destroy()`,
+  react: `import { DocPreview } from 'open-doc-preview/react'
+
+export default function Reader() {
+  return (
+    <DocPreview style={{ height: '80vh' }}
+      baseUrl="/preview/index.html"
+      src="/preview/sample.docx" />
+  )
+}`,
+  vue: `<script setup>
+import { DocPreview } from 'open-doc-preview/vue'
+</script>
+
+<template>
+  <DocPreview style="height: 80vh"
+    base-url="/preview/index.html"
+    src="/preview/sample.docx" />
+</template>`,
+  iframe: `<iframe
+  title="文档预览"
+  src="/preview/index.html?url=sample.docx"
+  style="width: 100%; height: 80vh; border: 0"
+  allowfullscreen
+></iframe>`,
+}
+const code = document.querySelector('pre code')!
+const tabs = document.querySelectorAll<HTMLButtonElement>('[data-code]')
+const copied = document.getElementById('copied')!
+function showExample(type: string) {
+  for (const button of tabs) {
+    button.setAttribute('aria-pressed', String(button.dataset.code === type))
+  }
+  copied.textContent = ''
+  code.replaceChildren()
+  const tokens =
+    /(\/\/[^\n]*|'[^']*'|"[^"]*"|\b(?:const|import|from|await|return|export|function|default)\b)/g
+  for (const part of snippets[type].split(tokens)) {
+    if (!part) {
+      continue
+    }
+    const token = document.createElement('span')
+    token.className = part.startsWith('//')
+      ? 'comment'
+      : /^['"]/.test(part)
+        ? 'string'
+        : /^[a-z]+$/.test(part)
+          ? 'keyword'
+          : ''
+    token.textContent = part
+    code.append(token)
+  }
+}
+for (const button of tabs) {
+  button.onclick = () => showExample(button.dataset.code!)
+}
+showExample('js')
+let reset: number
+document.getElementById('copy-code')!.onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(code.textContent!)
+    copied.textContent = '已复制'
+  } catch {
+    window.getSelection()?.selectAllChildren(code)
+    copied.textContent = '已选中，请手动复制'
+  }
+  clearTimeout(reset)
+  reset = window.setTimeout(() => {
+    copied.textContent = ''
+  }, 2200)
+}
