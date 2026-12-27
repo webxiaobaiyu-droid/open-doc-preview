@@ -1,5 +1,6 @@
-import type { Page, Row } from './model.js'
-import type { PagePosition, wordNavigation } from './word-navigation.js'
+import type { Row } from './model.js'
+import type { PagePosition } from './page-geometry.js'
+import type { wordNavigation } from './word-navigation.js'
 
 // 透明文本与画布共用排版坐标。连续同字体片段合并，避免为每个字素创建 DOM。
 function textRow(
@@ -13,7 +14,7 @@ function textRow(
   const { items } = row
   for (let i = 0; i < items.length;) {
     const first = items[i++]
-    if (first.image && !first.link) {
+    if (!first || (first.image && !first.link)) {
       continue
     }
     const run = document.createElement('span')
@@ -28,6 +29,7 @@ function textRow(
       while (i < items.length) {
         const next = items[i]
         if (
+          !next ||
           next.image ||
           next.font !== first.font ||
           next.link !== first.link ||
@@ -93,7 +95,7 @@ function copySelection(stack: HTMLElement, event: ClipboardEvent) {
 
 export function createWordText(
   stack: HTMLElement,
-  pages: Page[],
+  position: (index: number) => PagePosition,
   link: ReturnType<typeof wordNavigation>['link'],
 ) {
   const layers = new Map<number, HTMLElement>()
@@ -101,7 +103,7 @@ export function createWordText(
   const copy = (event: ClipboardEvent) => copySelection(stack, event)
   document.addEventListener('copy', copy)
   function mount(index: number) {
-    const page = pages[index]
+    const { page } = position(index)
     const layer = document.createElement('div')
     layer.className = 'wordText'
     layer.dataset.index = String(index)
@@ -113,12 +115,12 @@ export function createWordText(
     }
     layer.append(text)
     const next = [...layers.keys()].filter(i => i > index).sort((a, b) => a - b)[0]
-    stack.insertBefore(layer, layers.get(next) ?? null)
+    stack.insertBefore(layer, next === undefined ? null : (layers.get(next) ?? null))
     layers.set(index, layer)
     return layer
   }
   return {
-    update(positions: PagePosition[], canvases: Map<number, HTMLCanvasElement>) {
+    update(canvases: Map<number, HTMLCanvasElement>) {
       // 跨页拖选时仅保留选区覆盖的文字，离屏画布照常回收。
       const selection = window.getSelection()
       for (const [i, el] of layers) {
@@ -133,10 +135,10 @@ export function createWordText(
         }
       }
       for (const [i, layer] of layers) {
-        const { top, percent, height } = positions[i]
+        const { top, percent, height, page } = position(i)
         layer.style.top = top + 'px'
         layer.style.height = height + 'px'
-        layer.style.width = (pages[i].width * percent) / 100 + 'px'
+        layer.style.width = (page.width * percent) / 100 + 'px'
         const content = layer.firstElementChild
         if (content instanceof HTMLElement) {
           content.style.transform = 'scale(' + percent / 100 + ')'

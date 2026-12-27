@@ -47,10 +47,11 @@ function matchBoxes(rows: Row[], start: number, hits: number[], length: number, 
         continue
       }
       const end = pos + item.text.toLowerCase().length
-      while (hit < hits.length && hits[hit] + length <= pos) {
-        hit++
+      let start = hits[hit]
+      while (start !== undefined && start + length <= pos) {
+        start = hits[++hit]
       }
-      if (hits[hit] < end) {
+      if (start !== undefined && start < end) {
         const active = hit === selected
         const last = ranges.at(-1)
         if (last?.active === active && Math.abs(last.x + last.width - item.x) < 0.1) {
@@ -132,8 +133,9 @@ export function createSearch(go: Go, redraw: () => void, highlightCell: Highligh
     next.disabled = previous.disabled = !count
     byId('matchCount').textContent = length ? (count ? selected + 1 : 0) + ' / ' + count : ''
     // 空白页可能与下一页共享起点，定位到该偏移对应的最后一页。
+    const hit = hits[selected]
     const page =
-      count && !sheets && index ? index.starts.findLastIndex(pos => pos <= hits[selected]) : 0
+      !sheets && index && hit !== undefined ? index.starts.findLastIndex(pos => pos <= hit) : 0
     const cell = sheets && cells[selected]
     const address = byId('matchAddress')
     address.title = address.textContent = cell ? cell.name + '!' + cell.address : ''
@@ -216,12 +218,14 @@ export function createSearch(go: Go, redraw: () => void, highlightCell: Highligh
       find.hidden = !pages.length && !sheets && !markdown
       close(true)
     },
-    highlights(page: number) {
-      if (!sheets && index && hits.length) {
-        return matchBoxes(pages[page].rows, index.starts[page], hits, length, selected)
+    highlights(this: void, page: number) {
+      const current = pages[page]
+      const start = index?.starts[page]
+      if (!sheets && current && start !== undefined && hits.length) {
+        return matchBoxes(current.rows, start, hits, length, selected)
       }
     },
-    keydown(event: KeyboardEvent) {
+    keydown(this: void, event: KeyboardEvent) {
       if (find.hidden || event.isComposing || event.altKey) {
         return false
       }

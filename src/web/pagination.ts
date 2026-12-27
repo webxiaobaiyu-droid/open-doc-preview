@@ -10,11 +10,11 @@ import { revealMatch } from './search.js'
 interface PageHost {
   paper: HTMLCanvasElement
   workspace: HTMLElement
-  setScale(percent: number): void
-  highlights(index: number): Highlights | undefined
-  showWarnings(items: string[]): void
-  notify(event: Notice): void
-  collapse(): void
+  setScale: (percent: number) => void
+  highlights: (index: number) => Highlights | undefined
+  showWarnings: (items: string[]) => void
+  notify: (event: Notice) => void
+  collapse: () => void
 }
 
 export function createPagination(
@@ -63,18 +63,26 @@ export function createPagination(
       wordView.resize(view, reveal)
       return
     }
-    setScale(view.scale(pages[current], !pdf))
+    const page = pages[current]
+    if (!page) {
+      return
+    }
+    setScale(view.scale(page, !pdf))
     const marks = highlights(current)
     if (pdf) {
       pdf.render(paper, current, scale / 100, marks)
     } else {
-      paint(paper, pages[current], scale / 100, marks)
+      paint(paper, page, scale / 100, marks)
     }
-    revealMatch(marks, workspace, paper, pages[current])
+    revealMatch(marks, workspace, paper, page)
   }
 
   // 滚动跨页与显式翻页共用状态同步，避免在滚动中再次跳转或改变焦点。
   function selectPage(next: number) {
+    const page = pages[next]
+    if (!page) {
+      return
+    }
     byId('page', 'input').value = String(next + 1)
     if (current === next) {
       thumbs.reveal()
@@ -84,7 +92,7 @@ export function createPagination(
     thumbs.select(current)
     byId('prev', 'button').disabled = current === 0
     byId('next', 'button').disabled = current === pages.length - 1
-    byId('pageText').textContent = pages[current].rows
+    byId('pageText').textContent = page.rows
       .map(row => row.items.map(i => i.text).join(''))
       .filter(Boolean)
       .join('\n')
@@ -105,9 +113,13 @@ export function createPagination(
     paper.hidden = false
     workspace.scrollTo(0, 0)
     zoom(percent, mode)
-    if (pictures?.lazy) {
-      pictures.watch(null, pages[current], () => {
-        paint(paper, pages[current], scale / 100, highlights(current))
+    const page = pages[index]
+    if (pictures?.lazy && page) {
+      pictures.watch(null, page, () => {
+        if (index !== current) {
+          return
+        }
+        paint(paper, page, scale / 100, highlights(index))
         if (pictures?.warnings.length) {
           showWarnings(pictures.warnings)
         }

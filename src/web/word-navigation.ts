@@ -1,10 +1,5 @@
 import type { Page } from './model.js'
-
-export interface PagePosition {
-  top: number
-  height: number
-  percent: number
-}
+import type { PagePosition } from './page-geometry.js'
 
 interface Location {
   index: number
@@ -16,7 +11,7 @@ interface Location {
 export function wordNavigation(
   pages: Page[],
   workspace: HTMLElement,
-  positions: () => PagePosition[],
+  position: (index: number) => PagePosition,
   current: () => number,
   render: (index: number) => void,
 ) {
@@ -42,7 +37,7 @@ export function wordNavigation(
   back.textContent = '← 返回原位置'
   workspace.after(back)
   function jump({ index, x, y }: Location, returning = false) {
-    const { top, percent } = positions()[index]
+    const { top, percent } = position(index)
     const scale = percent / 100
     const inset = returning ? 0 : 24
     workspace.focus({ preventScroll: true })
@@ -62,7 +57,7 @@ export function wordNavigation(
       return
     }
     const index = current()
-    const { top, percent } = positions()[index]
+    const { top, percent } = position(index)
     history.push({
       index,
       x: (workspace.scrollLeft * 100) / percent,
@@ -75,7 +70,7 @@ export function wordNavigation(
     jump(target)
   }
   return {
-    link(element: HTMLElement, name: string, label: string) {
+    link(this: void, element: HTMLElement, name: string, label: string) {
       if (!targets.has(name)) {
         return
       }

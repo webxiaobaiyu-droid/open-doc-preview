@@ -45,6 +45,9 @@ export function createThumbnails(
         }
         const index = Number(canvas.dataset.index)
         const page = pages[index]
+        if (!page) {
+          continue
+        }
         if (pdf) {
           pdf.render(canvas, index, thumbnailScale(page))
           continue
@@ -102,7 +105,7 @@ export function createThumbnails(
     select(index: number) {
       thumbs.children[current]?.removeAttribute('aria-current')
       current = index
-      thumbs.children[current].setAttribute('aria-current', 'page')
+      thumbs.children[current]?.setAttribute('aria-current', 'page')
       revealThumbnail()
     },
     destroy() {

@@ -54,8 +54,8 @@ export function createWordPrint(pages: Page[], pictures?: Pictures) {
       return
     }
     control.disabled = true
-    createPages()
     try {
+      createPages()
       for (const [index, page] of pages.entries()) {
         const canvas = addPage(index)
         if (pictures?.lazy) {
@@ -83,7 +83,7 @@ export function createWordPrint(pages: Page[], pictures?: Pictures) {
       }
     }
   }
-  control.addEventListener('click', print, { signal })
+  control.addEventListener('click', () => void print(), { signal })
   window.addEventListener(
     'keydown',
     event => {

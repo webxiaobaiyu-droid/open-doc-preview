@@ -1,38 +1,13 @@
 import { createWordPrint } from './word-print.js'
-import { wordNavigation, type PagePosition } from './word-navigation.js'
+import { wordNavigation } from './word-navigation.js'
 import { createWordText } from './word-text.js'
-import type { pictureStore } from './docx-images.js'
+import type { pictureStore } from './picture-store.js'
 import type { Highlights, Page } from './model.js'
 import { paint } from './paint.js'
 import { revealMatch } from './search.js'
+import { wordPositions, type measureView } from './page-geometry.js'
 
-export type ZoomMode = 'auto' | 'manual' | 'fit'
-
-// 同一文档的不同节可以横竖混排。只在窗口或缩放变化时读取一次视口尺寸。
-export function measureView(workspace: HTMLElement, mode: ZoomMode, percent: number) {
-  const style = getComputedStyle(workspace)
-  const padding = parseFloat(style.paddingTop)
-  const width =
-    workspace.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
-  const height = workspace.clientHeight - padding - parseFloat(style.paddingBottom)
-  return {
-    padding,
-    height,
-    scale(page: Page, slide = false) {
-      let value = percent
-      if (mode !== 'manual') {
-        value = Math.floor((width * 100) / page.width)
-        if (mode === 'auto') {
-          value = Math.min(value, 100)
-          if (slide) {
-            value = Math.min(value, Math.floor((height * 100) / page.height))
-          }
-        }
-      }
-      return Math.max(10, Math.min(200, Math.round(value)))
-    },
-  }
-}
+export { measureView, type ZoomMode } from './page-geometry.js'
 
 interface WordOptions {
   workspace: HTMLElement
@@ -57,30 +32,14 @@ export function createWordView({
   stack.id = 'wordPages'
   paper.replaceWith(stack)
   const canvases = new Map<number, HTMLCanvasElement>()
-  let positions: PagePosition[] = []
+  const positions = wordPositions(pages)
   let current = 0
   let lastTop = 0
-  let padding = 0
-  let height = 0
   let frame = 0
   const printer = createWordPrint(pages, pictures)
-  const navigation = wordNavigation(pages, workspace, () => positions, readingPage, render)
-  const text = createWordText(stack, pages, navigation.link)
-
-  // 页间距取上下内边距的大小。二分查找以页间空隙的中点为界。
-  function pageAt(y: number) {
-    let low = 0
-    let high = positions.length - 1
-    while (low < high) {
-      const mid = (low + high) >> 1
-      if (y < positions[mid + 1].top - padding / 2) {
-        high = mid
-      } else {
-        low = mid + 1
-      }
-    }
-    return low
-  }
+  const readingPage = () => positions.readingPage(workspace, lastTop, current)
+  const navigation = wordNavigation(pages, workspace, positions.at, readingPage, render)
+  const text = createWordText(stack, positions.at, navigation.link)
 
   function release(index: number, canvas: HTMLCanvasElement) {
     pictures?.hide(canvas)
@@ -90,10 +49,10 @@ export function createWordView({
   }
 
   function position(canvas: HTMLCanvasElement, index: number) {
-    const { top, height, percent } = positions[index]
+    const { top, height, percent, page } = positions.at(index)
     canvas.style.top = top + 'px'
     canvas.style.height = height + 'px'
-    canvas.style.width = pages[index].width * (percent / 100) + 'px'
+    canvas.style.width = page.width * (percent / 100) + 'px'
   }
 
   function mount(index: number) {
@@ -121,8 +80,9 @@ export function createWordView({
     if (!fresh && !redraw && !promote) {
       return
     }
-    const page = pages[index]
-    const paintPage = () => paint(canvas, page, positions[index].percent / 100, highlights(index))
+    const { page } = positions.at(index)
+    const paintPage = () =>
+      paint(canvas, page, positions.at(index).percent / 100, highlights(index))
     if (fresh || redraw) {
       paintPage()
     }
@@ -156,15 +116,10 @@ export function createWordView({
       active.setAttribute('aria-describedby', 'pageText')
     }
     if (reveal) {
-      revealMatch(highlights(index), workspace, active, pages[index])
+      revealMatch(highlights(index), workspace, active, positions.at(index).page)
     }
     lastTop = workspace.scrollTop
-    const start = lastTop - padding
-    const end = start + workspace.clientHeight
-    // 普通页面提前绘制视口外一小段。大图只为实际可见的纸张保留原尺寸位图。
-    const buffer = pictures?.lazy ? 0 : 96
-    const first = pageAt(start - buffer + padding / 2 + 0.5)
-    const last = pageAt(end + buffer - padding / 2 - 0.5)
+    const { first, last } = positions.visible(lastTop, workspace.clientHeight, !!pictures?.lazy)
     for (const [i, canvas] of canvases) {
       if (i !== index && (i < first || i > last)) {
         release(i, canvas)
@@ -177,28 +132,10 @@ export function createWordView({
         draw(i, redraw)
       }
     }
-    text.update(positions, canvases)
+    text.update(canvases)
     if (changed || redraw || reveal) {
-      select(index, positions[index].percent)
+      select(index, positions.at(index).percent)
     }
-  }
-
-  function readingPage() {
-    const top = workspace.scrollTop
-    // 跳页、缩放和查找已同步定位，浏览器后发的 scroll 不应覆盖指定页。
-    if (top === lastTop || !positions.length) {
-      return current
-    }
-    // 视口增高会自动收短滚动范围。浏览器将位置压到新边界时，仍保留所选页。
-    if (top < lastTop && top + workspace.clientHeight >= workspace.scrollHeight - 1) {
-      return current
-    }
-    if (top <= 0) {
-      return 0
-    }
-    return top + workspace.clientHeight >= workspace.scrollHeight - 1
-      ? pages.length - 1
-      : pageAt(top + height / 2)
   }
 
   function onScroll() {
@@ -217,35 +154,17 @@ export function createWordView({
     resize(view: ReturnType<typeof measureView>, reveal = false) {
       // 滚动和工具栏操作可能发生在同一帧，先读取实际位置。
       const index = readingPage()
-      const old = positions[index]
-      const offset = old && workspace.scrollTop - old.top
-      const anchor = old && (offset + height / 2) / old.height
-      height = view.height
-      padding = view.padding
-      let top = 0
-      positions = pages.map(page => {
-        const percent = view.scale(page)
-        const position = { top, height: page.height * (percent / 100), percent }
-        top += position.height + padding
-        return position
-      })
-      stack.style.height = top - padding + 'px'
+      const next = positions.resize(view, index, workspace.scrollTop)
+      stack.style.height = next.height + 'px'
       // 旧画布若仍在新文末之外，浏览器会在滚动定位后再次修正 scrollTop。
       for (const [i, canvas] of canvases) {
         position(canvas, i)
       }
-      const page = positions[index]
-      // 页首保持对齐，其余位置以阅读区中心的页内相对位置为锚点。
-      const y =
-        old && Math.abs(offset) > 1
-          ? (anchor >= 0 && anchor <= 1 ? anchor : 0.5) * page.height - height / 2
-          : 0
-      workspace.scrollTo(old ? workspace.scrollLeft : 0, page.top + y)
+      workspace.scrollTo(next.initial ? 0 : workspace.scrollLeft, next.scrollTop)
       render(index, true, reveal)
     },
     go(index: number, redraw: boolean) {
-      const page = positions[index]
-      workspace.scrollTo(0, page.top - Math.max(0, (height - page.height) / 2))
+      workspace.scrollTo(0, positions.pageTop(index))
       render(index, redraw, true)
     },
     redraw() {
