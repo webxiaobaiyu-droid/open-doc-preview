@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict'
 import { hasWasm } from './server.mjs'
-import { strToU8, zipSync } from 'fflate'
+import { strToU8 } from 'fflate'
+import { docxSample, word, rel } from './docx-sample.mjs'
 
-const word = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
-const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 const paragraph = (text, section = '') =>
   '<w:p><w:pPr>' + section + '</w:pPr><w:r><w:t>' + text + '</w:t></w:r></w:p>'
 const paper = (w, h, margin, orientation, type = 'nextPage', extra = '') =>
@@ -22,23 +21,6 @@ const paper = (w, h, margin, orientation, type = 'nextPage', extra = '') =>
   '" w:top="' +
   margin * 15 +
   '" w:bottom="900" w:right="900" w:header="300" w:footer="300"/></w:sectPr>'
-
-function sample(body, parts = {}) {
-  return Buffer.from(
-    zipSync({
-      ...parts,
-      'word/document.xml': strToU8(
-        '<w:document xmlns:w="' +
-          word +
-          '" xmlns:r="' +
-          rel +
-          '"><w:body>' +
-          body +
-          '</w:body></w:document>',
-      ),
-    }),
-  )
-}
 
 const portrait = paper(680, 920, 60, 'portrait')
 
@@ -80,7 +62,7 @@ async function measure(page, files) {
 }
 
 export async function checkSections(page) {
-  const file = sample(
+  const file = docxSample(
     paragraph('首节', portrait) +
       paragraph('中节', paper(720, 1120, 48, 'landscape')) +
       paragraph('尾节') +
@@ -88,10 +70,10 @@ export async function checkSections(page) {
   )
   const [mixed, continuous, parity] = await measure(page, [
     file,
-    sample(
+    docxSample(
       paragraph('甲', portrait) + paragraph('乙') + paper(680, 920, 60, 'portrait', 'continuous'),
     ),
-    sample(
+    docxSample(
       paragraph('甲', portrait) + paragraph('乙') + paper(680, 920, 60, 'portrait', 'oddPage'),
     ),
   ])
@@ -184,7 +166,7 @@ export async function checkHeaders(page) {
   parts['word/_rels/document.xml.rels'] = strToU8(
     '<Relationships>' + links.join('') + '</Relationships>',
   )
-  const file = sample(
+  const file = docxSample(
     paragraph(
       '正文一</w:t><w:br w:type="page"/><w:t>正文二',
       paper(680, 920, 60, 'portrait', 'nextPage', one),
@@ -221,17 +203,17 @@ export async function checkHeaders(page) {
   const compact = (type, refs = '') => paper(340, 400, 60, 'portrait', type, refs)
   const narrow = compact('continuous').replace('w:bottom="900"', 'w:bottom="150"')
   const [odd, empty, shared] = await measure(page, [
-    sample(
+    docxSample(
       paragraph('首节', portrait) +
         paragraph('次节') +
         paper(680, 920, 60, 'portrait', 'oddPage', cover + two),
       parts,
     ),
-    sample(
+    docxSample(
       paragraph('', compact('nextPage', cover)) + paragraph('次节') + compact('nextPage'),
       parts,
     ),
-    sample(
+    docxSample(
       paragraph('首节', line + compact('nextPage', cover)) +
         paragraph('续', line).repeat(15) +
         narrow,

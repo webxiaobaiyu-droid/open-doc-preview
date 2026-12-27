@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { hasWasm } from './server.mjs'
-import { strToU8, zipSync } from 'fflate'
+import { strToU8 } from 'fflate'
+import { docxSample, word as ns } from './docx-sample.mjs'
 
-const ns = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
 const level = (i, fmt, text, extra = '') =>
   '<w:lvl w:ilvl="' +
   i +
@@ -27,11 +27,8 @@ const p = (text, prop = list(1)) =>
   '</w:t></w:r></w:p>'
 const style = '<w:pStyle w:val="Sub"/>'
 
-function sample(withDefinitions) {
-  const doc =
-    '<w:document xmlns:w="' +
-    ns +
-    '"><w:body>' +
+function numberingSample(withDefinitions) {
+  const body =
     p('甲') +
     p('乙', style) +
     p('丙', list(1, 1)) +
@@ -46,7 +43,7 @@ function sample(withDefinitions) {
     p('癸', list(2, 1)) +
     p('无', '') +
     '<w:sectPr><w:pgSz w:w="6000" w:h="4500"/><w:pgMar w:top="1500" w:bottom="1500" w:left="600" w:right="600"/>' +
-    '</w:sectPr></w:body></w:document>'
+    '</w:sectPr>'
   const definitions =
     '<w:numbering xmlns:w="' +
     ns +
@@ -61,8 +58,7 @@ function sample(withDefinitions) {
     level(1, 'upperRoman', '%1-%2') +
     '</w:lvlOverride></w:num></w:numbering>'
   return [
-    ...zipSync({
-      'word/document.xml': strToU8(doc),
+    ...docxSample(body, {
       'word/styles.xml': strToU8(
         '<w:styles xmlns:w="' +
           ns +
@@ -107,7 +103,7 @@ export async function checkNumbering(page) {
         first: layout(absent)[0].rows[0].items[0].text,
       }
     },
-    { bytes: sample(true), missing: sample(false), hasWasm },
+    { bytes: numberingSample(true), missing: numberingSample(false), hasWasm },
   )
   const [js, wasm] = result.pages
   assert.deepEqual(result.warnings, [])

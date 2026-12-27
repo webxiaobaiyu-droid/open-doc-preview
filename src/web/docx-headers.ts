@@ -1,14 +1,13 @@
+import { PreviewError } from './errors.js'
 import type { Paragraph, Page, Section, Engine, Budget, Line } from './model.js'
 import { xmlPart, type Parts } from './docx-parts.js'
 import { addLine, measureParagraph } from './text.js'
-
-type ParsePart = (bytes: Uint8Array, root: string) => Element
+import { attr, parsePart } from './docx-xml.js'
 
 type ReadParagraphs = (node: Element) => Paragraph[]
 
-const attr = (el: Element | undefined, name: string) => el?.getAttributeNS(el.namespaceURI, name)
 const fieldName = (code: string | null | undefined) =>
-  /^\s*(PAGE|NUMPAGES)\b/i.exec(code ?? '')?.[1].toUpperCase()
+  /^\s*(PAGE|NUMPAGES)\b/i.exec(code ?? '')?.[1]?.toUpperCase()
 
 // 页码域的指令和缓存值都可能跨多个文本片段。先将识别出的域替换为占位符，分页后再填入页码或总页数。
 function prepareFields(root: Element) {
@@ -63,17 +62,12 @@ function prepareFields(root: Element) {
   }
 }
 
-export function headerReader(
-  parts: Parts,
-  warnings: Set<string>,
-  parsePart: ParsePart,
-  readParagraph: ReadParagraphs,
-) {
+export function headerReader(parts: Parts, warnings: Set<string>, readParagraph: ReadParagraphs) {
   const targets = new Map<string, string>()
   const cache = new Map<string, Paragraph[]>()
   const xml = new TextDecoder().decode(xmlPart(parts, 'word/_rels/document.xml.rels'))
   if (/<!DOCTYPE/i.test(xml)) {
-    throw Error('不支持包含 DTD 的文档')
+    throw new PreviewError('不支持包含 DTD 的文档')
   }
   const root = new DOMParser().parseFromString(xml, 'application/xml').documentElement
   for (const rel of root.children) {

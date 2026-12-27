@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { hasWasm } from './server.mjs'
-import { strToU8, zipSync } from 'fflate'
+import { strToU8 } from 'fflate'
+import { docxSample, word as ns } from './docx-sample.mjs'
 
-function sample() {
-  const ns = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+function typographySample() {
   const paragraph = (text, props = '', format = '') =>
     '<w:p><w:pPr><w:pStyle w:val="Body"/>' +
     props +
@@ -13,8 +13,17 @@ function sample() {
     '</w:rPr><w:t>' +
     text +
     '</w:t></w:r></w:p>'
+  const body =
+    paragraph('中A7é。') +
+    paragraph('城W3', '', '<w:rFonts w:ascii="Courier New"/>') +
+    paragraph(
+      '第三段',
+      '<w:contextualSpacing w:val="0"/><w:spacing w:before="180"/>' +
+        '<w:ind w:left="600" w:hangingChars="100"/>',
+    ) +
+    paragraph('第四段', '<w:ind w:firstLine="0"/>', '<w:rFonts w:eastAsia="微软雅黑"/>')
   return [
-    ...zipSync({
+    ...docxSample(body, {
       'word/styles.xml': strToU8(
         '<w:styles xmlns:w="' +
           ns +
@@ -24,20 +33,6 @@ function sample() {
           '<w:ind w:firstLine="150" w:firstLineChars="200"/></w:pPr>' +
           '<w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Georgia" w:eastAsia="SimSun"/>' +
           '<w:sz w:val="30"/></w:rPr></w:style></w:styles>',
-      ),
-      'word/document.xml': strToU8(
-        '<w:document xmlns:w="' +
-          ns +
-          '"><w:body>' +
-          paragraph('中A7é。') +
-          paragraph('城W3', '', '<w:rFonts w:ascii="Courier New"/>') +
-          paragraph(
-            '第三段',
-            '<w:contextualSpacing w:val="0"/><w:spacing w:before="180"/>' +
-              '<w:ind w:left="600" w:hangingChars="100"/>',
-          ) +
-          paragraph('第四段', '<w:ind w:firstLine="0"/>', '<w:rFonts w:eastAsia="微软雅黑"/>') +
-          '</w:body></w:document>',
       ),
     }),
   ]
@@ -86,7 +81,7 @@ export async function checkTypography(page) {
         }
       })
     },
-    { hasWasm, bytes: sample() },
+    { hasWasm, bytes: typographySample() },
   )
   const [mixed, override, , sans] = js.fonts
   assert.match(mixed[0], /"SimSun".*"Songti SC"/)

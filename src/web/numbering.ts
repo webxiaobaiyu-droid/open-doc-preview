@@ -147,7 +147,7 @@ function typedLabel(runs: Run[], label: string) {
   if (/[a-z0-9]$/i.test(label)) {
     return !next || /\s/.test(next)
   }
-  return !label.endsWith('.') || !/\d/.test(next)
+  return !label.endsWith('.') || !next || !/\d/.test(next)
 }
 
 // 按文档顺序解析段落时推进计数，分页、重复表头和重新排版都复用已生成的编号。
@@ -265,8 +265,8 @@ export function listCounter(lists: Map<string, List>, warnings: Set<string>, res
     if (type === 'bullet') {
       text = bullets.get(text) ?? text
     } else {
-      text = text.replace(/%([1-9])/g, (_, digit) => {
-        const i = digit - 1
+      text = text.replace(/%([1-9])/g, (_, digit: string) => {
+        const i = Number(digit) - 1
         if (i > index || !levels[i]) {
           return ''
         }

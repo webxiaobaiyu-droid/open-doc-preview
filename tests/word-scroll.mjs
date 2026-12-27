@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { strToU8, zipSync } from 'fflate'
+import { docxSample } from './docx-sample.mjs'
 import { mime } from './server.mjs'
 
 // 第二页横向，其余页纵向。每页的编号也用于核对远距离跳转后的正文与查找。
@@ -11,15 +11,7 @@ function sections(count) {
     const text = '<w:r><w:t>第' + (i + 1) + '节</w:t></w:r></w:p>'
     return i === count - 1 ? '<w:p>' + text + section : '<w:p><w:pPr>' + section + '</w:pPr>' + text
   })
-  return Buffer.from(
-    zipSync({
-      'word/document.xml': strToU8(
-        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
-          body.join('') +
-          '</w:body></w:document>',
-      ),
-    }),
-  )
+  return docxSample(body.join(''))
 }
 
 async function current(page, number, text = '第' + number + '节') {
@@ -60,7 +52,17 @@ async function crossBoundary(page) {
   const area = await page.locator('#workspace').boundingBox()
   const first = await page.locator('#paper').boundingBox()
   await page.mouse.move(area.x + area.width / 2, area.y + area.height / 2)
-  await page.mouse.wheel(0, first.y + first.height - area.y - area.height / 2)
+  // Firefox 会限制单次滚轮事件的滚动距离。每步不超过半个视口，用实际位置确认进度。
+  const target = Math.round(first.y + first.height - area.y - area.height / 2)
+  const step = Math.max(1, Math.floor(area.height / 2))
+  for (let y = 0; y < target; y += step) {
+    const distance = Math.min(step, target - y)
+    await page.mouse.wheel(0, distance)
+    await page.waitForFunction(
+      top => document.querySelector('#workspace').scrollTop >= top - 2,
+      y + distance,
+    )
+  }
   // 滚动到两页交界处，两张纸都须在视口内，且均有有效位图。
   await page.waitForFunction(() => {
     const area = document.querySelector('#workspace').getBoundingClientRect()

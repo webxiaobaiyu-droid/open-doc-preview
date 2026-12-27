@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
-import { strToU8, zipSync } from 'fflate'
+import { docxSample } from './docx-sample.mjs'
 import { docLinksSample } from './doc-links.mjs'
 import { benchmarkSamples } from './bench-samples.mjs'
 import { mime } from './server.mjs'
 
 // 横竖混排。用第二页的中段书签排除只跳到页首的实现。
-function sample() {
+function navigationSample() {
   const run = text => '<w:r><w:t>' + text + '</w:t></w:r>'
   const p = text => '<w:p>' + text + '</w:p>'
   const paper = direction =>
@@ -19,15 +19,7 @@ function sample() {
     p(run('正文')).repeat(12) +
     p('<w:bookmarkStart w:id="1" w:name="目标"/>' + run('锚点文字')) +
     paper('landscape')
-  return Buffer.from(
-    zipSync({
-      'word/document.xml': strToU8(
-        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
-          body +
-          '</w:body></w:document>',
-      ),
-    }),
-  )
+  return docxSample(body)
 }
 
 export async function checkWordActions(page) {
@@ -49,7 +41,7 @@ export async function checkWordActions(page) {
   await back.click()
   assert.equal(await page.inputValue('#page'), '1')
   assert.equal(await links.filter({ hasText: /外站|缺失目标/ }).count(), 0)
-  await load('docx', sample())
+  await load('docx', navigationSample())
   await page.locator('#filename', { hasText: '导航.docx' }).waitFor({ state: 'attached' })
   await page.evaluate(() => {
     for (let i = 0; i < 10; i++) {

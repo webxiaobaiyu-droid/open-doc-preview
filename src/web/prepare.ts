@@ -1,3 +1,4 @@
+import { PreviewError } from './errors.js'
 import type { Engine, Mark, Page, Workbook, ParsedDocument } from './model.js'
 import type { PdfDocument } from './pdf.js'
 import type { MarkdownDocument } from './extra.js'
@@ -5,7 +6,7 @@ import type { PreviewResult } from '../sdk/index.js'
 import type { Format } from './file-limits.js'
 import { MiB } from './file-limits.js'
 import { layoutBatches } from './layout.js'
-import { pictureStore } from './docx-images.js'
+import { pictureStore } from './picture-store.js'
 
 export type Pictures = ReturnType<typeof pictureStore>
 export type Content =
@@ -75,7 +76,7 @@ export async function prepare(
             })
       signal.throwIfAborted()
       if (!pages?.length) {
-        throw Error('文档没有可预览的页面')
+        throw new PreviewError('文档没有可预览的页面')
       }
       content = { kind: 'pages', pages, word: !('pages' in doc) }
       result = {
@@ -86,7 +87,7 @@ export async function prepare(
         warnings,
       }
     } else {
-      throw Error('文档内容与格式不符')
+      throw new PreviewError('文档内容与格式不符')
     }
     mark?.('layout')
     signal.throwIfAborted()

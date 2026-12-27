@@ -217,11 +217,11 @@ async function modules(key) {
   }
   if (key === 'baseline' || variant === 't13') {
     await replace('docx-parts.js', 'views ??= mediaViews(bytes)', 'views ??= new Map()')
-    await replace('docx-images.js', 'const compact = lazy', 'const compact = false')
+    await replace('picture-store.js', 'const compact = lazy', 'const compact = false')
   }
   if (key === 'baseline' && variant === 't13') {
     await replace(
-      'app.js',
+      'prepare.js',
       /\(doc\.images\.length > 3 \|\|\s+doc\.images\.some\(image => image\.bytes && image\.bytes\.length >= 8 \* MiB\)\)/,
       'doc.images.length > 3',
     )

@@ -1,3 +1,4 @@
+import { PreviewError } from './errors.js'
 import type { Media } from './model.js'
 import { mediaViews } from './zip-media.js'
 import { unzipSync } from './fflate.js'
@@ -39,7 +40,7 @@ export function readParts(bytes: Uint8Array) {
   const parts: Parts = unzipSync(bytes, {
     filter({ name, originalSize, size, compression }) {
       if (++entries > 10000) {
-        throw Error('文件包含的资源过多')
+        throw new PreviewError('文件包含的资源过多')
       }
       if (/^word\/media\/[^/]+\.(png|jpe?g)$/i.test(name)) {
         mediaSize += originalSize
@@ -64,7 +65,7 @@ export function readParts(bytes: Uint8Array) {
       if (/^word\/charts\/[^/]+\.xml$/i.test(name)) {
         chartSize += originalSize
         if (chartSize > 4 * MiB || seen.has(name) || (compression === 0 && size !== originalSize)) {
-          throw Error('图表 XML 超过 4 MB 或大小异常')
+          throw new PreviewError('图表 XML 超过 4 MB 或大小异常')
         }
         seen.add(name)
         return true
@@ -76,21 +77,22 @@ export function readParts(bytes: Uint8Array) {
           seen.has(name) ||
           (compression === 0 && size !== originalSize)
         ) {
-          throw Error('页眉页脚 XML 超过 2 MB 或大小异常')
+          throw new PreviewError('页眉页脚 XML 超过 2 MB 或大小异常')
         }
         seen.add(name)
         return true
       }
-      if (!partLimits.has(name)) {
+      const limits = partLimits.get(name)
+      if (!limits) {
         return false
       }
-      const [limit, label] = partLimits.get(name)!
+      const [limit, label] = limits
       if (seen.has(name)) {
-        throw Error('文档包含重复的' + label + '文件')
+        throw new PreviewError('文档包含重复的' + label + '文件')
       }
       seen.add(name)
       if (originalSize > limit * MiB || (compression === 0 && size !== originalSize)) {
-        throw Error(label + ' XML 超过 ' + limit + ' MB 或大小异常')
+        throw new PreviewError(label + ' XML 超过 ' + limit + ' MB 或大小异常')
       }
       return true
     },
