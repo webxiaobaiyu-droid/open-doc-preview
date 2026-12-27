@@ -1,5 +1,5 @@
 import { PreviewError } from './errors.js'
-import type { WordDocument, Block, Paragraph, Run } from './model.js'
+import type { WordDocument, Block, Paragraph, ParagraphStyle, Run, TextStyle } from './model.js'
 import type { SourceRow } from './doc-tables.js'
 import type { DocSection } from './doc-sections.js'
 import { openCfb } from './cfb.js'
@@ -63,6 +63,8 @@ function storyReader({
     let rows: SourceRow[] = []
     let cells: Paragraph[][] = []
     let cell: Paragraph[] = []
+    type AddRun = (run: Run) => void
+
     function flush() {
       if (rows.length) {
         blocks.push(makeTable(rows, data, warnings))
@@ -75,6 +77,126 @@ function storyReader({
       cells = []
       cell = []
     }
+
+    function addRun(runs: Run[], tocText: Run[], run: Run) {
+      if (++fragments > 100000) {
+        throw new PreviewError('DOC 正文片段过多')
+      }
+      if (section && (run.text || run.image)) {
+        if (pending.length && (run.image || run.text !== '\t')) {
+          run.bookmarks = pending
+          pending = []
+        }
+        if (link) {
+          run.link = link
+        } else if (toc && link !== null) {
+          tocText.push(run)
+        }
+      }
+      runs.push(run)
+    }
+
+    // 处理域开始、分隔、结束和隐藏的域代码；返回 true 表示该字符已被消费。
+    function fieldChar(i: number, c: number, r: TextStyle, tocText: Run[], add: AddRun) {
+      const field = fields.at(-1)
+      if (c === 19) {
+        check(fields.length < 64)
+        fields.push({ parent: hidden, code: '', link, toc })
+        hidden = true
+        return true
+      }
+      if (c === 20 && field) {
+        hidden = field.parent
+        if (section && !hidden) {
+          // Word 和 Writer 写出的内部链接可能带有不可见的嵌入对象标记。
+          const code = field.code.replaceAll('\x01', ' ')
+          const target = field.link === null || field.truncated ? null : fieldLink(code)
+          if (target !== undefined) {
+            link = target
+          }
+          if (/^\s*TOC\b/i.test(code)) {
+            toc = true
+          } else if (toc && target && /^\s*PAGEREF\b/i.test(code)) {
+            // 旧目录常只给页码加 PAGEREF，同一段的目录文字也指向该页。
+            for (const run of tocText) {
+              run.link = target
+            }
+            tocText.length = 0
+          }
+        } else if (!section && !hidden) {
+          const name = /^\s*(PAGE|NUMPAGES)\b/i.exec(field.code)?.[1]
+          if (name) {
+            add({ ...styles.run(r, chp(fileOffset(i))), field: name.toUpperCase() })
+            hidden = true
+          }
+        }
+        return true
+      }
+      if (c === 21 && field) {
+        fields.pop()
+        hidden = field.parent
+        link = field.link
+        toc = field.toc
+        return true
+      }
+      if (!hidden) {
+        return false
+      }
+      if (field) {
+        if (field.code.length < 2048) {
+          field.code += text.charAt(i)
+        } else {
+          field.truncated = true
+        }
+      }
+      return true
+    }
+
+    // 同一字符属性的连续可见文本合成一个片段。遇到书签或属性变化即停止。
+    function textRun(i: number, b: number, r: TextStyle, add: AddRun) {
+      const props = chp(fileOffset(i))
+      const begin = i++
+      const stop = section ? Math.min(b, bookmarks[nextBookmark]?.cp ?? b) : b
+      while (i < stop && text.charCodeAt(i) >= 32 && chp(fileOffset(i)) === props) {
+        i++
+      }
+      const run = styles.run(r, props)
+      if (!run.hidden) {
+        add({ ...run, text: text.slice(begin, i) })
+      }
+      return i
+    }
+
+    function finishParagraph(block: Paragraph, p: ParagraphStyle, code: number, raw: Uint8Array) {
+      if (section?.pitch) {
+        block.gridUnit = styles.gridUnit
+        if (p.snap !== false) {
+          block.pitch = section.pitch
+        }
+      }
+      if (section && (p.inTable || code === 7 || p.rowEnd)) {
+        if (p.rowEnd) {
+          if (cell.length) {
+            cells.push(cell)
+            cell = []
+          }
+          if (cells.length) {
+            rows.push({ cells, props: raw.subarray(2) })
+            cells = []
+          }
+        } else {
+          cell.push(block)
+          if (code === 7) {
+            cells.push(cell)
+            cell = []
+          }
+        }
+      } else {
+        flush()
+        blocks.push(block)
+      }
+    }
+
     function paragraph(a: number, b: number, code: number) {
       if (++paragraphs > 20000) {
         throw new PreviewError('DOC 段落过多')
@@ -85,21 +207,7 @@ function storyReader({
       const runs: Run[] = []
       const tocText: Run[] = []
       function add(run: Run) {
-        if (++fragments > 100000) {
-          throw new PreviewError('DOC 正文片段过多')
-        }
-        if (section && (run.text || run.image)) {
-          if (pending.length && (run.image || run.text !== '\t')) {
-            run.bookmarks = pending
-            pending = []
-          }
-          if (link) {
-            run.link = link
-          } else if (toc && link !== null) {
-            tocText.push(run)
-          }
-        }
-        runs.push(run)
+        addRun(runs, tocText, run)
       }
       for (let i = a; i < b;) {
         // 空段、隐藏域代码或分页符处的书签落到下一可见字素，不能进入页眉页脚。
@@ -112,62 +220,15 @@ function storyReader({
           nextBookmark++
         }
         const c = text.charCodeAt(i)
-        const field = fields.at(-1)
-        if (c === 19) {
-          check(fields.length < 64)
-          fields.push({ parent: hidden, code: '', link, toc })
-          hidden = true
-        } else if (c === 20 && field) {
-          hidden = field.parent
-          if (section && !hidden) {
-            // Word 和 Writer 写出的内部链接可能带有不可见的嵌入对象标记。
-            const code = field.code.replaceAll('\x01', ' ')
-            const target = field.link === null || field.truncated ? null : fieldLink(code)
-            if (target !== undefined) {
-              link = target
-            }
-            if (/^\s*TOC\b/i.test(code)) {
-              toc = true
-            } else if (toc && target && /^\s*PAGEREF\b/i.test(code)) {
-              // 旧目录常只给页码加 PAGEREF，同一段的目录文字也指向该页。
-              for (const run of tocText) {
-                run.link = target
-              }
-              tocText.length = 0
-            }
-          } else if (!section && !hidden) {
-            const name = /^\s*(PAGE|NUMPAGES)\b/i.exec(field.code)?.[1]
-            if (name) {
-              add({ ...styles.run(r, chp(fileOffset(i))), field: name.toUpperCase() })
-              hidden = true
-            }
-          }
-        } else if (c === 21 && field) {
-          fields.pop()
-          hidden = field.parent
-          link = field.link
-          toc = field.toc
-        } else if (hidden) {
-          if (field) {
-            if (field.code.length < 2048) {
-              field.code += text.charAt(i)
-            } else {
-              field.truncated = true
-            }
-          }
-        } else if (c >= 32) {
-          const props = chp(fileOffset(i))
-          const begin = i++
-          const stop = section ? Math.min(b, bookmarks[nextBookmark]?.cp ?? b) : b
-          while (i < stop && text.charCodeAt(i) >= 32 && chp(fileOffset(i)) === props) {
-            i++
-          }
-          const run = styles.run(r, props)
-          if (!run.hidden) {
-            add({ ...run, text: text.slice(begin, i) })
-          }
+        if (fieldChar(i, c, r, tocText, add)) {
+          i++
           continue
-        } else if (c === 1) {
+        }
+        if (c >= 32) {
+          i = textRun(i, b, r, add)
+          continue
+        }
+        if (c === 1) {
           const image = pictures.read(styles.run(r, chp(fileOffset(i))).picture)
           if (image) {
             add(image)
@@ -198,33 +259,7 @@ function storyReader({
         markStyle,
         docFormat: true,
       }
-      if (section?.pitch) {
-        block.gridUnit = styles.gridUnit
-        if (p.snap !== false) {
-          block.pitch = section.pitch
-        }
-      }
-      if (section && (p.inTable || code === 7 || p.rowEnd)) {
-        if (p.rowEnd) {
-          if (cell.length) {
-            cells.push(cell)
-            cell = []
-          }
-          if (cells.length) {
-            rows.push({ cells, props: raw.subarray(2) })
-            cells = []
-          }
-        } else {
-          cell.push(block)
-          if (code === 7) {
-            cells.push(cell)
-            cell = []
-          }
-        }
-      } else {
-        flush()
-        blocks.push(block)
-      }
+      finishParagraph(block, p, code, raw)
     }
     for (let i = start; i < end; i++) {
       const c = text.charCodeAt(i)

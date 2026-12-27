@@ -15,10 +15,46 @@ export function fontSize(run: TextStyle) {
   return Math.min(160, Math.max(1, Number(run.size) || 18))
 }
 
+const textWidths = new Map<string, number>()
+const fontBoxes = new Map<string, { ascent: number; descent: number }>()
+const WIDTH_CACHE_LIMIT = 50_000
+const FONT_BOX_LIMIT = 4_096
+
+// 字宽只由字体与文本决定。重复字素直接复用缓存，避免反复调用 measureText。
+// webfont 加载完成后清空，避免沿用加载前回退字体的字宽。
+document.fonts.addEventListener('loadingdone', () => {
+  textWidths.clear()
+  fontBoxes.clear()
+})
+
 // 引导符和编号后的空格也应采用对应字素的字体，不能依赖上一次测量留下的状态。
 export function textWidth(text: string, font: string) {
+  const key = font + '\0' + text
+  const cached = textWidths.get(key)
+  if (cached !== undefined) {
+    return cached
+  }
   measure.font = font
-  return measure.measureText(text).width
+  const width = measure.measureText(text).width
+  if (textWidths.size >= WIDTH_CACHE_LIMIT) {
+    textWidths.clear()
+  }
+  textWidths.set(key, width)
+  return width
+}
+
+function fontBox(font: string) {
+  let box = fontBoxes.get(font)
+  if (!box) {
+    measure.font = font
+    const sample = measure.measureText('国Mg')
+    box = { ascent: sample.fontBoundingBoxAscent, descent: sample.fontBoundingBoxDescent }
+    if (fontBoxes.size >= FONT_BOX_LIMIT) {
+      fontBoxes.clear()
+    }
+    fontBoxes.set(font, box)
+  }
+  return box
 }
 
 function fontString(run: TextStyle, face: string | null | undefined) {
@@ -68,7 +104,6 @@ export function* glyphs(run: Run, docFormat?: boolean) {
   const size = fontSize(run)
   const script = run.script === 1 || run.script === 2
   const { east, basic, extended } = fonts(script ? { ...run, size: size * 0.52 } : run)
-  let lastFont
   for (const { segment: text, index } of segmenter.segment(run.text || '')) {
     let font =
       text.charCodeAt(0) < 128
@@ -79,10 +114,7 @@ export function* glyphs(run: Run, docFormat?: boolean) {
     if (docFormat && !run.bold && /px "(宋体|SimSun)"/i.test(font)) {
       font = run.italic ? font.replace('italic ', 'italic 300 ') : '300 ' + font
     }
-    if (font !== lastFont) {
-      measure.font = lastFont = font
-    }
-    const measured = measure.measureText(text).width
+    const measured = textWidth(text, font)
     let width = measured
     // 旧版宋体的英文、数字是半角。替代字体的比例字宽会令表格中的数字意外换行。
     if (docFormat) {
@@ -160,10 +192,9 @@ export function metrics(p: Paragraph) {
       used.add(east)
     }
     for (const font of used) {
-      measure.font = font
-      const sample = measure.measureText('国Mg')
-      ascent = Math.max(ascent, sample.fontBoundingBoxAscent || size * 0.9)
-      descent = Math.max(descent, sample.fontBoundingBoxDescent || size * 0.3)
+      const box = fontBox(font)
+      ascent = Math.max(ascent, box.ascent || size * 0.9)
+      descent = Math.max(descent, box.descent || size * 0.3)
     }
     // 旧版中文段落以字号的 1.5 倍估算最小行高，实测字体更高时保留实测值。
     if (p.legacyFonts && han.test(run.text ?? '')) {
