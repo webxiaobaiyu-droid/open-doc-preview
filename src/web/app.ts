@@ -1,4 +1,4 @@
-import { connectHost } from './bridge.js'
+import { createHost } from './bridge.js'
 import { createCommands } from './commands.js'
 import { bindControls } from './controls.js'
 import { demos } from './demos.js'
@@ -8,10 +8,11 @@ import { createView } from './viewer.js'
 const initialParams = new URLSearchParams(location.search)
 const lifetime = new AbortController()
 const { signal } = lifetime
-const view = createView(event => notify(event), signal)
+const host = createHost(initialParams)
+const view = createView(host.notify, signal)
 const opener = createOpener(view, signal)
 export const { openDocument } = opener
-const notify = connectHost(initialParams, createCommands(view, opener, destroy), signal)
+host.connect(createCommands(view, opener, destroy), signal)
 bindControls(view, opener, signal)
 
 function destroy() {
@@ -47,7 +48,7 @@ view.configure({
 })
 if (initialParams.get('blank') !== 'true') {
   if (remoteUrl !== null) {
-    openDocument(
+    void openDocument(
       remoteUrl,
       'text',
       undefined,
@@ -55,6 +56,6 @@ if (initialParams.get('blank') !== 'true') {
       true,
     )
   } else {
-    openDocument(null, demo && Object.hasOwn(demos, demo) ? demo : 'text')
+    void openDocument(null, demo && Object.hasOwn(demos, demo) ? demo : 'text')
   }
 }

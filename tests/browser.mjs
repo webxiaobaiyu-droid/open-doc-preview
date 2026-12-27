@@ -355,6 +355,7 @@ const groups = [
   ['PPT', async page => (await import('./ppt.mjs')).checkPpt(page)],
   ['DOC', async page => (await import('./doc.mjs')).checkDoc(page)],
   ['XLS', async page => (await import('./xls.mjs')).checkXls(page)],
+  ['错误提示', async page => (await import('./error-messages.mjs')).checkMessages(page)],
   ['格式切换', async page => (await import('./formats.mjs')).checkFormats(page)],
   ['通用预览', checkViewer],
   ['图片', async page => (await import('./pictures.mjs')).checkPictures(page)],

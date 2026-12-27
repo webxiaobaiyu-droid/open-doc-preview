@@ -103,8 +103,9 @@ async function exercise({ paths, encrypted }) {
     ])
   const previous = snapshot()
   async function reject(file, reason) {
-    await openDocument(file)
-    if (!reason.test(error()) || snapshot() !== previous) {
+    const result = await openDocument(file)
+    const matches = reason instanceof RegExp ? reason.test(error()) : result?.error?.code === reason
+    if (!matches || !error() || error() !== result.error.message || snapshot() !== previous) {
       throw Error(file.name + ' 未按预期拒绝并保留上个视图 ' + error())
     }
   }
@@ -132,11 +133,11 @@ async function exercise({ paths, encrypted }) {
   for (const type of types) {
     for (const actual of types) {
       if (actual !== type) {
-        await reject(upload(type, source[actual]), /[一-龥]/)
+        await reject(upload(type, source[actual]), 'INVALID_DOCUMENT')
       }
     }
     await reject(upload(type, new Uint8Array(encrypted)), /加密/)
-    await reject(upload(type, new Uint8Array(3)), /[一-龥]/)
+    await reject(upload(type, new Uint8Array(3)), 'INVALID_DOCUMENT')
   }
   // 读文件开始后立即取消，不能提交旧数据或误报损坏。紧接着发起多次跨格式打开。
   const stale = openDocument(upload('doc'))

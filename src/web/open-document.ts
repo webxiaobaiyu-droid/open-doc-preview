@@ -1,7 +1,7 @@
+import { PreviewError, failure, documentIssue, abortReason } from './errors.js'
 import type { Mark } from './model.js'
 import type { WireSource, Notice } from '../sdk/protocol.js'
 import type { OpenOptions } from '../sdk/index.js'
-import { failure, isIssue } from './bridge.js'
 import { formatOf, readSource, sourceName } from './formats.js'
 import { createEngineLoader } from './engine.js'
 import { prepare, type Prepared } from './prepare.js'
@@ -19,7 +19,7 @@ interface OpenHost {
 async function waitForModule<T extends Promise<unknown>>(work: T, signal: AbortSignal) {
   let abort: () => void
   const cancelled = new Promise<never>((_, reject) => {
-    abort = () => reject(signal.reason)
+    abort = () => reject(abortReason(signal))
     signal.addEventListener('abort', abort, { once: true })
   })
   try {
@@ -39,7 +39,7 @@ async function validatePackage(bytes: Uint8Array, signal: AbortSignal) {
     const { openCfb } = await waitForModule(import('./cfb.js'), signal)
     openCfb(bytes)
   }
-  throw Error('文件内容与扩展名不符，或文件已损坏')
+  throw new PreviewError('文件内容与扩展名不符，或文件已损坏')
 }
 
 export function createOpener(host: OpenHost, lifetime: AbortSignal) {
@@ -80,14 +80,21 @@ export function createOpener(host: OpenHost, lifetime: AbortSignal) {
     alert.hidden = true
     let candidate: Prepared | undefined
     try {
-      const name = file == null ? demos[demo].name : sourceName(file, options, publicOnly)
+      const source =
+        file == null
+          ? Object.hasOwn(demos, demo) && demos[demo]
+          : { name: sourceName(file, options, publicOnly), path: '' }
+      if (!source) {
+        throw failure('INVALID_ARGUMENT', '未找到示例文档')
+      }
+      const { name, path } = source
       progress.start(name)
       const { extension, load } = formatOf(
         name,
         !file || typeof file === 'string' ? 0 : 'size' in file ? file.size : file.byteLength,
       )
       const [data, instance, parse] = await Promise.all([
-        readSource(file, demos[demo]?.path, signal, options, extension),
+        readSource(file, path, signal, options, extension),
         layoutEngine(extension, signal),
         waitForModule(load(), signal),
       ])
@@ -118,16 +125,11 @@ export function createOpener(host: OpenHost, lifetime: AbortSignal) {
       if (active !== task) {
         return
       }
-      const timedOut = signal.reason?.name === 'TimeoutError'
+      const timedOut = signal.aborted && abortReason(signal).name === 'TimeoutError'
       task.abort()
       const issue = timedOut
-        ? failure('TIMEOUT', '打开文档超时', 'TimeoutError')
-        : failure(
-            isIssue(error) ? error.code : 'INVALID_DOCUMENT',
-            (error instanceof Error || isIssue(error)) && /[一-龥]/.test(error.message)
-              ? error.message
-              : '无法读取文档，请检查文件是否损坏或加密',
-          )
+        ? failure('TIMEOUT', '打开文档超时', 'TimeoutError').toIssue()
+        : documentIssue(error)
       alert.textContent = issue.message
       alert.hidden = false
       host.notify({ type: 'error', detail: issue })

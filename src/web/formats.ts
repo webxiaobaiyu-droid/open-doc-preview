@@ -1,10 +1,10 @@
+import { PreviewError, failure, abortReason } from './errors.js'
 import type { Engine, Mark, WordDocument, Workbook, Presentation } from './model.js'
 import type { WireSource } from '../sdk/protocol.js'
 import type { OpenOptions } from '../sdk/index.js'
 import type { Format } from './file-limits.js'
 import type { PdfDocument } from './pdf.js'
 import type { MarkdownDocument } from './extra.js'
-import { failure, isIssue } from './bridge.js'
 import { publicFileOrigins } from './hosts.js'
 import { checkFileSize } from './file-limits.js'
 
@@ -53,7 +53,7 @@ function isFormat(value: string | undefined): value is Format {
 }
 
 export function formatOf(name: string, size: number) {
-  const suffix = /[.]([a-z]+)$/i.exec(name)?.[1].toLowerCase()
+  const suffix = /[.]([a-z]+)$/i.exec(name)?.[1]?.toLowerCase()
   const extension = suffix === 'markdown' ? 'md' : suffix
   if (!isFormat(extension)) {
     throw failure('UNSUPPORTED_FORMAT', '当前支持 Word、Excel、PowerPoint、PDF 和 Markdown 文件')
@@ -159,7 +159,7 @@ async function download(url: string, extension: Format, signal: AbortSignal, opt
     return await readResponse(response, extension)
   } catch (error) {
     signal.throwIfAborted()
-    if (isIssue(error)) {
+    if (error instanceof PreviewError) {
       throw error
     }
     throw failure('NETWORK_ERROR', '无法下载文档，请检查网络和跨域设置')
@@ -185,7 +185,7 @@ export async function readSource(
   if (!file) {
     const response = await fetch(path, { signal })
     if (!response.ok) {
-      throw Error('无法加载示例文档')
+      throw new PreviewError('无法加载示例文档')
     }
     return readResponse(response, extension)
   }
@@ -195,10 +195,10 @@ export async function readSource(
     const abort = () => reader.abort()
     signal.addEventListener('abort', abort, { once: true })
     reader.onloadend = () => signal.removeEventListener('abort', abort)
-    reader.onabort = () => reject(signal.reason)
-    reader.onerror = () => reject(reader.error)
-    reader.onload = () =>
-      reader.result instanceof ArrayBuffer ? resolve(reader.result) : reject(reader.error)
+    reader.onabort = () => reject(abortReason(signal))
+    const failed = () => reject(reader.error ?? new Error('FileReader failed'))
+    reader.onerror = failed
+    reader.onload = () => (reader.result instanceof ArrayBuffer ? resolve(reader.result) : failed())
     reader.readAsArrayBuffer(file)
   })
 }

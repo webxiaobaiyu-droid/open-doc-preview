@@ -47,7 +47,8 @@ viewer.on('loaded', result => {
           : 'JavaScript'
   document.getElementById('runtime')!.textContent = engine + ' · 本地渲染'
   for (const button of demos) {
-    const selected = samples[button.dataset.demo!][1] === name
+    const sample = samples[button.dataset.demo ?? '']
+    const selected = !!sample && sample[1] === name
     button.setAttribute('aria-pressed', String(selected))
   }
 })
@@ -55,7 +56,11 @@ async function openFile(source: File | string) {
   notice.hidden = true
   try {
     if (typeof source === 'string') {
-      const [url, fileName] = samples[source]
+      const sample = Object.hasOwn(samples, source) && samples[source]
+      if (!sample) {
+        return
+      }
+      const [url, fileName] = sample
       await viewer.open(url, { fileName })
     } else {
       demo.scrollIntoView({ block: 'start' })
@@ -79,7 +84,7 @@ document.getElementById('open')!.onclick = () => file.click()
 file.onchange = () => {
   const selected = file.files?.[0]
   if (selected) {
-    openFile(selected)
+    void openFile(selected)
   }
   file.value = ''
 }
@@ -100,10 +105,10 @@ window.addEventListener('drop', event => {
   drop.hidden = true
   const chosen = event.dataTransfer?.files[0]
   if (chosen) {
-    openFile(chosen)
+    void openFile(chosen)
   }
 })
-openFile('word')
+void openFile('word')
 
 const snippets: Record<string, string> = {
   js: `import { createViewer } from 'open-doc-preview'
@@ -144,6 +149,10 @@ const code = document.querySelector('pre code')!
 const tabs = document.querySelectorAll<HTMLButtonElement>('[data-code]')
 const copied = document.getElementById('copied')!
 function showExample(type: string) {
+  const snippet = Object.hasOwn(snippets, type) && snippets[type]
+  if (!snippet) {
+    return
+  }
   for (const button of tabs) {
     button.setAttribute('aria-pressed', String(button.dataset.code === type))
   }
@@ -151,7 +160,7 @@ function showExample(type: string) {
   code.replaceChildren()
   const tokens =
     /(\/\/[^\n]*|'[^']*'|"[^"]*"|\b(?:const|import|from|await|return|export|function|default)\b)/g
-  for (const part of snippets[type].split(tokens)) {
+  for (const part of snippet.split(tokens)) {
     if (!part) {
       continue
     }
@@ -174,7 +183,7 @@ showExample('js')
 let reset: number
 document.getElementById('copy-code')!.onclick = async () => {
   try {
-    await navigator.clipboard.writeText(code.textContent!)
+    await navigator.clipboard.writeText(code.textContent)
     copied.textContent = '已复制'
   } catch {
     window.getSelection()?.selectAllChildren(code)

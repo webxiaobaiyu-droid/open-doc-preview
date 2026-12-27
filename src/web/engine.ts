@@ -1,3 +1,4 @@
+import { abortReason } from './errors.js'
 import type { Engine } from './model.js'
 import type { Format } from './file-limits.js'
 import { fallback } from './flow.js'
@@ -48,7 +49,7 @@ export function createEngineLoader(lifetime: AbortSignal, waitMs = 500) {
       const timer = setTimeout(() => finish(fallback()), waitMs)
       function abort() {
         clearTimeout(timer)
-        reject(signal.reason)
+        reject(abortReason(signal))
       }
       function finish(result: Engine) {
         clearTimeout(timer)
@@ -56,7 +57,7 @@ export function createEngineLoader(lifetime: AbortSignal, waitMs = 500) {
         resolve(result)
       }
       signal.addEventListener('abort', abort, { once: true })
-      engine.then(finish)
+      void engine.then(finish, () => finish(fallback()))
     })
   }
 }

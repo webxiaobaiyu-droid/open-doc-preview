@@ -1,8 +1,9 @@
+import { failure } from './errors.js'
 import type { Command } from '../sdk/protocol.js'
 import type { View } from './viewer.js'
 import type { Opener } from './open-document.js'
 import { byId } from './dom.js'
-import { check, failure } from './bridge.js'
+import { check } from './bridge.js'
 
 export function createCommands(view: View, { openDocument, cancel }: Opener, destroy: () => void) {
   return async function execute(message: Command) {
@@ -16,7 +17,8 @@ export function createCommands(view: View, { openDocument, cancel }: Opener, des
           throw failure('ABORTED', '打开任务已取消', 'AbortError')
         }
         if ('error' in result) {
-          throw result.error
+          const { code, message, name } = result.error
+          throw failure(code, message, name)
         }
         return result
       }

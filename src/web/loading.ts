@@ -46,7 +46,7 @@ export function createProgress(cancel: () => void, signal: AbortSignal) {
         status.hidden = false
       }, 150)
     },
-    first(page: Page) {
+    first(this: void, page: Page) {
       status.hidden = preview.hidden = false
       // 工具栏仍绑定上一份文档，临时预览期间禁止操作它。
       toolbar.inert = true

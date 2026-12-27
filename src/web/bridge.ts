@@ -1,4 +1,5 @@
-import type { Command, Issue, Notice, Reply } from '../sdk/protocol.js'
+import { PreviewError, failure } from './errors.js'
+import type { Command, Notice, Reply } from '../sdk/protocol.js'
 import type { DisplayOptions, OpenOptions, PreviewResult } from '../sdk/index.js'
 import { parentOrigins } from './hosts.js'
 
@@ -23,21 +24,8 @@ declare global {
   }
 }
 
-export function failure(code: string, message: string, name = 'Error') {
-  return { code, message, name }
-}
-
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
-
-export function isIssue(value: unknown): value is Issue {
-  return (
-    record(value) &&
-    typeof value.code === 'string' &&
-    typeof value.message === 'string' &&
-    typeof value.name === 'string'
-  )
 }
 
 export function check(condition: unknown): asserts condition {
@@ -157,51 +145,53 @@ function transport(params: URLSearchParams): Transport | undefined {
   }
 }
 
-// 协议事件与回执分离，避免一次打开同时触发两次 loaded。
-export function connectHost(
-  params: URLSearchParams,
-  execute: Execute,
-  signal?: AbortSignal,
-): (notice: Notice) => void {
+// 先创建发送端交给视图。指令分派器和打开任务都就绪后才开始监听并发送 ready。
+export function createHost(params: URLSearchParams) {
   const host = transport(params)
-  if (!host) {
-    return () => {}
+  const notify = (message: Notice | Reply) => host?.send({ protocol: 1, ...message })
+
+  function connect(execute: Execute, signal: AbortSignal) {
+    if (!host || signal.aborted) {
+      return
+    }
+    const active = new Set<number>()
+    const disconnect = host.listen(message => void handle(message))
+    signal.addEventListener('abort', disconnect, { once: true })
+    notify({ type: 'ready', detail: undefined })
+
+    async function handle(message: unknown) {
+      if (!record(message) || message.protocol !== 1 || typeof message.type !== 'string') {
+        return
+      }
+      const { type, requestId } = message
+      if (
+        typeof requestId !== 'number' ||
+        !Number.isSafeInteger(requestId) ||
+        requestId <= 0 ||
+        active.has(requestId)
+      ) {
+        return
+      }
+      const reply: Reply = { type: `${type}:result`, requestId }
+      active.add(requestId)
+      try {
+        reply.result = await execute(parseCommand(message))
+      } catch (error) {
+        reply.error =
+          error instanceof PreviewError
+            ? error.toIssue()
+            : failure('INVALID_ARGUMENT', '无效的预览指令或参数').toIssue()
+      } finally {
+        active.delete(requestId)
+      }
+      if (type === 'open' && reply.error?.code === 'INVALID_ARGUMENT') {
+        notify({ type: 'error', detail: reply.error })
+      }
+      notify(reply)
+      if (type === 'destroy') {
+        disconnect()
+      }
+    }
   }
-  const send = (message: Reply | Notice) => host.send({ protocol: 1, ...message })
-  const active = new Set<number>()
-  const disconnect = host.listen(async message => {
-    if (!record(message) || message.protocol !== 1 || typeof message.type !== 'string') {
-      return
-    }
-    const { type, requestId } = message
-    if (
-      typeof requestId !== 'number' ||
-      !Number.isSafeInteger(requestId) ||
-      requestId <= 0 ||
-      active.has(requestId)
-    ) {
-      return
-    }
-    const reply: Reply = { type: `${type}:result`, requestId }
-    active.add(requestId)
-    try {
-      reply.result = await execute(parseCommand(message))
-    } catch (error) {
-      reply.error = isIssue(error)
-        ? failure(error.code, error.message, error.name)
-        : failure('INVALID_ARGUMENT', '无效的预览指令或参数')
-    } finally {
-      active.delete(requestId)
-    }
-    if (type === 'open' && reply.error?.code === 'INVALID_ARGUMENT') {
-      send({ type: 'error', detail: reply.error })
-    }
-    send(reply)
-    if (type === 'destroy') {
-      disconnect()
-    }
-  })
-  signal?.addEventListener('abort', disconnect, { once: true })
-  send({ type: 'ready', detail: undefined })
-  return send
+  return { notify, connect }
 }

@@ -83,14 +83,14 @@ export function bindControls(view: View, { openDocument }: Opener, signal: Abort
   for (const id of Object.keys(demos)) {
     byId(id + 'Demo').onclick = () => {
       legacy.open = false
-      openDocument(null, id)
+      void openDocument(null, id)
     }
   }
   const fileInput = byId('file', 'input')
   fileInput.onchange = () => {
     const file = fileInput.files?.[0]
     if (file) {
-      openDocument(file)
+      void openDocument(file)
     }
     fileInput.value = ''
   }
@@ -110,7 +110,7 @@ export function bindControls(view: View, { openDocument }: Opener, signal: Abort
     event.preventDefault()
     document.body.classList.remove('dragging')
     if (event.dataTransfer?.files[0]) {
-      openDocument(event.dataTransfer.files[0])
+      void openDocument(event.dataTransfer.files[0])
     }
   })
 }
