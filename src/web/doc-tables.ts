@@ -1,5 +1,5 @@
 import type { Sides, Paragraph, TableCell, Borders, TableRow, Table } from './model.js'
-import { empty, i16, properties, u16 } from './doc-binary.js'
+import { check, empty, i16, properties, u8, u16 } from './doc-binary.js'
 
 export interface SourceRow {
   cells: Paragraph[][]
@@ -66,8 +66,8 @@ function border(bytes: Uint8Array, pos: number, modern: boolean) {
   if (!type || type === 255) {
     return
   }
-  const ink = modern ? color(bytes, pos) : palette[bytes[pos + 2]]
-  const width = bytes[start] / 6
+  const ink = modern ? color(bytes, pos) : palette[u8(bytes, pos + 2)]
+  const width = u8(bytes, start) / 6
   if (type === 11 || type === 12 || type === 3) {
     const strokes: [number, number, number] =
       type === 3
@@ -81,9 +81,9 @@ function border(bytes: Uint8Array, pos: number, modern: boolean) {
 }
 
 function applySides(target: Partial<Sides<number>>, mask: number, value: number) {
-  for (let i = 0; i < 4; i++) {
+  for (const [i, side] of sides.entries()) {
     if (mask & (1 << i)) {
-      target[sides[i]] = value
+      target[side] = value
     }
   }
 }
@@ -140,11 +140,12 @@ function rowFormat(props: Uint8Array, data: Uint8Array) {
           break
         }
         const margin = u16(v, 4) / 15
+        const mask = u8(v, 2)
         if (op === 0xd634) {
-          applySides(format.padding, v[2], margin)
+          applySides(format.padding, mask, margin)
         } else {
-          for (let i = v[0]; i < Math.min(63, v[1]); i++) {
-            applySides((format.overrides[i] ??= {}), v[2], margin)
+          for (let i = u8(v); i < Math.min(63, u8(v, 1)); i++) {
+            applySides((format.overrides[i] ??= {}), mask, margin)
           }
         }
         break
@@ -175,11 +176,17 @@ function readRow({ cells, props }: SourceRow, data: Uint8Array, warnings: Set<st
   const { definition = empty, height = 0, header = false } = format
   const n = cells.length
   const start = 3 + 2 * n
-  const edges = Array.from({ length: n + 1 }, (_, i) => i16(definition, 1 + 2 * i))
-  const valid =
-    definition[0] === n &&
-    start <= definition.length &&
-    edges.every((x, i) => !i || x > edges[i - 1])
+  const edges: number[] = []
+  if (definition[0] === n && start <= definition.length) {
+    for (let i = 0; i <= n; i++) {
+      const x = i16(definition, 1 + 2 * i)
+      if (x <= (edges.at(-1) ?? -Infinity)) {
+        break
+      }
+      edges.push(x)
+    }
+  }
+  const valid = edges.length === n + 1
   if (!valid) {
     warnings.add('部分 DOC 表格行缺少有效列宽，已按等宽排列')
   }
@@ -189,7 +196,7 @@ function readRow({ cells, props }: SourceRow, data: Uint8Array, warnings: Set<st
     minHeight: Math.abs(height),
     exactHeight: height < 0,
   }
-  for (let i = 0; i < n; i++) {
+  for (const [i, paragraphs] of cells.entries()) {
     const pos = start + 20 * i
     const flags = valid && pos + 20 <= definition.length ? u16(definition, pos) : 0
     const borders: Borders = {}
@@ -203,15 +210,15 @@ function readRow({ cells, props }: SourceRow, data: Uint8Array, warnings: Set<st
       }
     }
     // TCGRF.horzMerge 为 1 表示并入左格，2 或 3 开始一组。延续格仍有自己的结束符。
-    if ((flags & 3) === 1 && i > 0) {
-      const previous = row.cells.at(-1)!
+    const previous = row.cells.at(-1)
+    if ((flags & 3) === 1 && previous?.padding) {
       previous.last = i + 1
       previous.borders.right = borders.right
-      previous.padding!.right = format.overrides[i]?.right ?? format.padding.right
+      previous.padding.right = format.overrides[i]?.right ?? format.padding.right
       continue
     }
     row.cells.push({
-      paragraphs: cells[i],
+      paragraphs,
       last: i + 1,
       borders,
       padding: { ...format.padding, ...format.overrides[i] },
@@ -225,7 +232,9 @@ function readRow({ cells, props }: SourceRow, data: Uint8Array, warnings: Set<st
 
 export function makeTable(rows: SourceRow[], data: Uint8Array, warnings: Set<string>): Table {
   const parsed = rows.map(source => readRow(source, data, warnings))
-  const { format } = parsed[0]
+  const first = parsed[0]
+  check(first)
+  const { format } = first
   const points = new Set<number>()
   for (const { edges } of parsed) {
     for (const edge of edges || []) {
@@ -253,20 +262,36 @@ export function makeTable(rows: SourceRow[], data: Uint8Array, warnings: Set<str
     if (!local) {
       continue
     }
-    let start = index.get(local[0])!
+    const column = (i: number) => {
+      const x = local[i]
+      const column = x === undefined ? undefined : index.get(x)
+      check(column !== undefined)
+      return column
+    }
+    const firstColumn = column(0)
+    let start = firstColumn
     for (const cell of row.cells) {
-      const end = index.get(local[cell.last!])!
+      check(cell.last !== undefined)
+      const end = column(cell.last)
       cell.colSpan = end - start
       start = end
       delete cell.last
     }
-    if (local[0] > left) {
+    if (firstColumn > 0) {
       row.cells.unshift({
         paragraphs: [],
-        colSpan: index.get(local[0]),
+        colSpan: firstColumn,
         borders: { top: hidden, bottom: hidden, left: hidden, right: hidden },
       })
     }
+  }
+  const grid: number[] = []
+  let previous = left
+  for (const edge of edges) {
+    if (edge > previous) {
+      grid.push((edge - previous) / 15)
+    }
+    previous = edge
   }
   let align = format.align || 'left'
   let offsetX =
@@ -289,7 +314,7 @@ export function makeTable(rows: SourceRow[], data: Uint8Array, warnings: Set<str
     type: 'table',
     rows: parsed.map(item => item.row),
     legacyRowHeight: true,
-    grid: edges.slice(1).map((edge, i) => (edge - edges[i]) / 15),
+    grid,
     width: positions.length ? (right - left) / 15 : '100%',
     align,
     offsetX,

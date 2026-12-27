@@ -22,7 +22,7 @@ export function blip(bytes: Uint8Array, offset = 0, limit = bytes.length, pictur
     if (start + 36 > end) {
       return
     }
-    const next = start + 36 + bytes[start + 33]
+    const next = start + 36 + view.getUint8(start + 33)
     if (next === end && pictures) {
       const delay = view.getUint32(start + 28, true)
       bytes = pictures

@@ -1,5 +1,5 @@
 import type { Picture, Metafile, MetafileFont } from './model.js'
-import { i16, u16, u32 } from './doc-binary.js'
+import { i16, u8, u16, u32 } from './doc-binary.js'
 import { unzlibSync } from './fflate.js'
 import { MiB } from './file-limits.js'
 
@@ -33,8 +33,11 @@ function symbol(c: string) {
 // 只读取 WMF 的静态预览记录。保留逻辑窗口及每段独立的字形、基线，
 // 因此公式的上下标随缩放一起绘制。忽略 ESCAPE、对象数据等非绘图命令。
 function readWmf(bytes: Uint8Array) {
+  if (bytes.length < 18) {
+    return
+  }
   const start = u32(bytes) === 0x9ac6cdd7 ? 22 : 0
-  if (u16(bytes, start + 2) !== 9) {
+  if (start + 18 > bytes.length || u16(bytes, start + 2) !== 9) {
     return
   }
   const objects: (MetafileFont | null | { size?: never })[] = []
@@ -59,6 +62,14 @@ function readWmf(bytes: Uint8Array) {
     pos = end
     if (!op) {
       break
+    }
+    // WMF 是可选的静态预览。截断的绘图命令只跳过该预览，保留正文。
+    if (
+      ([0x020b, 0x020c, 0x0214, 0x0213].includes(op) && p.length < 4) ||
+      ([0x012e, 0x012d, 0x01f0, 0x0521].includes(op) && p.length < 2) ||
+      (op === 0x0a32 && p.length < 8)
+    ) {
+      return
     }
     if (op === 0x020b) {
       originX = i16(p, 2)
@@ -87,7 +98,7 @@ function readWmf(bytes: Uint8Array) {
               italic: !!p[10],
               face: ansi
                 .decode(p.subarray(18, 50))
-                .split('\0')[0]
+                .replace(/\0[\s\S]*/, '')
                 .replace(/[^a-z0-9 -]/gi, ''),
               symbol: p[13] === 2,
             }
@@ -136,7 +147,11 @@ function readWmf(bytes: Uint8Array) {
 function blip(pic: Uint8Array) {
   let pos = u16(pic, 4)
   if (u16(pic, 6) === 0x66) {
-    pos += 1 + pic[pos]
+    const length = pic[pos]
+    if (length === undefined) {
+      return
+    }
+    pos += 1 + length
   }
   let limit = pic.length
   for (let i = 0; i < 32 && pos + 8 <= limit; i++) {
@@ -149,7 +164,7 @@ function blip(pic: Uint8Array) {
     }
     if (type === 0xf007 && end - pos >= 36) {
       limit = end
-      pos += 36 + pic[pos + 33]
+      pos += 36 + u8(pic, pos + 33)
       continue
     }
     if ([0xf01b, 0xf01d, 0xf01e, 0xf02a].includes(type)) {
@@ -188,6 +203,9 @@ export function pictureReader(data: Uint8Array, warnings: Set<string>) {
     }
     const { type, bytes } = record
     if (type === 0xf01b) {
+      if (bytes.length < 34) {
+        return
+      }
       const raw = u32(bytes)
       const saved = u32(bytes, 28)
       if (!raw || raw > remaining || raw > MiB || !saved || 34 + saved > bytes.length) {

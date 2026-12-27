@@ -1,6 +1,6 @@
 import type { Section, Paper, Paragraph, Block, Rule, Stroke } from './model.js'
 import type { Part } from './doc-binary.js'
-import { check, i16, properties, u16, u32 } from './doc-binary.js'
+import { check, i16, properties, u8, u16, u32 } from './doc-binary.js'
 
 export interface DocSection extends Section {
   limit: number
@@ -36,7 +36,7 @@ export function sectionsOf(word: Uint8Array, part: Part, bodyLength: number): Do
   const n = (sed.length - 4) / 16
   check(Number.isInteger(n) && n > 0 && n <= 4096)
   const sections: DocSection[] = []
-  const evenOdd = !!(part(31)[0] & 1)
+  const evenOdd = !!((part(31)[0] ?? 0) & 1)
   for (let i = 0; i < n; i++) {
     const limit = Math.min(bodyLength, u32(sed, 4 * i + 4))
     check(limit > u32(sed, i * 4))
@@ -51,11 +51,12 @@ export function sectionsOf(word: Uint8Array, part: Part, bodyLength: number): Do
       const end = pos + 2 + u16(word, pos)
       check(end <= word.length)
       for (const [op, v] of properties(word.subarray(pos + 2, end))) {
-        if (dimensions.has(op)) {
-          page[dimensions.get(op)!] = Math.abs(i16(v)) / 15
+        const dimension = dimensions.get(op)
+        if (dimension) {
+          page[dimension] = Math.abs(i16(v)) / 15
         }
         if (op === 0x3009) {
-          section.type = ['continuous', 'continuous', 'nextPage', 'evenPage', 'oddPage'][v[0]]
+          section.type = ['continuous', 'continuous', 'nextPage', 'evenPage', 'oddPage'][u8(v)]
         }
         if (op === 0x300a) {
           section.titlePage = !!v[0]

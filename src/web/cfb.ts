@@ -1,3 +1,4 @@
+import { PreviewError } from './errors.js'
 import { fileLimitsMiB, MiB } from './file-limits.js'
 
 const FREE = 0xffffffff
@@ -10,22 +11,22 @@ const directoryLimit = 10000
 // 容器按支持的最大二进制格式兜底。DOC、XLS、PPT 各自在读取目录前检查自己的上限。
 const containerLimitMiB = Math.max(fileLimitsMiB.doc, fileLimitsMiB.xls, fileLimitsMiB.ppt)
 
-function check(ok: unknown) {
+function check(ok: unknown): asserts ok {
   if (!ok) {
-    throw Error('OLE 复合文档损坏，目录、扇区链或流长度无效')
+    throw new PreviewError('OLE 复合文档损坏，目录、扇区链或流长度无效')
   }
 }
 
 // MS-CFB 2.2–2.6。只索引根目录下的直接流，不把嵌入对象中的同名流当成主文档。
 export function openCfb(bytes: Uint8Array) {
   if (bytes.byteLength > containerLimitMiB * MiB) {
-    throw Error('OLE 复合文档超过 ' + containerLimitMiB + ' MB')
+    throw new PreviewError('OLE 复合文档超过 ' + containerLimitMiB + ' MB')
   }
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const u16 = (offset: number) => view.getUint16(offset, true)
   const u32 = (offset: number) => view.getUint32(offset, true)
   if (bytes.length < 512 || u32(0) !== 0xe011cfd0 || u32(4) !== 0xe11ab1a1) {
-    throw Error('无法识别 OLE 复合文档，请检查文件格式和扩展名')
+    throw new PreviewError('无法识别 OLE 复合文档，请检查文件格式和扩展名')
   }
   const version = u16(26)
   check((version === 3 || version === 4) && u16(28) === 0xfffe)
@@ -65,8 +66,12 @@ export function openCfb(bytes: Uint8Array) {
 
   function readFat(ids: number[], limit: number) {
     const table = new Uint32Array(Math.min(limit, ids.length * entries))
-    for (let i = 0; i < table.length; i++) {
-      table[i] = u32(offset(ids[Math.floor(i / entries)]) + (i % entries) * 4)
+    let i = 0
+    for (const id of ids) {
+      const start = offset(id)
+      for (let j = 0; j < entries && i < table.length; j++) {
+        table[i++] = u32(start + j * 4)
+      }
     }
     return table
   }
@@ -77,10 +82,13 @@ export function openCfb(bytes: Uint8Array) {
   check((marked || linked) && difatIds.every(id => fat[id] === DIFAT))
   function chain(start: number, length: number | undefined, table = fat, taken = used) {
     const ids = []
-    for (let id = start; id !== END; id = table[id]) {
-      check(id < table.length && (length == null || ids.length < length))
+    let id = start
+    while (id !== END) {
+      const next = table[id]
+      check(next !== undefined && (length == null || ids.length < length))
       reserve(id, taken)
       ids.push(id)
+      id = next
     }
     check(length == null || ids.length === length)
     return ids
@@ -90,12 +98,13 @@ export function openCfb(bytes: Uint8Array) {
   const decoder = new TextDecoder('utf-16le', { ignoreBOM: true })
   const visited = new Set<number>()
   function entry(id: number) {
-    check(!visited.has(id) && id * 128 < directory.length * size)
+    const sector = directory[Math.floor((id * 128) / size)]
+    check(!visited.has(id) && sector !== undefined)
     visited.add(id)
     if (visited.size > directoryLimit) {
-      throw Error('OLE 复合文档目录项过多')
+      throw new PreviewError('OLE 复合文档目录项过多')
     }
-    const pos = offset(directory[Math.floor((id * 128) / size)]) + ((id * 128) % size)
+    const pos = offset(sector) + ((id * 128) % size)
     const length = u16(pos + 64)
     check(length >= 4 && length <= 64 && !(length % 2) && u16(pos + length - 2) === 0)
     const name = decoder.decode(bytes.subarray(pos, pos + length - 2)).toUpperCase()
@@ -129,7 +138,7 @@ export function openCfb(bytes: Uint8Array) {
   }
   const has = (name: string) => streams.has(name.toUpperCase())
   if (has('EncryptedPackage') || has('EncryptionInfo')) {
-    throw Error('暂不支持加密的 Office 文件')
+    throw new PreviewError('暂不支持加密的 Office 文件')
   }
 
   // MiniFAT 的编号相对于根流。保留根流扇区索引，取小流时直接定位，避免复制整个根流。
@@ -163,9 +172,12 @@ export function openCfb(bytes: Uint8Array) {
     const unit = small ? miniSize : size
     let pos = 0
     for (const id of item.ids) {
-      const start = small
-        ? offset(rootIds[Math.floor((id * miniSize) / size)]) + ((id * miniSize) % size)
-        : offset(id)
+      let start = offset(id)
+      if (small) {
+        const sector = rootIds[Math.floor((id * miniSize) / size)]
+        check(sector !== undefined)
+        start = offset(sector) + ((id * miniSize) % size)
+      }
       data.set(bytes.subarray(start, start + Math.min(unit, data.length - pos)), pos)
       pos += unit
     }

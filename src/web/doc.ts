@@ -1,3 +1,4 @@
+import { PreviewError } from './errors.js'
 import type { WordDocument, Block, Paragraph, Run } from './model.js'
 import type { SourceRow } from './doc-tables.js'
 import type { DocSection } from './doc-sections.js'
@@ -38,6 +39,11 @@ function storyReader({
   lines,
   bookmarks,
 }: Story) {
+  function fileOffset(cp: number) {
+    const offset = offsets[cp]
+    check(offset !== undefined)
+    return offset
+  }
   let paragraphs = 0
   let fragments = 0
   let nextBookmark = 0
@@ -71,16 +77,16 @@ function storyReader({
     }
     function paragraph(a: number, b: number, code: number) {
       if (++paragraphs > 20000) {
-        throw Error('DOC 段落过多')
+        throw new PreviewError('DOC 段落过多')
       }
-      const mark = offsets[code ? b : b - 1]
+      const mark = fileOffset(code ? b : b - 1)
       const raw = pap(mark)
       const { p, r } = styles.paragraph(raw)
       const runs: Run[] = []
       const tocText: Run[] = []
       function add(run: Run) {
         if (++fragments > 100000) {
-          throw Error('DOC 正文片段过多')
+          throw new PreviewError('DOC 正文片段过多')
         }
         if (section && (run.text || run.image)) {
           if (pending.length && (run.image || run.text !== '\t')) {
@@ -97,8 +103,13 @@ function storyReader({
       }
       for (let i = a; i < b;) {
         // 空段、隐藏域代码或分页符处的书签落到下一可见字素，不能进入页眉页脚。
-        while (section && bookmarks[nextBookmark]?.cp <= i) {
-          pending.push(bookmarks[nextBookmark++].name)
+        while (section) {
+          const bookmark = bookmarks[nextBookmark]
+          if (!bookmark || bookmark.cp > i) {
+            break
+          }
+          pending.push(bookmark.name)
+          nextBookmark++
         }
         const c = text.charCodeAt(i)
         const field = fields.at(-1)
@@ -127,7 +138,7 @@ function storyReader({
           } else if (!section && !hidden) {
             const name = /^\s*(PAGE|NUMPAGES)\b/i.exec(field.code)?.[1]
             if (name) {
-              add({ ...styles.run(r, chp(offsets[i])), field: name.toUpperCase() })
+              add({ ...styles.run(r, chp(fileOffset(i))), field: name.toUpperCase() })
               hidden = true
             }
           }
@@ -139,16 +150,16 @@ function storyReader({
         } else if (hidden) {
           if (field) {
             if (field.code.length < 2048) {
-              field.code += text[i]
+              field.code += text.charAt(i)
             } else {
               field.truncated = true
             }
           }
         } else if (c >= 32) {
-          const props = chp(offsets[i])
+          const props = chp(fileOffset(i))
           const begin = i++
           const stop = section ? Math.min(b, bookmarks[nextBookmark]?.cp ?? b) : b
-          while (i < stop && text.charCodeAt(i) >= 32 && chp(offsets[i]) === props) {
+          while (i < stop && text.charCodeAt(i) >= 32 && chp(fileOffset(i)) === props) {
             i++
           }
           const run = styles.run(r, props)
@@ -157,7 +168,7 @@ function storyReader({
           }
           continue
         } else if (c === 1) {
-          const image = pictures.read(styles.run(r, chp(offsets[i])).picture)
+          const image = pictures.read(styles.run(r, chp(fileOffset(i))).picture)
           if (image) {
             add(image)
           }
@@ -168,7 +179,7 @@ function storyReader({
         } else if (c === 11 || c === 10 || c === 14) {
           add({ break: 'line' })
         } else if (c === 9) {
-          add({ ...styles.run(r, chp(offsets[i])), text: '\t' })
+          add({ ...styles.run(r, chp(fileOffset(i))), text: '\t' })
         } else if (c === 30) {
           add({ ...r, text: '‑' })
         }
@@ -238,18 +249,19 @@ export function parseDoc(bytes: Uint8Array): WordDocument {
   const file = openCfb(bytes)
   const word = file.get('WordDocument')
   if (!word || word.length < 32 || u16(word) !== 0xa5ec) {
-    throw Error('无法识别 DOC 格式，请检查扩展名')
+    throw new PreviewError('无法识别 DOC 格式，请检查扩展名')
   }
   const flags = u16(word, 10)
   if (flags & 0x8100) {
-    throw Error('暂不支持加密的 DOC 文档')
+    throw new PreviewError('暂不支持加密的 DOC 文档')
   }
   if (u16(word, 2) < 0xc1) {
-    throw Error('仅支持 Word 97 及以后的二进制 DOC')
+    throw new PreviewError('仅支持 Word 97 及以后的二进制 DOC')
   }
   const table = file.get(flags & 0x200 ? '1Table' : '0Table')
+  check(table && word.length >= 426 && u16(word, 32) === 14 && u16(word, 62) === 22)
   const count = u16(word, 152)
-  check(table && word.length >= 426 && u16(word, 32) === 14 && u16(word, 62) === 22 && count >= 34)
+  check(count >= 34)
   const part = (index: number, tail = false) => {
     if (index >= count || 162 + index * 8 > word.length) {
       return empty
@@ -271,6 +283,8 @@ export function parseDoc(bytes: Uint8Array): WordDocument {
   const headers = u32(word, 84) > 0 && part(11).length > 0
   const limit = headers && u32(word, 104) ? box + u32(word, 104) : headers ? headerEnd : body
   const sections = sectionsOf(word, part, body)
+  const first = sections[0]
+  check(first)
   const pictures = pictureReader(data, warnings)
   const read = storyReader({
     ...readText(word, part(33), limit),
@@ -296,12 +310,12 @@ export function parseDoc(bytes: Uint8Array): WordDocument {
     readHeaders(sections, part, { header, headerEnd, box, limit }, read)
   }
   if (!blocks.some(b => b.type === 'table' || b.runs.some(r => r.text?.trim() || r.image))) {
-    throw Error('DOC 中未找到可预览的正文')
+    throw new PreviewError('DOC 中未找到可预览的正文')
   }
   return {
     blocks,
     sections,
-    page: sections[0].page,
+    page: first.page,
     images: pictures.images,
     warnings: [...warnings],
   }

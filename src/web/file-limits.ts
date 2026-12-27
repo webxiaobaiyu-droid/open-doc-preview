@@ -1,3 +1,4 @@
+import { PreviewError } from './errors.js'
 import type { PreviewResult } from '../sdk/index.js'
 
 export type Format = PreviewResult['format']
@@ -19,7 +20,7 @@ export const fileLimitsMiB = {
 export function checkFileSize(extension: Format, size: number) {
   const limit = fileLimitsMiB[extension]
   if (size > limit * MiB) {
-    throw Object.assign(Error(extension.toUpperCase() + ' 文件最大支持 ' + limit + ' MB'), {
+    throw new PreviewError(extension.toUpperCase() + ' 文件最大支持 ' + limit + ' MB', {
       code: 'FILE_TOO_LARGE',
     })
   }

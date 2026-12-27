@@ -19,15 +19,23 @@ export function readBookmarks(part: Part, bodyLength: number, warnings: Set<stri
   if (!names.length && !starts.length) {
     return entries
   }
+  if (names.length < 6 || u16(names) !== 0xffff) {
+    warnings.add(skipped)
+    return entries
+  }
   const count = u16(names, 2)
   const extra = u16(names, 4)
-  if (names.length < 6 || u16(names) !== 0xffff || starts.length !== 8 * count + 4) {
+  if (starts.length !== 8 * count + 4) {
     warnings.add(skipped)
     return entries
   }
   let at = 6
   let previous = 0
   for (let i = 0; i < count; i++) {
+    if (at + 2 > names.length) {
+      warnings.add(skipped)
+      break
+    }
     const cp = u32(starts, i * 4)
     const length = u16(names, at)
     at += 2

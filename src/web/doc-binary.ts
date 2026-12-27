@@ -1,16 +1,26 @@
+import { PreviewError } from './errors.js'
+
 export type Part = (index: number, tail?: boolean) => Uint8Array
 
 // MS-DOC 中流内偏移 (FC) 和逻辑字符位置 (CP) 不可混用。
 export const unicode = new TextDecoder('utf-16le', { ignoreBOM: true })
 const compressed = new TextDecoder('windows-1252')
-export const u16 = (b: Uint8Array, i = 0) => b[i] | (b[i + 1] << 8)
+
+// 位运算会把越界读到的 undefined 转为 0。必需字段在此拒绝截断，缺省值由可选部件各自处理。
+export function u8(bytes: Uint8Array, offset = 0) {
+  const value = bytes[offset]
+  check(value !== undefined)
+  return value
+}
+
+export const u16 = (b: Uint8Array, i = 0) => u8(b, i) | (u8(b, i + 1) << 8)
 export const i16 = (b: Uint8Array, i = 0) => (u16(b, i) << 16) >> 16
 export const u32 = (b: Uint8Array, i = 0) => (u16(b, i) | (u16(b, i + 2) << 16)) >>> 0
 export const empty = new Uint8Array()
 
 export function check(ok: unknown): asserts ok {
   if (!ok) {
-    throw Error('DOC 文档损坏，正文索引或数据长度无效')
+    throw new PreviewError('DOC 文档损坏，正文索引或数据长度无效')
   }
 }
 
@@ -27,7 +37,7 @@ export function readText(word: Uint8Array, clx: Uint8Array, length: number) {
   pos += 5
   check(Number.isInteger(count) && count > 0 && pos + size <= clx.length && u32(clx, pos) === 0)
   if (count > 100000 || length > 1000000) {
-    throw Error('DOC 正文或文本片段过多')
+    throw new PreviewError('DOC 正文或文本片段过多')
   }
   const offsets = new Uint32Array(length)
   const chunks = []
@@ -80,7 +90,7 @@ export function propertyReader(word: Uint8Array, index: Uint8Array, paragraph = 
     }
     const page = 512 * (u32(index, 4 * (count + 1 + lo)) & 0x3fffff)
     check(page + 512 <= word.length)
-    const n = word[page + 511]
+    const n = u8(word, page + 511)
     check(n <= (paragraph ? 29 : 101))
     let i = 0
     while (i < n && fc >= u32(word, page + 4 * (i + 1))) {
@@ -91,13 +101,13 @@ export function propertyReader(word: Uint8Array, index: Uint8Array, paragraph = 
     }
     start = u32(word, page + 4 * i)
     end = u32(word, page + 4 * (i + 1))
-    const offset = word[page + 4 * (n + 1) + i * (paragraph ? 13 : 1)] * 2
+    const offset = u8(word, page + 4 * (n + 1) + i * (paragraph ? 13 : 1)) * 2
     if (!offset) {
       return (last = empty)
     }
     let pos = page + offset
-    const cb = word[pos++]
-    const size = paragraph ? (cb ? cb * 2 - 1 : word[pos++] * 2) : cb
+    const cb = u8(word, pos++)
+    const size = paragraph ? (cb ? cb * 2 - 1 : u8(word, pos++) * 2) : cb
     check((!paragraph || size >= 2) && pos + size <= page + 511)
     last = word.subarray(pos, pos + size)
     return last
@@ -113,17 +123,26 @@ export function* properties(bytes: Uint8Array, data?: Uint8Array): Generator<[nu
     pos += 2
     let len = [1, 1, 2, 4, 2, 2, null, 3][op >>> 13]
     if (op === 0xd608 || op === 0xd606) {
+      if (pos + 2 > bytes.length) {
+        break
+      }
       len = u16(bytes, pos) - 1
       pos += 2
     } else if (op === 0xc615 && bytes[pos] === 255) {
       const removed = bytes[pos + 1]
+      if (removed === undefined) {
+        break
+      }
       const added = bytes[pos + 2 + 4 * removed]
+      if (added === undefined) {
+        break
+      }
       pos++
       len = 2 + 4 * removed + 3 * added
     } else if (len == null) {
-      len = bytes[pos++]
+      len = u8(bytes, pos++)
     }
-    if (!(len >= 0 && pos + len <= bytes.length)) {
+    if (len < 0 || pos + len > bytes.length) {
       break
     }
     const v = bytes.subarray(pos, pos + len)

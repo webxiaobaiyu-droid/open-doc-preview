@@ -1,3 +1,4 @@
+import { PreviewError } from './errors.js'
 import type { Run } from './model.js'
 
 type Attr = (node: Element, name: string) => string | null | undefined
@@ -19,13 +20,13 @@ function bookmark(name: string | null | undefined) {
 // DOC 和 DOCX 共用。null 表示外链或无效引用，不可继承外层目录链接。
 export function fieldLink(code: string) {
   const field = /^\s*(PAGEREF|REF|HYPERLINK)\s+([\s\S]*)$/i.exec(code)
-  if (!field) {
+  if (!field?.[1] || field[2] === undefined) {
     return
   }
   let args = field[2]
   if (field[1].toUpperCase() === 'HYPERLINK') {
     const match = /^(?:""\s+)?\\l\s+([\s\S]*)$/i.exec(args)
-    if (!match) {
+    if (match?.[1] === undefined) {
       return null
     }
     args = match[1]
@@ -44,7 +45,7 @@ export function wordLinks(attr: Attr) {
 
   function push(frame: Frame) {
     if (stack.length >= 64) {
-      throw Error('文档域嵌套过深')
+      throw new PreviewError('文档域嵌套过深')
     }
     stack.push(frame)
   }
