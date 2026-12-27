@@ -45,7 +45,7 @@ await viewer.nextPage()
 // 页面卸载时调用 viewer.destroy()
 ```
 
-TypeScript 项目沿用相同的导入方式。安装包自带类型声明，`viewer.on` 会根据事件名推断回调参数。判断 `result.format` 后，Excel 可直接读取 `result.sheets`，Word、PowerPoint 和 PDF 可读取 `result.pages`。Markdown 统一返回 `format: 'md'`，无页数或表名。见 [TypeScript 用法与组件引用](docs/INTEGRATION.md#typescript)。
+TypeScript 项目沿用相同的导入方式。安装包自带类型声明，`viewer.on` 会根据事件名推断回调参数。判断 `result.format` 后，Excel 可直接读取 `result.sheets`，Word、PowerPoint 和 PDF 可读取 `result.pages`。Markdown 统一返回 `format: 'md'`，无页数或表名。参见 [SDK 类型定义](src/sdk/index.ts)。
 
 每个实例使用独立 iframe。支持 File、Blob、ArrayBuffer、字节视图、HTTP(S) URL、请求头、超时、取消、翻页、切表、缩放和界面配置。框架组件从 `open-doc-preview/vue` 或 `open-doc-preview/react` 按需导入。[移动端示例与真机验收表](examples/integration/mobile/README.md)覆盖 Android、iOS、Flutter 和 uni-app，四端真机均待验证。
 

@@ -28,7 +28,7 @@ navigationController?.pushViewController(PreviewController(), animated: true)
 ## 文件及协议
 
 - 原生通道需在加载入口前注册。Android 和 Flutter 使用 `window.OdpHost.postMessage`，iOS 使用 `window.webkit.messageHandlers.OdpHost.postMessage`。参数为 JSON 字符串。仅加载自己的预览站点，阻止跳转到外部内容，不在通道上开放文件系统或通用脚本执行权限。
-- 收到 `{"protocol":1,"type":"ready"}` 后，向顶层页面的 `window.odpDispatch` 传入命令对象。每个命令使用不同的正整数 `requestId`。接收 `open:result` 等回执时按 ID 匹配，检查 `error`。独立的 `loaded` 和 `error` 事件也覆盖网页按钮打开的文件。完整命令见[接入文档](../../../docs/INTEGRATION.md)。
+- 收到 `{"protocol":1,"type":"ready"}` 后，向顶层页面的 `window.odpDispatch` 传入命令对象。每个命令使用不同的正整数 `requestId`。接收 `open:result` 等回执时按 ID 匹配，检查 `error`。独立的 `loaded` 和 `error` 事件也覆盖网页按钮打开的文件。命令定义见[通信协议](../../../src/sdk/protocol.ts)。
 - 选取本地文档优先通过页面上的用户手势触发。原生端调用 `pickFile` 时，部分系统会限制无用户手势的选择行为。
 - 私有资料可在用户选择后通过系统面板交给 WebView。也可使用受控 HTTPS 文件地址，用下面的结构传递短期鉴权头。只允许受信预览页获取该文档的访问权限，别记录头部、令牌或整条消息。跨域服务需允许预览来源和所用请求头。用原生字典或 JSON 序列化构造命令，避免把文件名直接拼进脚本。
 - 成功打开后，示例按 `detail.format` 显示当前格式，只有 `detail.pages > 1` 才发送翻页命令。PDF 可翻页，Markdown 使用连续滚动。`.md` 和 `.markdown` 都返回 `md`。部署时保留构建生成的模块 Worker、字体与字符映射等资源。
