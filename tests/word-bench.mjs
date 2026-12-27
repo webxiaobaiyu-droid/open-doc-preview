@@ -1,3 +1,4 @@
+import { median } from './bench-stats.mjs'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
@@ -299,12 +300,7 @@ try {
     variants.reverse()
   }
   for (const [key, rows] of Object.entries(report.samples)) {
-    report.medians[key] = Object.fromEntries(
-      Object.keys(rows[0]).map(field => {
-        const values = rows.map(row => row[field]).sort((a, b) => a - b)
-        return [field, +values[Math.floor(runs / 2)].toFixed(2)]
-      }),
-    )
+    report.medians[key] = median(rows)
   }
   const out =
     'target/word-bench-' + report.engine + (variant === 'stored' ? '' : '-' + variant) + '.json'

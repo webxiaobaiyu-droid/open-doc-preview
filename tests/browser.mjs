@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { createWebServer, hasWasm, mime } from './server.mjs'
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
-import { chromium } from 'playwright-core'
+import { chromium, firefox, webkit } from 'playwright-core'
 import { tableSample } from '../examples/table.mjs'
 
 const server = createWebServer()
@@ -427,7 +427,10 @@ let browser
 try {
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
-  browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome' })
+  const channel = process.env.BROWSER_CHANNEL || 'chrome'
+  const engine = channel === 'firefox' ? firefox : channel === 'webkit' ? webkit : chromium
+  browser = await engine.launch(engine === chromium ? { channel } : {})
+  console.log(channel, browser.version(), hasWasm ? 'WASM' : 'JS')
   let failed = 0
   for (const [name, check] of selected) {
     try {

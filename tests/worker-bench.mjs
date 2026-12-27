@@ -1,3 +1,4 @@
+import { median } from './bench-stats.mjs'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { cpus, platform, release, arch } from 'node:os'
@@ -146,15 +147,6 @@ async function measure({ name, mode, source }) {
     URL.revokeObjectURL(url)
     observer.disconnect()
   }
-}
-
-function median(rows) {
-  return Object.fromEntries(
-    Object.keys(rows[0]).map(key => {
-      const values = rows.map(row => row[key]).sort((a, b) => a - b)
-      return [key, Number(values[(rows.length - 1) / 2].toFixed(2))]
-    }),
-  )
 }
 
 try {

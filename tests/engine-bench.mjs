@@ -1,3 +1,4 @@
+import { median } from './bench-stats.mjs'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { once } from 'node:events'
@@ -203,15 +204,6 @@ async function replay({ name, repeat }) {
   }
 }
 
-function median(rows) {
-  return Object.fromEntries(
-    Object.keys(rows[0]).map(key => {
-      const values = rows.map(row => row[key]).sort((a, b) => a - b)
-      return [key, +values[Math.floor(values.length / 2)].toFixed(3)]
-    }),
-  )
-}
-
 try {
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
@@ -265,7 +257,11 @@ try {
     for (const row of [...runs.JS, ...runs.WASM]) {
       assert.equal(row.pages, trace.pages)
     }
-    const summary = { JS: median(runs.JS), WASM: median(runs.WASM), replayMs: median(trace.runs) }
+    const summary = {
+      JS: median(runs.JS, 3),
+      WASM: median(runs.WASM, 3),
+      replayMs: median(trace.runs, 3),
+    }
     report.results[name] = { summary, runs, trace }
     console.log(name, summary, trace.counts)
   }

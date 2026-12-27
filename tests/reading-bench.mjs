@@ -1,3 +1,4 @@
+import { median } from './bench-stats.mjs'
 import { once } from 'node:events'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -126,19 +127,15 @@ try {
       samples.push(result)
       await page.close()
     }
-    const median = key =>
-      samples
-        .map(s => s[key])
-        .sort((a, b) => a - b)[1]
-        .toFixed(2)
+    const times = median(samples.map(({ first, peak }) => ({ first, peak })))
     console.log(
       file,
       samples[0].engine,
       '三轮中位数',
-      median('first'),
+      times.first.toFixed(2),
       'ms',
       '主线程 JS 堆采样峰值增量',
-      median('peak'),
+      times.peak.toFixed(2),
       'MiB，取消保留旧文档，销毁后 Worker 归零',
     )
   }
