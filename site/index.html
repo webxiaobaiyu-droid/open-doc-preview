@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#ffffff" />
     <meta
       name="description"
-      content="Open Doc Preview 是一款开源的纯前端文档预览器。在浏览器中直接阅读 Office、PDF 和 Markdown，文件留在本机。支持 JavaScript、React、Vue 和 iframe 接入。"
+      content="Open Doc Preview 是一款开源的纯前端文档预览器。在浏览器中直接阅读 Office、PDF、Markdown、TXT、CSV 和图片，文件留在本机。支持 JavaScript、React、Vue 和 iframe 接入。"
     />
     <title>ODP · Open Doc Preview 开源文档预览器</title>
     <link rel="icon" href="assets/mark.svg" />
@@ -56,7 +56,7 @@
           ></a
         >
         <nav id="menu" aria-label="主导航">
-          <a href="#bench">性能基准</a><a href="#assets">资源体积</a><a href="#demo">在线预览</a
+          <a href="#demo">在线预览</a><a href="#bench">性能基准</a><a href="#assets">资源体积</a
           ><a href="#formats">格式支持</a><a href="#integration">开发接入</a>
         </nav>
         <a
@@ -81,7 +81,7 @@
             <h1 id="title" lang="en">Open Doc Preview</h1>
             <h2>纯前端文档预览引擎</h2>
             <p>
-              在浏览器内解析和渲染 Office、PDF 与 Markdown。<br />本地文件无需上传，支持静态部署与离线使用。
+              在浏览器中预览 Office、PDF、Markdown、TXT、CSV 和图片。<br />本地文件无需上传，支持静态部署与离线使用。
             </p>
             <div class="actions">
               <button id="open" class="btn primary">
@@ -141,9 +141,57 @@
         </div>
       </div>
       <div class="wrap">
+        <section id="demo" class="section" aria-label="在线预览">
+          <div class="sectionhead">
+            <h2><span>01</span>在线预览</h2>
+            <button id="choose" class="source">
+              <svg><use href="#folder" /></svg>打开本地文件
+            </button>
+          </div>
+          <div class="bar">
+            <div class="demos" role="group" aria-label="切换示例文档">
+              <button class="word" data-demo="word" aria-pressed="true">
+                <span class="file-icon" aria-hidden="true">W</span>Word
+              </button>
+              <button class="excel" data-demo="excel" aria-pressed="false">
+                <span class="file-icon" aria-hidden="true">X</span>Excel
+              </button>
+              <button class="ppt" data-demo="ppt" aria-pressed="false">
+                <span class="file-icon" aria-hidden="true">P</span>PowerPoint
+              </button>
+              <button class="pdf" data-demo="pdf" aria-pressed="false">
+                <span class="file-icon" aria-hidden="true">PDF</span>PDF
+              </button>
+              <button class="md" data-demo="md" aria-pressed="false">
+                <span class="file-icon" aria-hidden="true">M↓</span>Markdown
+              </button>
+            </div>
+            <span class="privacy"><i></i><span id="runtime">正在初始化</span></span>
+          </div>
+          <div class="citations" role="group" aria-label="点击结论查看示例原文">
+            <span>核对原文</span>
+            <button data-cite="peak" aria-pressed="false">
+              <span>旧码头每小时峰值</span><b>126 人次</b>
+            </button>
+            <button data-cite="ferry" aria-pressed="false">
+              <span>高峰时往轮渡站</span><b>72 人次</b>
+            </button>
+            <button data-cite="sum" aria-pressed="false">
+              <span>四个点位两日合计</span><b>8,482 人次</b>
+            </button>
+          </div>
+          <div id="viewer"></div>
+          <p id="status" role="alert" hidden></p>
+          <div class="caption">
+            <span id="current" role="status"></span>
+            <a href="preview/index.html" target="_blank" rel="noopener"
+              >打开独立预览器<svg><use href="#arrow" /></svg
+            ></a>
+          </div>
+        </section>
         <section class="section" id="bench" aria-labelledby="bench-title">
           <div class="sectionhead">
-            <h2 id="bench-title"><span>01</span>性能基准</h2>
+            <h2 id="bench-title"><span>02</span>性能基准</h2>
             <a class="source" href="benchmark.json" download
               ><svg><use href="#download" /></svg>原始数据 <b>JSON</b></a
             >
@@ -246,7 +294,7 @@
         </section>
         <section id="assets" class="section">
           <div class="sectionhead">
-            <h2><span>02</span>资源体积</h2>
+            <h2><span>03</span>资源体积</h2>
             <span class="env">v{{version}} · 1 KiB = 1,024 B</span>
           </div>
           <div class="assetgrid">
@@ -276,42 +324,6 @@
                 {{modules}}
               </tbody>
             </table>
-          </div>
-        </section>
-        <section id="demo" class="section" aria-label="在线预览">
-          <div class="sectionhead">
-            <h2><span>03</span>在线预览</h2>
-            <button id="choose" class="source">
-              <svg><use href="#folder" /></svg>打开本地文件
-            </button>
-          </div>
-          <div class="bar">
-            <div class="demos" role="group" aria-label="切换示例文档">
-              <button class="word" data-demo="word" aria-pressed="true">
-                <span class="file-icon" aria-hidden="true">W</span>Word
-              </button>
-              <button class="excel" data-demo="excel" aria-pressed="false">
-                <span class="file-icon" aria-hidden="true">X</span>Excel
-              </button>
-              <button class="ppt" data-demo="ppt" aria-pressed="false">
-                <span class="file-icon" aria-hidden="true">P</span>PowerPoint
-              </button>
-              <button class="pdf" data-demo="pdf" aria-pressed="false">
-                <span class="file-icon" aria-hidden="true">PDF</span>PDF
-              </button>
-              <button class="md" data-demo="md" aria-pressed="false">
-                <span class="file-icon" aria-hidden="true">M↓</span>Markdown
-              </button>
-            </div>
-            <span class="privacy"><i></i><span id="runtime">正在初始化</span></span>
-          </div>
-          <div id="viewer"></div>
-          <p id="status" role="alert" hidden></p>
-          <div class="caption">
-            <span id="current" role="status"></span>
-            <a href="preview/index.html" target="_blank" rel="noopener"
-              >打开独立预览器<svg><use href="#arrow" /></svg
-            ></a>
           </div>
         </section>
         <section id="formats" class="section" aria-labelledby="formats-title">
@@ -369,6 +381,33 @@
                 ><span>≤ 2 MiB</span>
               </div>
             </article>
+            <article class="txt">
+              <h3><span class="file-icon" aria-hidden="true">T</span>纯文本</h3>
+              <p>按原样显示缩进和换行，查找文字并从上次的位置继续阅读。</p>
+              <div>
+                <a href="preview/index.html?demo=txt" target="_blank" rel="noopener"
+                  >TXT<svg><use href="#arrow" /></svg></a
+                ><span>≤ 2 MiB</span>
+              </div>
+            </article>
+            <article class="csv">
+              <h3><span class="file-icon" aria-hidden="true">C</span>CSV 表格</h3>
+              <p>滚动查看大表，按单元格查找，保留编号的前导零和字段内换行。</p>
+              <div>
+                <a href="preview/index.html?demo=csv" target="_blank" rel="noopener"
+                  >CSV<svg><use href="#arrow" /></svg></a
+                ><span>≤ 16 MiB</span>
+              </div>
+            </article>
+            <article class="image">
+              <h3><span class="file-icon" aria-hidden="true">图</span>图片</h3>
+              <p>缩放查看 PNG、JPEG、GIF、静态 WebP 和 BMP。动画 GIF 仅显示首帧。</p>
+              <div>
+                <a href="preview/index.html?demo=image" target="_blank" rel="noopener"
+                  >PNG<svg><use href="#arrow" /></svg></a
+                ><span>≤ 16 MiB</span>
+              </div>
+            </article>
           </div>
           <p class="limits">
             以上为默认单文件上限，页数、文字量和图片像素另有限制。只读预览不执行宏和公式，暂不支持加密文件。复杂排版、图表和字体可能与原文件有差异。
@@ -384,7 +423,10 @@
                 >，放到项目根目录，运行
                 <code>npm install ./open-doc-preview-{{version}}.tgz</code>。
               </li>
-              <li>把包内的 <code>web/</code> 目录部署到网站的 <code>/preview/</code> 路径。</li>
+              <li>
+                如果网站发布目录是 <code>dist/</code>，在构建后运行
+                <code>npm exec --offline -- odp-deploy dist/preview</code>。重复部署会保留已有配置。
+              </li>
               <li>
                 选择接入方式，将示例文件地址替换为你的文档地址。使用 JavaScript 时，为
                 <code>#preview</code> 容器设置高度。

@@ -606,6 +606,65 @@ tbody tr:hover {
 .bar {
   border-radius: 5px 5px 0 0;
 }
+.citations {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  padding: 0 20px;
+  background: var(--light);
+  border: 1px solid #cbd6e4;
+  border-top: none;
+  font-size: 13px;
+  color: var(--sub);
+}
+.citations button {
+  display: flex;
+  position: relative;
+  align-items: center;
+  gap: 6px;
+  padding-block: 11px;
+}
+.citations b {
+  color: var(--blue);
+  font-weight: 600;
+}
+.citations b::after {
+  content: ' ↗';
+  font-size: 12px;
+}
+@media (max-width: 880px) {
+  .citations {
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0 10px;
+  }
+  .citations button {
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 12px;
+    text-wrap: balance;
+  }
+}
+@media (max-width: 560px) {
+  .citations {
+    align-items: stretch;
+    font-size: 11px;
+    gap: 4px;
+    padding-inline: 4px;
+  }
+  .citations > span {
+    display: none;
+  }
+  .citations button {
+    font-size: inherit;
+    padding-block: 8px;
+    justify-content: space-between;
+  }
+  .citations b {
+    white-space: nowrap;
+  }
+}
 .demos {
   gap: 24px;
 }
@@ -651,6 +710,13 @@ tbody tr:hover {
 .pdf {
   --tint: #c23942;
 }
+.image {
+  --tint: #7350a1;
+}
+.csv {
+  --tint: #137574;
+}
+.txt,
 .md {
   --tint: #344964;
 }

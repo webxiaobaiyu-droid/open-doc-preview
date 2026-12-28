@@ -46,9 +46,13 @@ const samples: Record<string, [string, string]> = {
   ppt: ['preview/objects.pptx', '步道流量与图表.pptx'],
   pdf: ['preview/report.pdf', 'Open Doc Preview 技术概览.pdf'],
   md: ['preview/guide.md', '给网页加上文档预览.md'],
+  peak: ['preview/illustrated.docx', '滨河步道客流观察.docx'],
+  ferry: ['preview/slides.pptx', '滨河步道观察报告.pptx'],
+  sum: ['preview/sheet.xls', '滨河步道客流表.xls'],
 }
-const demos = document.querySelectorAll<HTMLButtonElement>('[data-demo]')
+const demos = document.querySelectorAll<HTMLButtonElement>('[data-demo], [data-cite]')
 const viewer = createViewer('#viewer', { baseUrl: 'preview/embed.html', title: 'ODP 文档预览' })
+let request = 0
 
 // 拖入 iframe 和在全屏工具栏打开文件也会触发 loaded。只在成功后更新选中状态。
 viewer.on('loaded', result => {
@@ -58,13 +62,15 @@ viewer.on('loaded', result => {
     result.format === 'pdf' ? 'PDF.js' : result.format === 'md' ? 'Markdown' : 'JavaScript'
   document.getElementById('runtime')!.textContent = engine + ' · 本地渲染'
   for (const button of demos) {
-    const sample = samples[button.dataset.demo ?? '']
+    const sample = samples[button.dataset.demo ?? button.dataset.cite ?? '']
     const selected = !!sample && sample[1] === name
     button.setAttribute('aria-pressed', String(selected))
   }
 })
 async function openFile(source: File | string) {
+  const task = ++request
   notice.hidden = true
+  let locating = false
   try {
     if (typeof source === 'string') {
       const sample = Object.hasOwn(samples, source) && samples[source]
@@ -73,20 +79,41 @@ async function openFile(source: File | string) {
       }
       const [url, fileName] = sample
       await viewer.open(url, { fileName })
+      if (task !== request) {
+        return
+      }
+      locating = true
+      if (source === 'sum') {
+        await viewer.goToCell('客流记录', 'E11')
+        if (task === request) {
+          current.textContent = fileName + ' · 客流记录!E11'
+        }
+      } else if (source === 'peak' || source === 'ferry') {
+        const match = await viewer.search(source === 'peak' ? '126 人次' : '72 人次走向轮渡站')
+        if (match.total !== 1) {
+          throw Error('未找到唯一出处')
+        }
+      }
     } else {
       demo.scrollIntoView({ block: 'start' })
       await viewer.open(source)
     }
   } catch (error) {
     // 文件错误由预览器原位显示，握手失败时才需要宿主提示。
-    if (error instanceof Error && error.name !== 'AbortError' && !viewer.element.isConnected) {
+    if (task !== request || (error instanceof Error && error.name === 'AbortError')) {
+      return
+    }
+    if (!viewer.element.isConnected) {
       notice.hidden = false
       notice.textContent = '预览器未能启动，请刷新页面重试。'
+    } else if (locating) {
+      notice.hidden = false
+      notice.textContent = '示例已打开，未能准确定位引用，请在文档内查找。'
     }
   }
 }
 for (const button of demos) {
-  button.onclick = () => openFile(button.dataset.demo!)
+  button.onclick = () => openFile(button.dataset.demo ?? button.dataset.cite!)
 }
 for (const id of ['open', 'choose']) {
   document.getElementById(id)!.onclick = () => file.click()
@@ -127,7 +154,8 @@ import 'open-doc-preview/style.css'
 const viewer = createViewer('#preview', {
   baseUrl: '/preview/index.html',
 })
-await viewer.open('/preview/sample.docx')
+await viewer.open('/preview/illustrated.docx')
+await viewer.search('126 人次')
 
 // 页面卸载时调用 viewer.destroy()`,
   react: `import { DocPreview } from 'open-doc-preview/react'

@@ -100,16 +100,46 @@ try {
     await frame.locator('#query').fill('雪峰')
     await frame.locator('#matchCount').filter({ hasText: '1 / 5' }).waitFor()
     await frame.locator('#query').press('Escape')
+    for (const [key, term, number] of [
+      ['peak', '126 人次', '2'],
+      ['ferry', '72 人次走向轮渡站', '3'],
+    ]) {
+      await page.click('[data-cite=' + key + ']')
+      await frame.locator('#matchCount').filter({ hasText: '1 / 1' }).waitFor()
+      await frame.locator('#paper[data-index="' + (Number(number) - 1) + '"]').waitFor()
+      assert.equal(await frame.locator('#query').inputValue(), term)
+      assert.equal(await frame.locator('#page').inputValue(), number)
+      assert.equal(await page.getAttribute('[data-cite=' + key + ']', 'aria-pressed'), 'true')
+    }
+    await page.click('[data-cite=sum]')
+    await frame.locator('#grid canvas[aria-label*="E11 8,482"]').waitFor()
+    assert.ok(await page.isHidden('#status'))
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    assert.match(await frame.locator('#help').textContent(), /上次保存/)
+    // 快速点击不同来源后，旧任务不能在新文档上继续定位。
+    await page.evaluate(() => {
+      document.querySelector('[data-cite=peak]').click()
+      document.querySelector('[data-cite=ferry]').click()
+    })
+    await name.filter({ hasText: '滨河步道观察报告' }).waitFor({ state: 'attached' })
+    await frame.locator('#matchCount').filter({ hasText: '1 / 1' }).waitFor()
+    assert.equal(await frame.locator('#query').inputValue(), '72 人次走向轮渡站')
     assert.deepEqual(await page.locator('#formats article div > span').allTextContents(), [
       '≤ 50 MiB',
       '≤ 16 MiB',
       '≤ 100 MiB',
       '≤ 100 MiB',
       '≤ 2 MiB',
+      '≤ 2 MiB',
+      '≤ 16 MiB',
+      '≤ 16 MiB',
     ])
     assert.match(await page.innerText('#formats'), /PDF/)
     assert.match(await page.innerText('#formats'), /Markdown/)
-    assert.match(await page.getAttribute('#file', 'accept'), /\.pdf,\.md,\.markdown/)
+    assert.match(
+      await page.getAttribute('#file', 'accept'),
+      /\.pdf,\.md,\.markdown,\.txt,\.csv,\.png,\.jpg,\.jpeg,\.gif,\.webp,\.bmp/,
+    )
     await page.click('[data-demo=pdf]')
     await name.filter({ hasText: '技术概览.pdf' }).waitFor({ state: 'attached' })
     await page.click('[data-demo=md]')
@@ -132,7 +162,21 @@ try {
     await page.click('[data-demo=word]')
     await frame.locator('#wordPages canvas').first().waitFor()
     const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('#open')])
-    await chooser.setFiles('web/sample.docx')
+    await chooser.setFiles('web/walk.txt')
+    await frame.locator('#plainText').filter({ hasText: '清晨巡查手记' }).waitFor()
+    for (const id of ['txt', 'csv', 'image']) {
+      assert.equal(
+        await page.locator('#formats [href="preview/index.html?demo=' + id + '"]').count(),
+        1,
+      )
+    }
+    await page.setInputFiles('#file', 'web/traffic.csv')
+    await frame.locator('#grid canvas[aria-label*="CSV A1 点位编号"]').waitFor()
+    await page.setInputFiles('#file', 'web/route.png')
+    await name.filter({ hasText: 'route.png' }).waitFor({ state: 'attached' })
+    assert.ok(await frame.locator('#find').isHidden())
+    assert.equal(await frame.locator('#total').textContent(), '1')
+    await page.setInputFiles('#file', 'web/sample.docx')
     await name.filter({ hasText: 'sample.docx' }).waitFor({ state: 'attached' })
     assert.match(await frame.locator('#pageText').textContent(), /清晨，沿河走进老城/)
     await page.setInputFiles('#file', {
@@ -205,6 +249,7 @@ try {
     )
     await page.click('.faq details:nth-child(2) summary')
     assert.ok(await page.isVisible('.faq details:nth-child(2) p'))
+    assert.match(await page.innerText('#integration'), /odp-deploy dist\/preview/)
     const [download] = await Promise.all([
       page.waitForEvent('download'),
       page.locator('a[download][href$=".tgz"]:visible').first().click(),
@@ -213,6 +258,9 @@ try {
     assert.ok(
       [
         'sdk/index.js',
+        'deploy.mjs',
+        'api/' + report.version + '.md',
+        'examples/integration/preview.config.json',
         'web/index.html',
         'web/config.json',
         'web/app.js',
@@ -220,6 +268,12 @@ try {
         'web/pdf-assets/wasm/openjpeg.wasm',
         'web/pdf.worker.js',
         'web/marked.js',
+        'web/plain-text.js',
+        'web/csv.js',
+        'web/image.js',
+        'web/walk.txt',
+        'web/traffic.csv',
+        'web/route.png',
         'web/markdown.js',
         'web/markdown-worker.js',
         'web/markdown-search.js',
