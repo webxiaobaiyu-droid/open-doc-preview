@@ -1,0 +1,7 @@
+{
+  "parentOrigins": ["self"],
+  "publicFileOrigins": ["self"],
+  "showDemos": false,
+  "pageGap": 16,
+  "limits": { "maxPages": 100, "fileLimitsMiB": { "docx": 25, "pdf": 40 } }
+}

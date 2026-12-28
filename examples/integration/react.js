@@ -36,7 +36,7 @@ export function mount(container, initial) {
     root.render(
       h(DocPreview, {
         ref,
-        style: { height: '80vh' },
+        style: { height: '100%' },
         ...options,
         renderToolbar: customToolbar ? renderToolbar : undefined,
       }),

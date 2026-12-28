@@ -32,7 +32,7 @@ export function mount(container, initial = {}) {
         const { customToolbar, ...options } = props.value
         return h(
           DocPreview,
-          { ref, style: { height: '80vh' }, ...options },
+          { ref, style: { height: '100%' }, ...options },
           customToolbar ? { toolbar } : {},
         )
       }

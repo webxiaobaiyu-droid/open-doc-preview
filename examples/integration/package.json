@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node build.mjs",
+    "build": "odp-deploy dist/preview --config preview.config.json && node build.mjs",
     "start": "npm run build && python3 -m http.server 4174 --bind 127.0.0.1 --directory dist"
   },
   "devDependencies": {

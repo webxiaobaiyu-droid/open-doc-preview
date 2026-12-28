@@ -55,6 +55,7 @@ jobs:
       - run: npm run test:unit
       - run: node tests/browser.mjs
       - run: npm run test:sdk
+      - run: npm run test:consumers
       - run: npm run test:site
       - run: BROWSER_CHANNEL=webkit node tests/site.mjs
       - run: BROWSER_CHANNEL=firefox npm run test:portable

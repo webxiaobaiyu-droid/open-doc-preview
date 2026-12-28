@@ -13,6 +13,9 @@ const fixtures = {
   ...officeFiles,
   pdf: ['report.pdf', 'Open Doc Preview', 3],
   md: ['guide.md', '给网页加上文档预览'],
+  txt: ['walk.txt', '清晨巡查手记'],
+  csv: ['traffic.csv', 'CSV', 1],
+  png: ['route.png', '', 1],
 }
 
 // 独立目录不继承仓库的 node_modules。浏览器只能访问消费方部署的 dist。
@@ -65,7 +68,8 @@ try {
   )
   assert.ok(!existsSync(join(installed, 'src')))
   for (const file of readdirSync(examples).filter(path => /\.(html|js|mjs|ts|json)$/.test(path))) {
-    copyFileSync(join(examples, file), join(root, file))
+    const source = file === 'package-lock.json' ? examples : join(installed, examples)
+    copyFileSync(join(source, file), join(root, file))
   }
   run('npm', 'ci', '--prefer-offline', '--ignore-scripts', '--no-audit', '--no-fund')
   run('npm', ...install)
@@ -77,7 +81,7 @@ try {
     'consumer-react.ts',
     'consumer-vue.ts',
   )
-  run(process.execPath, 'build.mjs')
+  run('npm', 'run', 'build')
   console.log('[通过] 本地安装、无 DOM 导入、可选依赖、严格类型检查和示例构建')
   if (process.argv.includes('--serve')) {
     run('python3', '-m', 'http.server', '4174', '--bind', '127.0.0.1', '--directory', 'dist')
@@ -95,11 +99,15 @@ try {
     for (const mode of ['basic', 'react', 'vue']) {
       await page.goto(origin + '/?mode=' + mode)
       await page.locator('output').filter({ hasText: 'DOCX' }).waitFor()
+      await checkConfiguration(page)
       await page.click('#switch')
       await page.locator('output').filter({ hasText: 'DOC ·' }).waitFor()
       for (const [file, status] of [
         ['report.pdf', 'PDF · 3 页'],
         ['guide.md', 'Markdown · 连续阅读'],
+        ['walk.txt', 'TXT · 连续阅读'],
+        ['traffic.csv', 'CSV · 1 张工作表'],
+        ['route.png', 'PNG · 1 页'],
       ]) {
         await page.setInputFiles('#file', join(dist, 'preview', file))
         await page.locator('output').filter({ hasText: status }).waitFor()
@@ -112,6 +120,15 @@ try {
     await iframeFile.setInputFiles(join(dist, 'preview', 'guide.md'))
     await page.locator('output').filter({ hasText: 'Markdown · 连续阅读' }).waitFor()
     assert.ok(await page.isDisabled('#next'))
+    for (const [file, status] of [
+      ['walk.txt', 'TXT · 连续阅读'],
+      ['traffic.csv', '1 张工作表'],
+      ['route.png', '1 / 1'],
+    ]) {
+      await iframeFile.setInputFiles(join(dist, 'preview', file))
+      await page.locator('output').filter({ hasText: status }).waitFor()
+      assert.ok(await page.isDisabled('#next'))
+    }
     await iframeFile.setInputFiles(join(dist, 'preview', 'report.pdf'))
     await page.click('#next')
     await page.waitForFunction(() => document.querySelector('output').textContent === '2 / 3')
@@ -150,7 +167,11 @@ try {
         await page.goto(origin + '/iframe.html')
         await page.evaluate(testConsumer, { mode, fixtures })
       }
-      console.log('[通过]', native ? mode + ' 模拟通道' : mode, '八格式内容、绘制、导航及异常恢复')
+      console.log(
+        '[通过]',
+        native ? mode + ' 模拟通道' : mode,
+        '十一种格式的内容、绘制、导航及异常恢复',
+      )
     }
     assert.deepEqual(errors, [])
   }
@@ -161,6 +182,46 @@ try {
   server?.close()
   server?.closeAllConnections()
   rmSync(root, { recursive: true, force: true })
+}
+
+async function checkConfiguration(page) {
+  const frame = page.frameLocator('#host iframe')
+  assert.ok(await frame.locator('.demos').isHidden())
+  await frame.locator('#next').click()
+  await page.selectOption('select[name=zoom]', '125')
+  await frame.locator('#zoom').filter({ hasText: '125%' }).waitFor()
+  await page.uncheck('[name=continuous]')
+  await page.check('[name=sidebar]')
+  await frame.locator('aside').waitFor()
+  assert.equal(await frame.locator('#page').inputValue(), '2')
+  await page.uncheck('[name=toolbar]')
+  await frame.locator('nav').waitFor({ state: 'hidden' })
+  await page.check('[name=limits]')
+  await page.click('summary')
+  const options = JSON.parse(await page.textContent('pre'))
+  assert.deepEqual(options, {
+    baseUrl: './preview/index.html',
+    zoom: 125,
+    toolbar: false,
+    sidebar: true,
+    continuous: false,
+    limits: { allowedFormats: ['docx'] },
+  })
+  await page.setInputFiles('#file', 'web/guide.md')
+  await page.locator('output').filter({ hasText: 'UNSUPPORTED_FORMAT' }).waitFor()
+  assert.equal(await frame.locator('#page').inputValue(), '2')
+  await page.click('#resetOptions')
+  await frame.locator('nav').waitFor()
+  await frame.locator('aside').waitFor({ state: 'hidden' })
+  assert.equal(JSON.parse(await page.textContent('pre')).limits, undefined)
+  await page.click('#bytes')
+  await frame
+    .locator('#filename')
+    .filter({ hasText: '宿主下载.docx' })
+    .waitFor({ state: 'attached' })
+  await page.setViewportSize({ width: 360, height: 780 })
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await page.setViewportSize({ width: 1280, height: 720 })
 }
 
 // 从本地安装包复制的子路径直接打开，避免在开发服务器上遗漏相对引用或样例文件。
@@ -186,6 +247,9 @@ async function checkDemos(page, origin) {
     'curve',
     'pdf',
     'md',
+    'txt',
+    'csv',
+    'image',
   ]
   for (const name of demos) {
     await page.goto(base + 'index.html?demo=' + name)
@@ -194,6 +258,9 @@ async function checkDemos(page, origin) {
       .waitFor({ state: 'attached', timeout: 5000 })
     await page.waitForFunction(
       demo => {
+        if (demo === 'txt') {
+          return !!document.querySelector('#plainText')?.clientHeight
+        }
         if (demo === 'md') {
           return !!document.querySelector('#markdown h1')?.clientHeight
         }
@@ -322,8 +389,15 @@ async function testConsumer({ mode, fixtures }) {
   check(previous.code === 'UNSUPPORTED_FORMAT', '错误码')
   for (const [format, [name, title, count]] of Object.entries(fixtures)) {
     const result = await open(name)
-    const sheet = format.startsWith('xls')
+    const sheet = format.startsWith('xls') || format === 'csv'
     check(result.format === format && result.engine === 'js', '内核 ' + format)
+    if (format === 'txt') {
+      check(
+        !result.pages && !result.sheets && query('#plainText')?.textContent.includes(title),
+        'TXT 正文',
+      )
+      continue
+    }
     if (format === 'md') {
       check(result.pages === undefined && result.sheets === undefined, 'Markdown 不分页')
       check(query('#markdown h1')?.textContent === title, 'Markdown 标题')
@@ -351,6 +425,15 @@ async function testConsumer({ mode, fixtures }) {
       const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data
       return pixels.some((v, i) => i % 4 === 0 && v < 180 && pixels[i + 3] > 0)
     }, '画布 ' + format)
+    if (count === 1) {
+      check(
+        sheet
+          ? query('#sheetTabs button').textContent === 'CSV'
+          : query('#find').hidden && query('#total').textContent === '1',
+        '单表或单张图片',
+      )
+      continue
+    }
     const type = sheet ? 'selectSheet' : 'nextPage'
     if (direct) {
       check(!(await command(type)).error, '导航')

@@ -1,6 +1,20 @@
 {
   "name": "open-doc-preview",
   "version": "0.1.0",
+  "description": "在浏览器中本地预览 Office、PDF、Markdown、TXT、CSV 和图片，支持 JavaScript、React、Vue 和 iframe。",
+  "keywords": [
+    "document-viewer",
+    "docx",
+    "xlsx",
+    "pptx",
+    "pdf",
+    "markdown",
+    "txt",
+    "csv",
+    "image-viewer",
+    "react",
+    "vue"
+  ],
   "homepage": "https://webxiaobaiyu-droid.github.io/open-doc-preview/",
   "private": true,
   "packageManager": "npm@10.9.8",
@@ -12,6 +26,10 @@
     "url": "https://github.com/webxiaobaiyu-droid/open-doc-preview/issues"
   },
   "type": "module",
+  "types": "./sdk/index.d.ts",
+  "bin": {
+    "odp-deploy": "deploy.mjs"
+  },
   "scripts": {
     "dev": "python3 -m http.server 4173 --bind 127.0.0.1 --directory web",
     "build:site": "npm run build && node build-site.mjs",
@@ -30,8 +48,9 @@
     "check": "npm run format:check && npm run lint && npm run typecheck",
     "predev": "npm run build",
     "pretest": "npm run build",
-    "pack:check": "npm pack --dry-run",
+    "pack:check": "npm run build && node tests/pack.mjs",
     "prepack": "npm run build",
+    "test:consumers": "npm run pack:check && node tests/consumers.mjs",
     "test:sdk": "node tests/sdk.mjs && node tests/sdk-browser.mjs && node examples/integration/mobile/uni-app/check.mjs",
     "dev:sdk": "node tests/sdk.mjs --serve",
     "typecheck": "tsc --noEmit"
@@ -69,6 +88,8 @@
     "./web/*": "./web/*"
   },
   "files": [
+    "deploy.mjs",
+    "api/*.md",
     "sdk",
     "packages",
     "web",
@@ -79,6 +100,7 @@
     "examples/integration/*.ts",
     "examples/integration/*.md",
     "examples/integration/package.json",
+    "examples/integration/preview.config.json",
     "examples/integration/mobile/README.md",
     "examples/integration/mobile/android/*.gradle",
     "examples/integration/mobile/android/gradle.properties",

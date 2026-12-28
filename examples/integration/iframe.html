@@ -32,8 +32,9 @@
       if (type === 'loaded') {
         next.disabled = !detail.pages || detail.pages === 1
         if (!detail.pages) {
-          status.textContent =
-            detail.format === 'md' ? 'Markdown · 连续阅读' : detail.sheets.length + ' 张工作表'
+          status.textContent = detail.sheets
+            ? detail.sheets.length + ' 张工作表'
+            : (detail.format === 'md' ? 'Markdown' : detail.format.toUpperCase()) + ' · 连续阅读'
         }
       }
       if (type === 'pageChange') {

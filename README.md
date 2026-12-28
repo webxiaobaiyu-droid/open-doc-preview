@@ -1,8 +1,8 @@
 # Open Doc Preview · 开源文档预览
 
-Open Doc Preview 在浏览器中只读预览 **Word（DOCX、DOC）、Excel（XLSX、XLS）、PowerPoint（PPTX、PPT）、PDF 和 Markdown（MD、MARKDOWN）**。本地文件不会上传，无需安装 Office 或 WPS。默认情况下，PowerPoint 和 PDF 单文件最大 **100 MiB**，Word 为 **50 MiB**，Excel 为 **16 MiB**，Markdown 为 **2 MiB**。
+Open Doc Preview 在浏览器中只读预览 **Word（DOCX、DOC）、Excel（XLSX、XLS）、PowerPoint（PPTX、PPT）、PDF、Markdown（MD、MARKDOWN）、TXT、CSV 和常用图片**。本地文件不会上传，无需安装 Office 或 WPS。默认情况下，PowerPoint 和 PDF 单文件最大 **100 MiB**，Word 为 **50 MiB**，Excel、CSV 和图片为 **16 MiB**，Markdown 和 TXT 为 **2 MiB**。
 
-[官方网站](https://webxiaobaiyu-droid.github.io/open-doc-preview/) · [在线预览](https://webxiaobaiyu-droid.github.io/open-doc-preview/preview/)
+[官方网站](https://webxiaobaiyu-droid.github.io/open-doc-preview/) · [在线预览](https://webxiaobaiyu-droid.github.io/open-doc-preview/preview/) · [API 0.1.0](api/0.1.0.md) · [产品路线图](ROADMAP.md)
 
 ## 本地运行
 
@@ -15,13 +15,54 @@ npm run dev
 
 访问 [http://127.0.0.1:4173](http://127.0.0.1:4173)，点击「打开文件」或直接把文件拖入页面。阅读区随窗口高度调整。打开下一份文件时可按 Esc 取消。读取失败会保留上次成功打开的文档。
 
-Word（DOC、DOCX）可用滚轮、触控板或触屏连续跨页阅读。工具栏页码和选中的缩略图会跟随阅读位置。点击缩略图、输入页码、按左右方向键或使用翻页按钮都能跳页。适宽时横竖页分别缩放。PowerPoint 保持单张幻灯片翻页，Excel 可切换工作表、拖动网格并缩放。
+Word（DOC、DOCX）可用滚轮、触控板或触屏连续跨页阅读。工具栏页码和选中的缩略图会跟随阅读位置。点击缩略图、输入页码、按左右方向键或使用翻页按钮都能跳页。适宽时横竖页分别缩放。PowerPoint 和 PDF 也可连续滚动或切换到单页模式，Excel 可切换工作表、拖动网格并缩放。
+
+### 附件预览
+
+在「更多」里打开[巡查手记](http://127.0.0.1:4173/?demo=txt)、[客流记录](http://127.0.0.1:4173/?demo=csv)或[路线图](http://127.0.0.1:4173/?demo=image)。也可以一次拖入三份文件，分标签切换。
+
+- **TXT** 保留缩进、空行和制表符，长行随窗口折行。可选取文字、查找、缩放和续读。HTML 标签、链接和 Markdown 标记按原文显示。
+- **CSV** 在名为 `CSV` 的单张工作表中打开。查找「轮渡站」可定位到 B4。双引号内允许逗号和换行，两个连续的双引号表示一个引号。编号、日期和形似公式的值都按文本显示。选中被裁切的格子可看完整值，复制规则与 [Excel 区域复制](#excel-区域复制)相同。
+- **图片** 支持 PNG、JPG/JPEG、GIF、静态 WebP 和常见 BMP。按单页显示，可适宽、缩放和查看缩略图。动画 GIF 显示首帧，动画 PNG 显示静态图，图片不提供文字查找。
+
+TXT 和 CSV 优先使用 UTF-8，也支持带 BOM 的 UTF-16LE/BE。无 BOM 且 UTF-8 解码失败时尝试 GB18030 并提示。编码无法唯一判断时建议将原件另存为 UTF-8。CRLF 和 CR 统一按 LF 处理。文件为空、编码标记与内容不符或含非法控制字符时，保留上一份文档。
+
+### 暗色阅读
+
+点「打开文件」旁的月亮图标切换到暗色，点太阳图标恢复浅色。切换时保留阅读位置和缩放，同一预览页中换文件也会沿用当前主题。刷新后恢复浅色。
+
+TXT、纯文字页和不含绘图的工作表使用深色底，Markdown 的正文、表格和代码块也会换色。PDF、含图片或图形的页面以及带绘图的工作表会整体降低亮度，避免照片反色。暗色效果只用于屏幕，Word 打印仍使用原色。
+
+### Word 标题大纲
+
+打开默认的《城市漫步手记》，在左侧从「缩略图」切到「大纲」，选择「旧书店的地图」即可跳到第二页的对应段落。按上下方向键移动焦点，按 Enter 跳转，点「返回原位置」回到刚才读的地方。手机上先点工具栏最左侧的侧栏按钮，选中标题后侧栏会自动收起。
+
+大纲按正文的 1 至 9 级标题和实际排版页码生成，每组最多 60 条。支持段落大纲级别和标题样式继承，同名标题可分别定位。仅加粗或放大字号的文字、表格内部段落和页眉页脚不会加入大纲。没有标题时只显示缩略图。
 
 Word 正文可跨行、跨页拖选和复制。点击带下划线的目录项或内部链接，也可以用 Tab 选中后按 Enter，跳到文内书签。用「返回原位置」回到跳转前的阅读位置。桌面端点击打印按钮或在预览区按 Ctrl / ⌘ + P，等待图片就绪后按原页序和方向打印。打印页使用独立位图，长文档会降低分辨率。浏览器菜单直接打印只能使用已经解码的图片。
 
-[PDF 示例](https://webxiaobaiyu-droid.github.io/open-doc-preview/preview/?demo=pdf)支持连续滚动、单页阅读、缩略图和文字查找。[Markdown 示例](https://webxiaobaiyu-droid.github.io/open-doc-preview/preview/?demo=md)可通过标题目录和文内链接跳转，支持同段跨样式查找。工作表中的数字会在窄列内适度压缩，过窄时显示 `###`，选中单元格可查看完整显示值。
+### Excel 区域复制
 
-按 Ctrl / ⌘ + F 查找，Enter 跳到下一处，Shift + Enter 回到上一处，Esc 关闭。Word 和演示可跨行、跨页匹配正文。Excel 按可见工作表的行列顺序查找显示值，自动切表、定位并高亮当前单元格。查找栏会显示表名、地址和序号。合并区域和同一格内的多次命中均只计一次，隐藏行列、隐藏表和公式源码不参与查找。
+打开 XLS 或 XLSX，选中一个单元格即可复制。要复制矩形区域，先选起点，再按住 Shift 点击终点，或用 Shift + 方向键调整范围。触屏上先点起点，点「扩选」，再点终点。网格左下角显示选区地址，按 Esc 可收回到终点单元格。
+
+点「复制」，或在网格中按 Ctrl / ⌘ + C。粘贴到电子表格时，列以制表符分隔，行以换行分隔。浏览器无法写入剪贴板时，可从弹窗中手动复制。
+
+- 日期、百分比和数值按显示格式复制。列宽不足而显示 `###` 时，选中该格即可查看并复制完整显示值。公式只复制上次保存的结果，形似公式的文本会加前导单引号，带正负号的普通数字除外。
+- 复制时跳过隐藏行列。合并格的值只写一次，其余位置留空。单次可复制的选区最多 10,000 格（含隐藏行列），复制文本最多 100 万个 UTF-16 码元，含分隔符和转义字符。
+
+### 查找与定位
+
+[PDF 示例](https://webxiaobaiyu-droid.github.io/open-doc-preview/preview/?demo=pdf)支持连续滚动、单页阅读、缩略图和文字查找。[Markdown 示例](https://webxiaobaiyu-droid.github.io/open-doc-preview/preview/?demo=md)可通过标题目录和文内链接跳转，支持同段跨样式查找。
+
+按 Ctrl / ⌘ + F 查找，点击查找栏的列表图标可查看命中处的上下文，点击任一结果定位。列表每组显示 30 条。Enter 跳到下一处，Shift + Enter 回到上一处，Esc 关闭。Word 和演示可跨行、跨页匹配正文。Excel 按可见工作表的行列顺序查找显示值，自动切表、定位并高亮当前单元格。合并区域和同一格内的多次命中均只计一次，隐藏行列、隐藏表和公式源码不参与查找。
+
+### 多文件标签与续读
+
+在独立预览页一次选择或拖入多份本地文件，即可分标签阅读。先打开第一份，其他文件在选中时读取。标签栏出现后可以继续添加文件，最多 8 个，文件合计不超过 200 MiB。点标签切换，或按左右方向键移动焦点后按 Enter 打开。点 × 或按 Delete 关闭标签。切换失败会保留当前正文。iframe、SDK 和原生通道沿用单文档打开流程。
+
+切回标签会重新解析文件，恢复页码和页内位置、工作表和选区或 Markdown、TXT 阅读进度，以及缩放。后台标签只保留浏览器提供的文件引用。单独打开的文件也可以重新选择后续读。最近 20 份阅读位置按文件名、大小和最后修改时间匹配，只留在当前页面的内存中。刷新页面会清除标签和记录。
+
+### 内置示例
 
 首次打开时，页面会加载由 [示例源码](examples/sample.mjs) 生成的三页中文文档。它与本地选择的 DOCX 使用相同的解析、排版和绘制流程。使用左右方向键可以翻页，点击缩放百分比恢复至 100%。
 
@@ -31,23 +72,51 @@ Word 正文可跨行、跨页拖选和复制。点击带下划线的目录项或
 
 ### JavaScript、TypeScript 和框架接入
 
-运行 `npm run dev:sdk`，打开[跨端接入示例](http://127.0.0.1:4174/)。命令会将本地 `npm pack` 生成的安装包放进临时消费项目，运行 JavaScript、Vue、React 和 iframe 示例。初次安装示例依赖需要网络或 npm 缓存。
+在仓库执行 `npm run dev:sdk`，打开[可运行的接入示例](http://127.0.0.1:4174/)。在 JavaScript、React 或 Vue 下调整缩放、工具栏和允许格式，展开“查看当前实例配置”即可取得选项。也可试用宿主下载、本地文件和 iframe。首次运行需联网安装示例依赖或有对应的 npm 缓存。
 
-在仓库中执行 `npm pack`，在业务项目安装生成的 `open-doc-preview-0.1.0.tgz`，将 `node_modules/open-doc-preview/web/` 整目录部署到 `/preview/`。包仅供本地安装，未对外发布。宿主提供有高度的 `#preview` 容器。
+接入自己的项目时，在仓库执行 `npm run pack:check`，把 `target/package/open-doc-preview-0.1.0.tgz` 复制到业务项目根目录，再执行以下命令。也可继续用 `npm pack` 生成本地包。目前没有发布到 npm。
+
+```sh
+npm install ./open-doc-preview-0.1.0.tgz
+npm exec --offline -- odp-deploy dist/preview
+```
+
+假定静态服务以 `dist/` 为根目录。要随业务构建自动部署，在 `package.json` 的 `scripts` 里加入 `"postbuild": "odp-deploy dist/preview"`。重复部署保留现有 `config.json`。若构建会清空输出目录，请用 [`--config` 指定源码中的配置文件](examples/integration/configuration.md#自动部署静态资源)。按原方式完整复制包内 `web/` 也可以。
+
+为宿主容器设置高度，例如 `<div id="preview" style="height:80vh"></div>`。以下写法适用于站点首页及带末尾斜杠的子目录首页。使用前端路由时请[指定部署前缀](examples/integration/configuration.md#自动部署静态资源)。
 
 ```js
 import { createViewer } from 'open-doc-preview'
 import 'open-doc-preview/style.css'
 
-const viewer = createViewer('#preview', { baseUrl: '/preview/index.html' })
-await viewer.open('/preview/sample.docx')
+const viewer = createViewer('#preview', { baseUrl: './preview/index.html' })
+await viewer.open('./preview/sample.docx')
 await viewer.nextPage()
 // 页面卸载时调用 viewer.destroy()
 ```
 
-TypeScript 项目沿用相同的导入方式。安装包自带类型声明，`viewer.on` 会根据事件名推断回调参数。判断 `result.format` 后，Excel 可直接读取 `result.sheets`，Word、PowerPoint 和 PDF 可读取 `result.pages`。Markdown 统一返回 `format: 'md'`，无页数或表名。参见 [SDK 类型定义](src/sdk/index.ts)。
+TypeScript 项目沿用相同的导入方式。安装包自带类型声明，`viewer.on` 会根据事件名推断回调参数。Excel 和 CSV 返回 `result.sheets`，Word、PowerPoint、PDF 和图片返回 `result.pages`，Markdown 和 TXT 均无页数或表名。旧接入若在兜底分支直接读取页码，请先判断 `result.pages !== undefined`。接口、错误码与升级步骤见 [API 0.1.0](api/0.1.0.md)，私有文件见[鉴权示例](examples/integration/configuration.md#私有文件)。
 
 每个实例使用独立 iframe。支持 File、Blob、ArrayBuffer、字节视图、HTTP(S) URL、请求头、超时、取消、翻页、切表、缩放和界面配置。框架组件从 `open-doc-preview/vue` 或 `open-doc-preview/react` 按需导入。[移动端示例与真机验收表](examples/integration/mobile/README.md)覆盖 Android、iOS、Flutter 和 uni-app，四端真机均待验证。
+
+### 从引用跳到原文
+
+文档打开后，用 `viewer.search(词语, 序号)` 跳到指定命中并高亮。序号从 1 开始，缺省为第一处。有重复命中时，可根据返回的 `total` 判断是否需要让用户确认。没有命中时，默认调用返回 `{ current: 0, total: 0 }`。序号越界时返回 `MATCH_OUT_OF_RANGE`，空字符串清除搜索。
+
+```js
+const options = { documentId: 'report-2026-v3' }
+await viewer.open('./preview/illustrated.docx', options)
+const match = await viewer.search('126 人次')
+const saved = await viewer.getPosition()
+
+await viewer.open('./preview/sheet.xls')
+await viewer.goToCell('客流记录', 'E11')
+
+await viewer.open('./preview/illustrated.docx', options)
+await viewer.restorePosition(saved)
+```
+
+阅读位置可序列化为 JSON。跨次打开需提供相同的 `documentId`，且应在文件修订后更新标识。省略标识时，位置只可恢复到本次已打开的文件。文档版本不一致时返回 `POSITION_MISMATCH`。预览器不会把搜索词或版本标识写进 URL。可以在本地官网「核对原文」体验 Word、PowerPoint 与 Excel 的定位效果。接口边界见[接入指南](examples/integration/configuration.md#查找定位与恢复阅读)。
 
 ### 部署静态网页
 
@@ -55,13 +124,13 @@ TypeScript 项目沿用相同的导入方式。安装包自带类型声明，`vi
 
 Flutter 和 uni-app 的 WebView 接入说明在 `examples/integration/`。Android 与 iOS 真机文件选择、后台恢复、横竖屏及内存表现尚未验收。
 
-PDF 与 Markdown 的 Worker、字体、字符映射和模块须与预览页一同部署。运行 `npm run dev:site` 可在[本地官网](http://127.0.0.1:4175/)试用五类文档和下载本地 SDK 压缩包。`npm run build:site` 生成 `target/site/`，支持整目录部署至静态子路径。
+PDF 与 Markdown 的 Worker、字体、字符映射和模块须与预览页一同部署。运行 `npm run dev:site` 可在[本地官网](http://127.0.0.1:4175/)试用文档和附件和下载本地 SDK 压缩包。`npm run build:site` 生成 `target/site/`，支持整目录部署至静态子路径。
 
 ### 连续阅读与服务器配置
 
-Word、PDF 和 PowerPoint 默认支持向下滚动阅读后续页面，按视口绘制并回收离屏画布。Excel 保留工作表内滚动，Markdown 使用连续长文视图。当前版本仍会读取完整文件。
+Word、PDF 和 PowerPoint 默认支持向下滚动阅读后续页面，按视口绘制并回收离屏画布。Excel 和 CSV 在表内滚动，Markdown 和 TXT 使用连续长文视图。当前版本仍会读取完整文件。
 
-在部署目录修改 [config.json](web/config.json)，刷新预览页即可调整文件大小、允许格式、页数、文字量、图片预算、界面和超时。SDK、React、Vue、iframe 及原生通道可传入同名选项，内容上限只能在部署范围内进一步收紧。完整字段、配置优先级和示例见[部署与配置指南](examples/integration/configuration.md)。
+在部署目录修改 [config.json](web/config.json)，刷新预览页即可调整文件大小、允许格式、页数、文字量、图片预算、界面和超时。SDK、React、Vue、iframe 及原生通道可传入同名选项，内容上限只能在部署范围内进一步收紧。重复部署会保留旧配置，若 `limits.allowedFormats` 已明确列出旧格式，请按需要加入 `txt`、`csv`、`png`、`jpg`、`gif`、`webp`、`bmp`。完整字段、配置优先级和示例见[部署与配置指南](examples/integration/configuration.md)。
 
 ```js
 const viewer = createViewer('#preview', { continuous: true, pageGap: 16, preloadPx: 160 })
@@ -69,23 +138,16 @@ await viewer.open('/files/report.pdf', { limits: { fileLimitsMiB: { pdf: 40 } } 
 await viewer.setOptions({ continuous: false }) // 切换到单页模式
 ```
 
-### 可选的 Rust 排版内核
+### 排版和 PDF 资源
 
-未安装 Rust 或 WebAssembly 编译目标时，项目使用 JavaScript 排版。若已通过 rustup 安装 Rust，可执行以下命令启用 Rust 内核。
+Word 和 PowerPoint 的排版代码随预览器一起构建，浏览器直接运行编译后的 JavaScript。旧配置中的 `engineWaitMs` 仍可保留，打开文档时会忽略这个选项。
 
-```sh
-rustup target add wasm32-unknown-unknown
-npm run dev
-```
-
-Word 与 PowerPoint 打开时按需加载 `layout.wasm`。每次打开默认最多等待 500 ms，之后使用 JS 排版。迟到的内核可供后续文档使用。Excel、PDF 和 Markdown 跳过该请求。
-
-启动时会自动构建项目。修改 Rust 代码后，重新执行 `npm run build` 并刷新页面。
+PDF.js 会按需加载图像解码和色彩转换等 WebAssembly 模块。请完整部署 `web/pdf-assets/`，确保服务器以 `application/wasm` 返回 `.wasm` 文件。
 
 ## 工作原理
 
 1. [文件入口](src/web/formats.ts)在读取前按扩展名检查大小，按需加载解析器。DOCX、XLSX、PPTX 由 fflate 解压指定部件，DOC、XLS、PPT 由[复合文档读取器](src/web/cfb.ts)提取根目录下的二进制流。解析器复查大小和内容结构。
-2. [文字度量](src/web/text-metrics.ts)使用浏览器字体，Word 正文和幻灯片文字共用 [Rust/WASM 内核](crates/layout/src/lib.rs)或 [JS 回退](src/web/flow.ts)断行。Word 按纸张和段落分页，幻灯片保留固定画布，工作表使用独立的 [JS 网格](src/web/grid.ts)。
+2. [文字度量](src/web/text-metrics.ts)使用浏览器字体，Word 正文和幻灯片文字共用 [TypeScript 排版模块](src/web/flow.ts)断行。Word 按纸张和段落分页，幻灯片保留固定画布，工作表使用独立的 [JS 网格](src/web/grid.ts)。
 3. [分页阅读区](src/web/page-view.ts)按各页尺寸计算完整滚动范围，仅为可见页和附近页面分配 Canvas 2D 画布，离屏后回收。全文分页结果保留用于跳页和查找。缩略图按侧栏可见范围绘制。多页文件有四张以上图片或单张图片数据达到 8 MiB 时，优先解码首页，随后按可见区域加载并释放离屏位图。切换文档会中止读取、废弃旧任务并释放旧图。
 
 ## 当前能力与限制
@@ -100,65 +162,67 @@ Word 与 PowerPoint 打开时按需加载 `layout.wasm`。每次打开默认最�
 | [PPT](src/web/ppt.ts) | PowerPoint 97–2003 的当前保存版本、正文、大纲引用、内嵌 PNG/JPEG、纯图片页、基础图形、组内定位、旋转和叠放 | 按文本框近似排字，省略备注、母版装饰与动画。WMF/EMF 图片和复杂图形可能缺失 |
 | [PDF](src/web/pdf.ts) | 分页、缩略图、缩放、中文和旋转文字查找、扫描图像 | 无 OCR，文字定位依赖字体和字符映射。密码保护文件仅提示，禁用批注、表单、附件及外部链接交互 |
 | [Markdown](src/web/markdown.ts) | UTF-8、标题目录、强调、引用、列表、任务框、表格、代码、文内跳转 | 原始 HTML 显示为文本，图片仅展示替代文字，外链不访问。按正文宽度重排，无固定页码 |
+| [TXT](src/web/plain-text.ts) | 原文、自动折行、选取、查找和续读 | 无标题目录，无固定页码 |
+| [CSV](src/web/csv.ts) | 逗号分隔、引号转义、跨行字段、不等长记录、虚拟滚动、查找与复制 | 不推断类型或分隔符，不计算公式。分号和制表符视为字段内容 |
+| [图片](src/web/image.ts) | PNG、JPEG、GIF、静态 WebP、BMP | 依赖浏览器解码。BMP 支持常见 Windows RGB 和位域格式。不支持 SVG、动画播放或 OCR |
 
 不执行宏、脚本和公式，不访问文档里的外部地址。Office 不支持加密文件、改后缀的 HTML 或旧式 XML。预览用于阅读，复杂文件请用原编辑器核对。
 
 ### 默认容量保护
 
-- PPT、PPTX、PDF 单文件最大 104,857,600 字节，DOCX、DOC 为 52,428,800 字节，XLSX、XLS 为 16,777,216 字节，Markdown 为 2,097,152 字节。等于上限可打开，超过 1 字节即返回 `FILE_TOO_LARGE`。界面沿用 MB 标签，按二进制 MiB 计量。通过大小检查后还会分别检查解压量、内容和绘制规模。
+- PPT、PPTX、PDF 单文件最大 104,857,600 字节，DOCX、DOC 为 52,428,800 字节，XLSX、XLS、CSV 和独立图片为 16,777,216 字节，Markdown 和 TXT 为 2,097,152 字节。等于上限可读入，超过 1 字节即返回 `FILE_TOO_LARGE`。界面沿用 MB 标签，按二进制 MiB 计量。通过大小检查后还会分别检查解压量、内容和绘制规模。
 - Word 和 PowerPoint 上限为 15 万个排版字素、300 页。DOCX 正文与样式 XML 解压后分别限 4、2 MiB，PNG/JPEG 合计限 50 MiB。PPTX 单个 XML 限 2 MiB，XML 合计 12 MiB，PNG/JPEG 解压合计 100 MiB，超出时跳过后续图片并提示。PPT 和 PPTX 各限 1,000 张图片。
 - PDF 最多 300 页、15 万个 UTF-16 码元，按 96 dpi 换算每边不超过 32,768 CSS 像素，单张图像限 3,200 万像素。Markdown 最多 5 万节点，嵌套深度上限 64，Worker 解析限时 15 秒。
+- TXT 最多 15 万个 UTF-16 码元。CSV 最多 15 万个字段（含空字段），单条记录最多 16,384 列，单格最多 32,767 个 UTF-16 码元，字段内容合计最多 800 万个码元。独立图片最多 3,200 万像素，单边不超过 16,384 像素。
 - 每份 Office 文档累计解码图片预算为 3,200 万像素，超出时提示部分图片未显示。工作簿最多预览 50 张可见普通工作表、15 万个单元格，另有限制行列、合并区域和文字量的检查。大文件仍需整份读入内存，内存占用可能超过文件大小。
 
 ## 参与开发
 
-SDK、框架组件和预览器的自有代码放在 [src/](src/)。安装依赖后执行 `npm run typecheck` 快速检查类型。`npm run check` 会依次执行格式、ESLint 和严格类型检查。`npm run build` 将源码编译成可直接部署的 ESM，生成 SDK 和组件声明，并准备示例及可选的 WASM。`npm run dev` 启动前会构建一次，修改 TS 后重新构建并刷新页面。
+SDK、框架组件和预览器的自有代码放在 [src/](src/)。安装依赖后执行 `npm run typecheck` 快速检查类型。`npm run check` 会依次执行格式、ESLint 和严格类型检查。`npm run build` 将源码编译成可直接部署的 ESM，生成 SDK 和组件声明，并准备示例及 PDF.js 解码资源。`npm run dev` 启动前会构建一次，修改 TS 后重新构建并刷新页面。
 
-[贡献指南](CONTRIBUTING.md)列出了源码位置、生成文件、如何添加格式及类型测试，以及如何复测安装包和双内核。示例和测试仍可直接使用 JavaScript。
+[贡献指南](CONTRIBUTING.md)列出了源码位置、生成文件、如何添加格式及类型测试，以及如何复测安装包和文档排版。示例和测试仍可直接使用 JavaScript。
 
 ## 代码规范
 
-[EditorConfig](.editorconfig) 统一使用 UTF-8、LF 和空格缩进。TypeScript、JavaScript、HTML、CSS 和 JSON 使用 2 个空格，Rust 和 Cargo.toml 使用 4 个空格。
+[EditorConfig](.editorconfig) 统一使用 UTF-8、LF 和空格缩进。TypeScript、JavaScript、HTML、CSS 和 JSON 使用 2 个空格。
 
 - [Prettier](.prettierrc.json) 以 100 列为换行目标。TypeScript 和 JavaScript 优先使用单引号，省略可选的行尾分号。样例中的 XML 字符串可以超过 100 列，避免插入空白改变文档内容。
 - [ESLint](eslint.config.js) 对 TypeScript 启用 `recommendedTypeChecked`，编译器同时开启 `strict` 和 `noUncheckedIndexedAccess`。变量分开声明，优先用 `const`，分支和循环加花括号。通常用严格相等，允许用 `value == null` 同时判断 `null` 和 `undefined`。
-- Rust 遵循 rustfmt 默认风格。修改断行和分页逻辑时，同步核对 [Rust 内核](crates/layout/src/lib.rs) 和 [JS 回退实现](src/web/flow.ts) 的参数顺序、标志位与边界判断。
 - 关键注释用中文，写在对应逻辑附近，解释单位、约束和特殊处理的原因。例如，[图片解码器](src/web/picture-decoder.ts)需要区分整份文档累计的解码像素与当前驻留的位图。
 
 | 范围 | 自动整理 | 检查 |
 | --- | --- | --- |
 | TypeScript、JavaScript、HTML、CSS、JSON | `npm run format` 只排版，`npm run fix` 同时修复可自动处理的 ESLint 问题 | `npm run check` |
-| Rust 内核和独立的批量断行基准 | `npm run format:rust` | `npm run check:rust`，含 Rust 单元测试 |
 
-格式工具跳过第三方代码、构建产物和包管理器锁文件。只有 Rust 相关命令需要安装 Rust 和 rustfmt。
+格式工具跳过第三方代码、构建产物和包管理器锁文件。
 
 ## 测试
 
-`npm test` 先构建样例和预览器，再运行 [Node 单元测试](tests/parsers.test.mjs)与[浏览器测试](tests/browser.mjs)。Playwright 默认启动本机 Google Chrome。单组失败后继续执行其余组，最终返回非零退出码。若已编译 WebAssembly，还会对比两种内核的分页结果。可用 `ODP_JS_ONLY=1 npm test` 单独验证 JS 回退路径。测试会自行启动临时服务器。
+`npm test` 先构建样例和预览器，再运行 [Node 单元测试](tests/parsers.test.mjs)与[浏览器测试](tests/browser.mjs)。Playwright 默认启动本机 Google Chrome。单组失败后继续执行其余组，最终返回非零退出码。测试会自行启动临时服务器。
 
-[CI](.github/workflows/ci.yml) 在 PR 和 [Pages 部署](.github/workflows/pages.yml)前运行静态检查、Rust 测试、双内核对照、Chromium 完整回归、SDK 和官网测试。Firefox 与 WebKit 运行跨浏览器用例。安装测试浏览器与本地复测步骤见[贡献指南](CONTRIBUTING.md#提交前验证)。
+[CI](.github/workflows/ci.yml) 在 PR 和 [Pages 部署](.github/workflows/pages.yml)前运行静态检查、排版单元测试、Chromium 完整回归、SDK 和官网测试。Firefox 与 WebKit 运行跨浏览器用例。安装测试浏览器与本地复测步骤见[贡献指南](CONTRIBUTING.md#提交前验证)。
 
-`cargo test` 运行 Rust 单元测试，覆盖行宽边界、跨页缩进、混排行高、孤行控制和超高行。
+[排版单元测试](tests/flow.test.mjs)覆盖行宽边界、跨页缩进、混排行高、孤行控制、超高行和文档间的状态隔离。[PDF 专项](tests/pdf.mjs)用 JPEG 2000 样例检查 WASM 解码资源的加载和绘制结果。
 
 构建后可单独运行新增格式组和大文件性能对照。测试使用自制样例，[DOC](examples/patrol.html)、[XLS](examples/river.fods)和 [PPT](examples/walk.fodp) 均已导出为真实二进制文件，构建和回归无需 LibreOffice。近上限文档在临时目录生成并自动清理。
 
 ```sh
+node tests/browser.mjs 附件容量 纯文本附件 'CSV 大表' 独立图片
 node tests/browser.mjs '大图文演示与 PDF'
 node tests/browser.mjs 'PDF 专项' 阅读生命周期 阅读容量 'PDF 与 Markdown'
 node tests/reading-bench.mjs
 node tests/reading-bench.mjs --large
-ODP_JS_ONLY=1 node tests/reading-bench.mjs --large
 npm run test:site
+node tests/browser.mjs 'Word 标题大纲' 多文件标签 暗色阅读与区域复制 工作表 XLS
 node tests/browser.mjs 'Word 导航与打印' 'Word 连续滚动' 分节 按需解码 分批排版
 node tests/browser.mjs 视图集成 DOC精度 跨表查找 PPTX对象 PPT对象 XLS对象 正文查找
 node tests/browser.mjs PPTX PPT DOC XLS 格式切换 容量边界 '大图文 Word'
 node tests/word-bench.mjs
-ODP_JS_ONLY=1 node tests/word-bench.mjs
 ```
 
 ## SDK 测试
 
-运行 `npm run test:sdk` 可检查本地安装包和跨端浏览器回归。
+运行 `npm run test:sdk` 检查本地安装包和跨端接入。`npm run test:consumers` 在三个独立工程检查根路径、子路径、私有文件与自动部署。与上一份安装包对照的方法见[接入与打包验收](CONTRIBUTING.md#接入与打包验收)。
 
 ## 许可证
 
