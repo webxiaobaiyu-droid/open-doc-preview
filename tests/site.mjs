@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { readFile } from 'node:fs/promises'
-import { gunzipSync } from 'node:zlib'
+import { readFile, stat } from 'node:fs/promises'
+import { gunzipSync, gzipSync } from 'node:zlib'
 import { chromium } from 'playwright-core'
 import { createWebServer } from './server.mjs'
 
@@ -37,6 +37,35 @@ try {
       return route.continue()
     })
     await page.goto(origin + path + 'index.html')
+    const report = await page.evaluate(async () => (await fetch('benchmark.json')).json())
+    const sdk = await Promise.all(['index.js', 'style.css'].map(name => readFile('sdk/' + name)))
+    assert.equal(
+      report.assets.sdk.gzip,
+      sdk.reduce((n, data) => n + gzipSync(data).length, 0),
+    )
+    assert.equal(
+      report.assets.archive,
+      (await stat('target/site/open-doc-preview-' + report.version + '.tgz')).size,
+    )
+    assert.equal(await page.locator('#advantages h3').count(), 4)
+    assert.equal(await page.locator('#large .sample').count(), 4)
+    for (const [format, row] of Object.entries(report.large)) {
+      assert.equal(row.runs.length, report.repeat)
+      const median = row.runs.toSorted((a, b) => a - b)[Math.floor(report.repeat / 2)]
+      const sample = page
+        .locator('.sample')
+        .filter({ has: page.getByText(format.toUpperCase(), { exact: true }) })
+      assert.equal(await sample.locator('.result').textContent(), median.toFixed(1) + ' ms')
+    }
+    for (const name of ['layout', 'memory', 'large']) {
+      await page.click('[data-panel=' + name + ']')
+      assert.equal(await page.locator('.measure:visible').count(), 1)
+      assert.ok(await page.isVisible('#' + name))
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    }
+    await page.click('a[href="#method"]')
+    assert.ok(await page.isVisible('#method code'))
+    await page.click('#method summary')
     assert.ok(
       await page.evaluate(() =>
         Array.from(document.querySelectorAll('#advantages h3')).every(
@@ -80,7 +109,7 @@ try {
     assert.match(await page.innerText('#formats'), /PDF/)
     assert.match(await page.innerText('#formats'), /Markdown/)
     assert.match(await page.getAttribute('#file', 'accept'), /\.pdf,\.md,\.markdown/)
-    await page.click('.architecture [data-try=pdf]')
+    await page.click('[data-demo=pdf]')
     await name.filter({ hasText: '技术概览.pdf' }).waitFor({ state: 'attached' })
     await page.click('[data-demo=md]')
     await frame.locator('#markdown h1').first().waitFor()

@@ -19,6 +19,23 @@ document.addEventListener('keydown', event => {
   }
 })
 
+const panels = document.querySelectorAll<HTMLButtonElement>('[data-panel]')
+function selectPanel(id: string) {
+  for (const button of panels) {
+    const selected = button.dataset.panel === id
+    button.setAttribute('aria-pressed', String(selected))
+    document.getElementById(button.dataset.panel!)!.hidden = !selected
+  }
+}
+for (const button of panels) {
+  button.onclick = () => selectPanel(button.dataset.panel!)
+}
+document.querySelector<HTMLAnchorElement>('.metrics a[href="#bench"]')!.onclick = () =>
+  selectPanel('large')
+document.querySelector<HTMLAnchorElement>('a[href="#method"]')!.onclick = () => {
+  document.querySelector<HTMLDetailsElement>('#method')!.open = true
+}
+
 const demo = document.getElementById('demo')!
 const current = document.getElementById('current')!
 const notice = document.getElementById('status')!
@@ -77,10 +94,9 @@ async function openFile(source: File | string) {
 for (const button of demos) {
   button.onclick = () => openFile(button.dataset.demo!)
 }
-for (const link of document.querySelectorAll<HTMLAnchorElement>('[data-try]')) {
-  link.onclick = () => openFile(link.dataset.try!)
+for (const id of ['open', 'choose']) {
+  document.getElementById(id)!.onclick = () => file.click()
 }
-document.getElementById('open')!.onclick = () => file.click()
 file.onchange = () => {
   const selected = file.files?.[0]
   if (selected) {

@@ -32,7 +32,7 @@ jobs:
 
   browser:
     # 与中文字体、分页和打印回归所用的平台一致。浏览器版本由 playwright-core 固定。
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 25
     env:
       BROWSER_CHANNEL: chromium
@@ -50,7 +50,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/Library/Caches/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
       - run: npm ci
       - run: npx playwright-core install --no-shell chromium firefox webkit
       - run: rustup target add wasm32-unknown-unknown

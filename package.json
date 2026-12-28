@@ -17,6 +17,7 @@
     "build:site": "npm run build && node build-site.mjs",
     "dev:site": "npm run build:site && python3 -m http.server 4175 --bind 127.0.0.1 --directory target/site",
     "test:site": "npm run build:site && node tests/site.mjs",
+    "bench:site": "npm run bench && node tests/site-benchmark.mjs && prettier --write site/benchmark.json",
     "bench": "npm run build && node tests/benchmark.mjs",
     "test": "npm run test:unit && node tests/browser.mjs",
     "test:unit": "node --test tests/*.test.mjs",

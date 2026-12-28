@@ -95,3 +95,16 @@ BROWSER_CHANNEL=webkit npm run test:portable
 [内核对照](tests/engine-parity.mjs)要求存在 `web/layout.wasm`，直接比较导出函数、参数个数、断行状态和分页边界。浏览器回归还会检查逐页内容。Firefox 和 WebKit 只运行可移植分组，打印到 PDF 和多点触控模拟等依赖 Chromium 的测试由完整回归覆盖。
 
 `npm run test:sdk` 会打包、在临时项目验证无框架的 JS 与 TS 接入，再安装示例锁文件中的框架并检查组件、子路径和移动端模拟通道。首次运行需要 npm 仓库或本地缓存。升级 Vue 时请同时核对最低支持版本生成的声明与示例使用版本，避免将较新版本的泛型参数个数带入旧版项目。移动端模拟结果和[真机验收](examples/integration/mobile/README.md)分开记录。
+
+## 更新官网基准数据
+
+准备好上面的 Chromium 和 WASM 环境后，关闭其他高负载任务，再依次运行以下命令。
+
+```sh
+BROWSER_CHANNEL=chromium ODP_RUNS=5 npm run bench:site
+BROWSER_CHANNEL=chromium npm run test:site
+```
+
+第一条命令会更新 [官网基准快照](site/benchmark.json)。[DOCX 基准](tests/benchmark.mjs)分别运行 JS 和 WASM，在新的浏览器上下文记录默认示例启动时间、每个样本的首屏估计、全文排版、交互耗时与内存采样。[大文件基准](tests/site-benchmark.mjs)对每份合成样本逐轮预热，再计时到首页指定像素出现，并采集独立预览器打开默认 DOCX 时实际请求的资源清单。文件读取计时不含公网传输。运行轮数应为正奇数，保留所有轮次。
+
+第二条命令重新构建官网并验证显示结果。构建脚本从快照读取计时与资源清单，按当次构建产物计算 SDK、首次预览、完整静态目录及 tgz 的大小，写入 target/site/benchmark.json。改动加载路径或性能相关代码后，重新测量并提交快照即可更新官网。

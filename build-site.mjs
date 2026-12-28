@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { siteSample } from './examples/site-sample.mjs'
+import { siteReport } from './site/report.mjs'
 
 // 官网和预览器可分别发布，安装包中保留原有 web 目录和入口。
 const out = 'target/site'
@@ -27,5 +28,11 @@ const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
 execFileSync('npm', ['pack', '--silent', '--ignore-scripts', '--pack-destination', out], {
   stdio: 'inherit',
 })
-const home = readFileSync('site/index.html', 'utf8').replaceAll('{{version}}', version)
+const data = siteReport(out, version)
+const home = readFileSync('site/index.html', 'utf8').replace(/{{(\w+)}}/g, (_, key) => {
+  if (!Object.hasOwn(data, key)) {
+    throw Error('未知官网字段 ' + key)
+  }
+  return data[key]
+})
 writeFileSync(out + '/index.html', home)

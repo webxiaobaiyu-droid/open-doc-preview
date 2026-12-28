@@ -25,298 +25,425 @@
       <symbol id="code" viewBox="0 0 24 24">
         <path d="m6 7-5 5 5 5M18 7l5 5-5 5M15 3 9 21" />
       </symbol>
-      <symbol id="shield" viewBox="0 0 24 24">
-        <path d="m12 2 8 3v6q0 7-8 11-8-4-8-11V5Z" />
-        <path d="m8.5 11.5 2.5 2.5 4.5-5" />
-      </symbol>
       <symbol id="copy" viewBox="0 0 24 24">
         <rect x="8" y="8" width="13" height="13" rx="2" />
         <path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1" />
       </symbol>
+      <symbol id="clock" viewBox="0 0 24 24">
+        <circle cx="12" cy="14" r="8" />
+        <path d="M9 2h6m-3 4V2m5.5 6L20 5m-8 9 3-4" />
+      </symbol>
+      <symbol id="doc" viewBox="0 0 24 24">
+        <path d="M5 2h9l5 5v15H5zM14 2v6h5M9 12h6m-6 4h4" />
+      </symbol>
+      <symbol id="box" viewBox="0 0 24 24">
+        <path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M7 5l9 5" />
+      </symbol>
+      <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v17m-7-7 7 7 7-7" /></symbol>
+      <symbol id="github" viewBox="0 0 24 24">
+        <path
+          fill="currentColor"
+          stroke="none"
+          d="M12 .7a11.5 11.5 0 0 0-3.64 22.41c.58.1.78-.25.78-.55v-2.15c-3.2.7-3.87-1.35-3.87-1.35-.52-1.33-1.28-1.68-1.28-1.68-1.04-.72.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.7 1.25 3.36.95.1-.74.4-1.25.73-1.53-2.55-.29-5.23-1.28-5.23-5.69 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .96-.3 3.16 1.18a10.95 10.95 0 0 1 5.76 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.58.24 2.75.12 3.04a4.45 4.45 0 0 1 1.18 3.08c0 4.42-2.7 5.39-5.26 5.68.42.36.79 1.06.79 2.14v3.15c0 .3.21.66.79.55A11.5 11.5 0 0 0 12 .7Z"
+        />
+      </symbol>
     </svg>
-    <div class="blueprint" aria-hidden="true"></div>
     <header>
-      <a class="brand" href="#home" aria-label="ODP 首页"
-        ><img width="40" height="40" src="assets/mark.svg" alt="" />ODP<span class="version"
-          >v{{version}}</span
-        ></a
-      >
-      <nav id="menu" aria-label="主导航">
-        <a href="#demo">在线体验</a>
-        <a href="#formats">支持格式</a>
-        <a href="#integration">开发接入</a>
-        <a href="#questions">常见问题</a>
-      </nav>
-      <a class="sdk" href="open-doc-preview-{{version}}.tgz" download
-        ><svg><use href="#download" /></svg>下载 SDK</a
-      >
-      <button id="toggle" aria-expanded="false" aria-controls="menu" aria-label="导航菜单">
-        <svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18" /></svg>
-      </button>
+      <div class="wrap head">
+        <a class="brand" href="#home" aria-label="ODP 首页"
+          ><img width="32" height="32" src="assets/mark.svg" alt="" />ODP<span class="version"
+            >v{{version}}</span
+          ></a
+        >
+        <nav id="menu" aria-label="主导航">
+          <a href="#bench">性能基准</a><a href="#assets">资源体积</a><a href="#demo">在线预览</a
+          ><a href="#formats">格式支持</a><a href="#integration">开发接入</a>
+        </nav>
+        <a
+          class="repo"
+          aria-label="GitHub 仓库"
+          href="https://github.com/webxiaobaiyu-droid/open-doc-preview"
+          ><svg><use href="#github" /></svg><span>GitHub</span></a
+        >
+        <a class="sdk btn" href="open-doc-preview-{{version}}.tgz" download
+          ><svg><use href="#download" /></svg>下载 SDK</a
+        >
+        <button id="toggle" aria-expanded="false" aria-controls="menu" aria-label="导航菜单">
+          <svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18" /></svg>
+        </button>
+      </div>
     </header>
     <main>
       <section class="intro" aria-labelledby="title">
-        <div class="summary">
-          <a class="news" href="#demo" data-try="pdf"
-            ><span>NEW</span>新增 PDF 和 Markdown 预览<svg viewBox="0 0 20 20">
-              <path d="m8 5 5 5-5 5" /></svg
-          ></a>
-          <h1 id="title" lang="en">Open Doc <span>Preview</span></h1>
-          <p>
-            开源的纯前端文档预览器，支持 Office、PDF 和 Markdown。<br />文件在浏览器内解析，无需上传，也无需部署转换服务。
-          </p>
-          <div class="actions">
-            <button id="open">
+        <div class="wrap hero">
+          <div class="summary">
+            <div class="eyebrow">OPEN SOURCE <i></i> APACHE 2.0</div>
+            <h1 id="title" lang="en">Open Doc Preview</h1>
+            <h2>纯前端文档预览引擎</h2>
+            <p>
+              在浏览器内解析和渲染 Office、PDF 与 Markdown。<br />本地文件无需上传，支持静态部署与离线使用。
+            </p>
+            <div class="actions">
+              <button id="open" class="btn primary">
+                <svg><use href="#folder" /></svg>打开本地文件
+              </button>
+              <input
+                id="file"
+                type="file"
+                accept=".docx,.doc,.xlsx,.xls,.pptx,.ppt,.pdf,.md,.markdown"
+                hidden
+              />
+              <a class="btn" href="#demo"
+                >在线预览<svg><use href="#down" /></svg
+              ></a>
+            </div>
+          </div>
+          <div class="drawing">
+            <img
+              width="580"
+              height="390"
+              src="assets/engine.svg"
+              alt="文档解析、版面计算与画布绘制的分层示意图"
+            />
+          </div>
+        </div>
+      </section>
+      <div class="metrics">
+        <div class="wrap" id="advantages">
+          <a href="#method"
+            ><h3>
+              <svg><use href="#clock" /></svg>预览器冷启动
+            </h3>
+            <strong>{{cold}}<small>ms</small></strong
+            ><span>本地服务 · 默认 DOCX</span></a
+          >
+          <a href="#bench"
+            ><h3>
+              <svg><use href="#doc" /></svg>100 MiB PDF 首图
+            </h3>
+            <strong>{{pdf}}<small>ms</small></strong
+            ><span>文件拖入至首页图像绘出</span></a
+          >
+          <a href="#assets"
+            ><h3>
+              <svg><use href="#code" /></svg>SDK 接入体积
+            </h3>
+            <strong>{{sdk}}<small>KiB</small></strong
+            ><span>JavaScript + CSS · gzip</span></a
+          >
+          <a href="#assets"
+            ><h3>
+              <svg><use href="#box" /></svg>完整安装包
+            </h3>
+            <strong>{{archive}}<small>MiB</small></strong
+            ><span>含预览器、依赖及示例 · tgz</span></a
+          >
+        </div>
+      </div>
+      <div class="wrap">
+        <section class="section" id="bench" aria-labelledby="bench-title">
+          <div class="sectionhead">
+            <h2 id="bench-title"><span>01</span>性能基准</h2>
+            <a class="source" href="benchmark.json" download
+              ><svg><use href="#download" /></svg>原始数据 <b>JSON</b></a
+            >
+          </div>
+          <div class="bench-top">
+            <div class="switch" role="group" aria-label="基准测试项目">
+              <button aria-pressed="true" data-panel="large">大文件加载</button
+              ><button aria-pressed="false" data-panel="layout">DOCX 排版</button
+              ><button aria-pressed="false" data-panel="memory">交互与内存</button>
+            </div>
+            <div class="env">{{environment}} · {{repeat}} 轮中位数</div>
+          </div>
+          <div class="measure" id="large">
+            <div class="charthead">
+              <h3>从拖入文件到绘出首页图像</h3>
+              <div class="legend"><i></i>中位数 <b></b>最小值 – 最大值</div>
+            </div>
+            <div class="axis">
+              <span>样本</span>
+              <div>{{ticks}}</div>
+              <span>中位数</span><span>范围 (ms)</span>
+            </div>
+            {{table}}
+            <p class="note">
+              每个样本预热一次后在本地拖入，逐帧检查首页指定像素。图像数据占每个 100 MiB 样本的 99
+              MiB 以上，计时不含网络下载。
+            </p>
+          </div>
+          <div class="measure" id="layout" hidden>
+            <div class="charthead">
+              <h3>首屏与全文排版耗时</h3>
+              <span>单位 ms</span>
+            </div>
+            <div class="scroll" tabindex="0" role="region" aria-label="DOCX 双内核加载耗时">
+              <table>
+                <thead>
+                  <tr>
+                    <th>DOCX 样本</th>
+                    <th>页数</th>
+                    <th>首屏 · WASM</th>
+                    <th>首屏 · JS</th>
+                    <th>全文 · WASM</th>
+                    <th>全文 · JS</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {{docx}}
+                </tbody>
+              </table>
+            </div>
+            <p class="note">
+              从打开本地文件开始计时。首屏取首次预览提交或绘制后第二个动画帧的估计值，全文取所有页面排版完成的时刻。分批排版时可先看到首页。
+            </p>
+          </div>
+          <div class="measure" id="memory" hidden>
+            <div class="charthead">
+              <h3>交互耗时与内存占用</h3>
+              <span>DOCX · WASM</span>
+            </div>
+            <div class="scroll" tabindex="0" role="region" aria-label="交互与内存基准">
+              <table>
+                <thead>
+                  <tr>
+                    <th>DOCX 样本</th>
+                    <th>翻页 (ms)</th>
+                    <th>跳页 (ms)</th>
+                    <th>放大 (ms)</th>
+                    <th>JS 堆峰值 (MiB)</th>
+                    <th>画布 (MiB)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {{memory}}
+                </tbody>
+              </table>
+            </div>
+            <p class="note">
+              交互计时到操作后的第二个动画帧。JS 堆取加载期间各采样点的最大值，画布按每像素 4
+              字节估算。两项均只反映浏览器内存的一部分。
+            </p>
+          </div>
+          <details id="method">
+            <summary>测试环境与复现方法<span>{{date}} · UTC</span></summary>
+            <p>
+              {{environment}}，像素比 1，Node.js {{node}}。每项取 {{repeat}}
+              轮中位数。结果受设备、文档内容、缓存和浏览器版本影响。
+            </p>
+            <p>
+              冷启动从新的浏览器上下文开始导航计时，直到本机 HTTP 服务上的默认 DOCX
+              写入预览引擎状态并显示画布。长文本样本由重复段落生成，图片、表格和大文件均为合成样本。大文件测试每轮先打开同一文件预热，切回默认文档后再测量。
+            </p>
+            <p>
+              安装项目依赖、Chromium 和 Rust 的 wasm32-unknown-unknown 目标后，在仓库根目录运行
+              <code>BROWSER_CHANNEL=chromium ODP_RUNS={{repeat}} npm run bench:site</code>。<a
+                href="https://github.com/webxiaobaiyu-droid/open-doc-preview/blob/main/tests/site-benchmark.mjs"
+                >查看测试脚本 ↗</a
+              >
+            </p>
+          </details>
+        </section>
+        <section id="assets" class="section">
+          <div class="sectionhead">
+            <h2><span>02</span>资源体积</h2>
+            <span class="env">v{{version}} · 1 KiB = 1,024 B</span>
+          </div>
+          <div class="assetgrid">
+            <div>
+              <h3>从接入到完整部署</h3>
+              <p>
+                业务页面只需引入 SDK
+                和样式。预览器在独立页面内运行，打开不同格式时再加载对应的解析器。
+              </p>
+              <p>
+                首次预览按默认 DOCX 实际请求的资源清单统计，排除文档本身。各项有重叠，gzip
+                按文件分别压缩后求和。
+              </p>
+              <a class="source" href="open-doc-preview-{{version}}.tgz" download
+                ><svg><use href="#download" /></svg>下载安装包 · {{archive}} MiB</a
+              >
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th>资源范围</th>
+                  <th>原始大小</th>
+                  <th>gzip</th>
+                </tr>
+              </thead>
+              <tbody>
+                {{modules}}
+              </tbody>
+            </table>
+          </div>
+        </section>
+        <section id="demo" class="section" aria-label="在线预览">
+          <div class="sectionhead">
+            <h2><span>03</span>在线预览</h2>
+            <button id="choose" class="source">
               <svg><use href="#folder" /></svg>打开本地文件
             </button>
-            <input
-              id="file"
-              type="file"
-              accept=".docx,.doc,.xlsx,.xls,.pptx,.ppt,.pdf,.md,.markdown"
-              hidden
-            />
-            <a href="#integration"
-              ><svg><use href="#code" /></svg>快速接入</a
-            >
           </div>
-          <div class="platforms" aria-label="支持的接入方式">
-            <span
-              ><svg viewBox="0 0 24 24" class="ts">
-                <rect x="1" y="1" width="22" height="22" rx="3" fill="#3078c8" />
-                <text x="4" y="19" font-size="13" font-weight="bold" fill="white">TS</text></svg
-              >TypeScript</span
-            >
-            <span
-              ><svg viewBox="-12 -12 24 24" class="react">
-                <circle r="2" fill="currentColor" />
-                <ellipse rx="11" ry="4.3" />
-                <ellipse rx="11" ry="4.3" transform="rotate(60)" />
-                <ellipse rx="11" ry="4.3" transform="rotate(120)" /></svg
-              >React</span
-            >
-            <span
-              ><svg viewBox="0 0 24 24" class="vue">
-                <path fill="#38b583" d="M0 2h5l7 12 7-12h5L12 23Z" />
-                <path fill="#34495e" d="M5 2h4l3 5 3-5h4l-7 12Z" /></svg
-              >Vue</span
-            >
-            <span
-              ><svg><use href="#code" /></svg>iframe</span
-            >
+          <div class="bar">
+            <div class="demos" role="group" aria-label="切换示例文档">
+              <button class="word" data-demo="word" aria-pressed="true">
+                <span class="file-icon" aria-hidden="true">W</span>Word
+              </button>
+              <button class="excel" data-demo="excel" aria-pressed="false">
+                <span class="file-icon" aria-hidden="true">X</span>Excel
+              </button>
+              <button class="ppt" data-demo="ppt" aria-pressed="false">
+                <span class="file-icon" aria-hidden="true">P</span>PowerPoint
+              </button>
+              <button class="pdf" data-demo="pdf" aria-pressed="false">
+                <span class="file-icon" aria-hidden="true">PDF</span>PDF
+              </button>
+              <button class="md" data-demo="md" aria-pressed="false">
+                <span class="file-icon" aria-hidden="true">M↓</span>Markdown
+              </button>
+            </div>
+            <span class="privacy"><i></i><span id="runtime">正在初始化</span></span>
           </div>
-        </div>
-        <div class="architecture" aria-label="点击格式图标即可试用">
-          <img src="assets/engine.svg" alt="文档在浏览器中分层解析和渲染" />
-          <a href="#demo" class="word" data-try="word" aria-label="试用 Word"
-            ><span class="file-icon">W</span></a
-          >
-          <a href="#demo" class="excel" data-try="excel" aria-label="试用 Excel"
-            ><span class="file-icon">X</span></a
-          >
-          <a href="#demo" class="ppt" data-try="ppt" aria-label="试用 PowerPoint"
-            ><span class="file-icon">P</span></a
-          >
-          <a href="#demo" class="pdf" data-try="pdf" aria-label="试用 PDF"
-            ><span class="file-icon">PDF</span></a
-          >
-          <a href="#demo" class="md" data-try="md" aria-label="试用 Markdown"
-            ><span class="file-icon">M↓</span></a
-          >
-        </div>
-      </section>
-      <section id="advantages" aria-label="核心优势">
-        <article>
-          <svg><use href="#shield" /></svg>
+          <div id="viewer"></div>
+          <p id="status" role="alert" hidden></p>
+          <div class="caption">
+            <span id="current" role="status"></span>
+            <a href="preview/index.html" target="_blank" rel="noopener"
+              >打开独立预览器<svg><use href="#arrow" /></svg
+            ></a>
+          </div>
+        </section>
+        <section id="formats" class="section" aria-labelledby="formats-title">
+          <h2 id="formats-title"><span>04</span>格式支持</h2>
+          <p>无需安装 Office 或 WPS。选择一种格式，在独立预览器中打开示例。</p>
+          <div class="formats">
+            <article class="word">
+              <h3><span class="file-icon" aria-hidden="true">W</span>Word</h3>
+              <p>连续阅读图文，放大表格，用缩略图快速跳到指定页面。</p>
+              <div>
+                <a href="preview/index.html?demo=illustrated" target="_blank" rel="noopener"
+                  >DOCX<svg><use href="#arrow" /></svg></a
+                ><a href="preview/index.html?demo=doc" target="_blank" rel="noopener"
+                  >DOC<svg><use href="#arrow" /></svg></a
+                ><span>≤ 50 MiB</span>
+              </div>
+            </article>
+            <article class="excel">
+              <h3><span class="file-icon" aria-hidden="true">X</span>Excel</h3>
+              <p>切换工作表，跨表查找单元格，查看公式保存时的计算结果。</p>
+              <div>
+                <a href="preview/index.html?demo=sheet" target="_blank" rel="noopener"
+                  >XLSX<svg><use href="#arrow" /></svg></a
+                ><a href="preview/index.html?demo=curve" target="_blank" rel="noopener"
+                  >XLS<svg><use href="#arrow" /></svg></a
+                ><span>≤ 16 MiB</span>
+              </div>
+            </article>
+            <article class="ppt">
+              <h3><span class="file-icon" aria-hidden="true">P</span>PowerPoint</h3>
+              <p>向下滚动连续阅读幻灯片，查看文字、图片和图形，支持全屏展示。</p>
+              <div>
+                <a href="preview/index.html?demo=objects" target="_blank" rel="noopener"
+                  >PPTX<svg><use href="#arrow" /></svg></a
+                ><a href="preview/index.html?demo=ppt" target="_blank" rel="noopener"
+                  >PPT<svg><use href="#arrow" /></svg></a
+                ><span>≤ 100 MiB</span>
+              </div>
+            </article>
+            <article class="pdf">
+              <h3><span class="file-icon" aria-hidden="true">PDF</span>PDF</h3>
+              <p>连续滚动阅读，缩放细节，查找并高亮文本。扫描件按图片展示，不做 OCR。</p>
+              <div>
+                <a href="preview/index.html?demo=pdf" target="_blank" rel="noopener"
+                  >PDF<svg><use href="#arrow" /></svg></a
+                ><span>≤ 100 MiB</span>
+              </div>
+            </article>
+            <article class="md">
+              <h3><span class="file-icon" aria-hidden="true">M↓</span>Markdown</h3>
+              <p>按标题跳转，连续阅读代码块、表格和任务列表。仅显示图片的替代文字。</p>
+              <div>
+                <a href="preview/index.html?demo=md" target="_blank" rel="noopener"
+                  >MD / MARKDOWN<svg><use href="#arrow" /></svg></a
+                ><span>≤ 2 MiB</span>
+              </div>
+            </article>
+          </div>
+          <p class="limits">
+            以上为默认单文件上限，页数、文字量和图片像素另有限制。只读预览不执行宏和公式，暂不支持加密文件。复杂排版、图表和字体可能与原文件有差异。
+          </p>
+        </section>
+        <section id="integration" class="section" aria-labelledby="integration-title">
+          <div class="setup">
+            <h2 id="integration-title"><span>05</span>开发接入</h2>
+            <ol>
+              <li>
+                <a href="open-doc-preview-{{version}}.tgz" download
+                  >下载 SDK v{{version}}<svg><use href="#download" /></svg></a
+                >，放到项目根目录，运行
+                <code>npm install ./open-doc-preview-{{version}}.tgz</code>。
+              </li>
+              <li>把包内的 <code>web/</code> 目录部署到网站的 <code>/preview/</code> 路径。</li>
+              <li>
+                选择接入方式，将示例文件地址替换为你的文档地址。使用 JavaScript 时，为
+                <code>#preview</code> 容器设置高度。
+              </li>
+            </ol>
+          </div>
+          <div class="editor">
+            <div class="controls">
+              <div role="group" aria-label="接入方式">
+                <button data-code="js" aria-pressed="true">JavaScript</button>
+                <button data-code="react" aria-pressed="false">React</button>
+                <button data-code="vue" aria-pressed="false">Vue</button>
+                <button data-code="iframe" aria-pressed="false">iframe</button>
+              </div>
+              <button id="copy-code" aria-label="复制代码" title="复制代码">
+                <svg><use href="#copy" /></svg>
+              </button>
+            </div>
+            <pre tabindex="0" aria-label="接入示例"><code></code></pre>
+            <span id="copied" role="status"></span>
+          </div>
+        </section>
+        <section class="section faq" aria-labelledby="questions">
+          <h2 id="questions"><span>06</span>常见问题</h2>
           <div>
-            <h3>本地解析</h3>
-            <p>文件留在浏览器内</p>
+            <details open>
+              <summary>可以在内网部署吗？</summary>
+              <p>
+                可以。将安装包内的 web 目录完整部署到内网静态服务，保留字体、Worker
+                和解码资源。本地文件在当前浏览器中读取，预览无需连接外部文档服务。
+              </p>
+            </details>
+            <details>
+              <summary>Rust 和 WebAssembly 用在哪些地方？</summary>
+              <p>
+                Word 和幻灯片文字用 Rust 编译的 WebAssembly 模块断行。模块不可用时自动回退到
+                JavaScript。工作表由独立网格绘制，PDF 使用 PDF.js，Markdown 在 Worker 内解析。
+              </p>
+            </details>
+            <details>
+              <summary>业务系统里的私有文件怎么打开？</summary>
+              <p>
+                业务页面完成鉴权和下载后，可以直接将 File、Blob 或字节数组传给
+                viewer.open()。也可提供 HTTP(S) 地址与请求头，跨域访问需配置文件服务的 CORS。
+              </p>
+            </details>
+            <details>
+              <summary>怎样在同一页面预览多份文件？</summary>
+              <p>
+                给每份文件创建单独的预览容器并调用
+                createViewer()。每个实例独立管理文档、缩放和阅读位置，卸载时调用 destroy()
+                释放资源。
+              </p>
+            </details>
           </div>
-        </article>
-        <article>
-          <svg viewBox="0 0 24 24"><path d="m14 2-11 12h8l-1 8 11-13h-8Z" /></svg>
-          <div>
-            <h3>双内核排版</h3>
-            <p>WASM 与 JS 回退</p>
-          </div>
-        </article>
-        <article>
-          <svg viewBox="0 0 24 24">
-            <path d="M3 5h18v6H3zM3 14h18v6H3zM6 8h.1M6 17h.1M16 8h2M16 17h2" />
-          </svg>
-          <div>
-            <h3>纯静态部署</h3>
-            <p>无需后端转换服务</p>
-          </div>
-        </article>
-        <article>
-          <svg viewBox="0 0 24 24">
-            <path
-              d="M10 20H6q-2 0-2-2V6q0-2 2-2h12q2 0 2 2v4M15 16l-3 3 3 3M19 16l3 3-3 3M4 9h16"
-            />
-          </svg>
-          <div>
-            <h3>开源可扩展</h3>
-            <p>Apache 2.0 许可</p>
-          </div>
-        </article>
-      </section>
-      <section id="demo" aria-label="在线体验">
-        <div class="bar">
-          <div class="demos" role="group" aria-label="切换示例文档">
-            <button class="word" data-demo="word" aria-pressed="true">
-              <span class="file-icon" aria-hidden="true">W</span>Word
-            </button>
-            <button class="excel" data-demo="excel" aria-pressed="false">
-              <span class="file-icon" aria-hidden="true">X</span>Excel
-            </button>
-            <button class="ppt" data-demo="ppt" aria-pressed="false">
-              <span class="file-icon" aria-hidden="true">P</span>PowerPoint
-            </button>
-            <button class="pdf" data-demo="pdf" aria-pressed="false">
-              <span class="file-icon" aria-hidden="true">PDF</span>PDF
-            </button>
-            <button class="md" data-demo="md" aria-pressed="false">
-              <span class="file-icon" aria-hidden="true">M↓</span>Markdown
-            </button>
-          </div>
-          <span class="privacy"><i></i><span id="runtime">正在初始化</span></span>
-        </div>
-        <div id="viewer"></div>
-        <p id="status" role="alert" hidden></p>
-      </section>
-      <div class="caption">
-        <span id="current" role="status"></span>
-        <a href="preview/index.html" target="_blank" rel="noopener"
-          >打开独立预览器<svg><use href="#arrow" /></svg
-        ></a>
+        </section>
       </div>
-      <section id="formats" class="section" aria-labelledby="formats-title">
-        <h2 id="formats-title">支持的文件格式</h2>
-        <p>无需安装 Office 或 WPS。选择一种格式，在独立预览器中打开示例。</p>
-        <div class="formats">
-          <article class="word">
-            <h3><span class="file-icon" aria-hidden="true">W</span>Word</h3>
-            <p>连续阅读图文，放大表格，用缩略图快速跳到指定页面。</p>
-            <div>
-              <a href="preview/index.html?demo=illustrated" target="_blank" rel="noopener"
-                >DOCX<svg><use href="#arrow" /></svg></a
-              ><a href="preview/index.html?demo=doc" target="_blank" rel="noopener"
-                >DOC<svg><use href="#arrow" /></svg></a
-              ><span>≤ 50 MiB</span>
-            </div>
-          </article>
-          <article class="excel">
-            <h3><span class="file-icon" aria-hidden="true">X</span>Excel</h3>
-            <p>切换工作表，跨表查找单元格，查看公式保存时的计算结果。</p>
-            <div>
-              <a href="preview/index.html?demo=sheet" target="_blank" rel="noopener"
-                >XLSX<svg><use href="#arrow" /></svg></a
-              ><a href="preview/index.html?demo=curve" target="_blank" rel="noopener"
-                >XLS<svg><use href="#arrow" /></svg></a
-              ><span>≤ 16 MiB</span>
-            </div>
-          </article>
-          <article class="ppt">
-            <h3><span class="file-icon" aria-hidden="true">P</span>PowerPoint</h3>
-            <p>向下滚动连续阅读幻灯片，查看文字、图片和图形，支持全屏展示。</p>
-            <div>
-              <a href="preview/index.html?demo=objects" target="_blank" rel="noopener"
-                >PPTX<svg><use href="#arrow" /></svg></a
-              ><a href="preview/index.html?demo=ppt" target="_blank" rel="noopener"
-                >PPT<svg><use href="#arrow" /></svg></a
-              ><span>≤ 100 MiB</span>
-            </div>
-          </article>
-          <article class="pdf">
-            <h3><span class="file-icon" aria-hidden="true">PDF</span>PDF</h3>
-            <p>连续滚动阅读，缩放细节，查找并高亮文本。扫描件按图片展示，不做 OCR。</p>
-            <div>
-              <a href="preview/index.html?demo=pdf" target="_blank" rel="noopener"
-                >PDF<svg><use href="#arrow" /></svg></a
-              ><span>≤ 100 MiB</span>
-            </div>
-          </article>
-          <article class="md">
-            <h3><span class="file-icon" aria-hidden="true">M↓</span>Markdown</h3>
-            <p>按标题跳转，连续阅读代码块、表格和任务列表。仅显示图片的替代文字。</p>
-            <div>
-              <a href="preview/index.html?demo=md" target="_blank" rel="noopener"
-                >MD / MARKDOWN<svg><use href="#arrow" /></svg></a
-              ><span>≤ 2 MiB</span>
-            </div>
-          </article>
-        </div>
-        <p class="limits">
-          以上为默认单文件上限，页数、文字量和图片像素另有限制。只读预览不执行宏和公式，暂不支持加密文件。复杂排版、图表和字体可能与原文件有差异。
-        </p>
-      </section>
-      <section id="integration" class="section" aria-labelledby="integration-title">
-        <div class="setup">
-          <h2 id="integration-title">接入你的应用</h2>
-          <ol>
-            <li>
-              <a href="open-doc-preview-{{version}}.tgz" download
-                >下载 SDK v{{version}}<svg><use href="#download" /></svg></a
-              >，放到项目根目录，运行 <code>npm install ./open-doc-preview-{{version}}.tgz</code>。
-            </li>
-            <li>把包内的 <code>web/</code> 目录部署到网站的 <code>/preview/</code> 路径。</li>
-            <li>
-              选择接入方式，将示例文件地址替换为你的文档地址。使用 JavaScript 时，为
-              <code>#preview</code> 容器设置高度。
-            </li>
-          </ol>
-        </div>
-        <div class="editor">
-          <div class="controls">
-            <div role="group" aria-label="接入方式">
-              <button data-code="js" aria-pressed="true">JavaScript</button>
-              <button data-code="react" aria-pressed="false">React</button>
-              <button data-code="vue" aria-pressed="false">Vue</button>
-              <button data-code="iframe" aria-pressed="false">iframe</button>
-            </div>
-            <button id="copy-code" aria-label="复制代码" title="复制代码">
-              <svg><use href="#copy" /></svg>
-            </button>
-          </div>
-          <pre tabindex="0" aria-label="接入示例"><code></code></pre>
-          <span id="copied" role="status"></span>
-        </div>
-      </section>
-      <section class="section faq" aria-labelledby="questions">
-        <h2 id="questions">常见问题</h2>
-        <div>
-          <details open>
-            <summary>可以在内网部署吗？</summary>
-            <p>
-              可以。将安装包内的 web 目录完整部署到内网静态服务，保留字体、Worker
-              和解码资源。本地文件在当前浏览器中读取，预览无需连接外部文档服务。
-            </p>
-          </details>
-          <details>
-            <summary>Rust 和 WebAssembly 用在哪些地方？</summary>
-            <p>
-              Word 和幻灯片文字用 Rust 编译的 WebAssembly 模块断行。模块不可用时自动回退到
-              JavaScript。工作表由独立网格绘制，PDF 使用 PDF.js，Markdown 在 Worker 内解析。
-            </p>
-          </details>
-          <details>
-            <summary>业务系统里的私有文件怎么打开？</summary>
-            <p>
-              业务页面完成鉴权和下载后，可以直接将 File、Blob 或字节数组传给 viewer.open()。也可提供
-              HTTP(S) 地址与请求头，跨域访问需配置文件服务的 CORS。
-            </p>
-          </details>
-          <details>
-            <summary>怎样在同一页面预览多份文件？</summary>
-            <p>
-              给每份文件创建单独的预览容器并调用
-              createViewer()。每个实例独立管理文档、缩放和阅读位置，卸载时调用 destroy() 释放资源。
-            </p>
-          </details>
-        </div>
-      </section>
     </main>
-    <footer>
+    <footer class="wrap">
       <a class="brand" href="#home"
         ><img src="assets/mark.svg" width="30" height="30" alt="" />Open Doc Preview</a
       >

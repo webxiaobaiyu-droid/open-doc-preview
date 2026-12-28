@@ -1,14 +1,3 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 42 42" fill="none">
-  <defs>
-    <linearGradient id="cover" x1="0" x2=".54" y1="0" y2="1">
-      <stop stop-color="#509eff"/><stop offset="1" stop-color="#114cde"/>
-    </linearGradient>
-    <linearGradient id="page" x1="0" x2=".7" y1="1" y2="0">
-      <stop stop-color="#2070ff"/><stop offset="1" stop-color="#77ccff"/>
-    </linearGradient>
-  </defs>
-  <path d="M2 9Q2 7 4 7.6L17 12Q20 13 20 16V38L4 32Q2 31 2 29Z" fill="url(#cover)"/>
-  <path d="M40 9Q40 7 38 7.6L25 12Q22 13 22 16V38L38 32Q40 31 40 29Z" fill="url(#cover)"/>
-  <path d="M21 11 9 6.8 22 2Q23 1.6 24 2L34 5.3Z" fill="url(#page)"/>
-  <path d="M22 36 40 9V29Q40 31 38 32L22 38Z" fill="#003dbb" opacity=".26"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="#1256e8">
+  <path d="m20 1 19 9.5L20 20 1 10.5zM1 15.4l19 9.5 19-9.5v5.1L20 30 1 20.5zM1 25.4l19 9.5 19-9.5v5.1L20 40 1 30.5z"/>
 </svg>
