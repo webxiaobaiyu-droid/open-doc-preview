@@ -121,11 +121,28 @@ function firstHeight(block: MeasuredBlock | undefined, height: number) {
   return block.widowControl && pair <= height + EPSILON ? pair : first
 }
 
+function headingLabel(block: MeasuredParagraph) {
+  // 保留列表编号，折叠制表位和手动换行。避免纯图片或空标题生成入口。
+  if (!block.runs.some(run => !run.marker && run.text?.trim())) {
+    return ''
+  }
+  let label = ''
+  for (const run of block.runs) {
+    label += run.break ? ' ' : (run.text ?? '')
+    if (run.marker && run.marker.suffix !== 'nothing') {
+      label += ' '
+    }
+  }
+  return label.replace(/\s+/gu, ' ').trim()
+}
+
 function placeParagraph(block: MeasuredParagraph, reserved: number, flow: Flow, engine: Engine) {
   if (block.pageBreakBefore && flow.used) {
     flow.next()
   }
   let gap = Math.max(flow.after, !flow.used && block.docFormat ? 0 : block.before || 0)
+  const level = block.outlineLevel ?? 9
+  let label = level < 9 ? headingLabel(block) : ''
   for (const [index, lines] of block.parts.entries()) {
     if (index > 0) {
       flow.next()
@@ -199,6 +216,19 @@ function placeParagraph(block: MeasuredParagraph, reserved: number, flow: Flow, 
           throw new PreviewError('排版内核返回了无效的行数')
         }
         addLine(flow.page, line, flow.paper.left, flow.y)
+        if (label) {
+          const start = line.items.find(item => item.text?.trim())
+          if (start) {
+            flow.page.headings ??= []
+            flow.page.headings.push({
+              level,
+              label,
+              x: start.x + flow.paper.left,
+              y: flow.y,
+            })
+            label = ''
+          }
+        }
         flow.y += line.height
         if (!uniform) {
           contentHeight -= line.height

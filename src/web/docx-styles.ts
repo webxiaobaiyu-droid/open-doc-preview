@@ -50,6 +50,11 @@ export function textProps(node: Element | undefined) {
 
 export function paragraphProps(node: Element | undefined) {
   const props: ParagraphStyle = {}
+  const outline = attr(child(node, 'outlineLvl'))?.trim()
+  if (outline && /^\+?0*[0-9]$/.test(outline)) {
+    // 9 表示正文，可覆盖从段落样式继承的标题级别。
+    props.outlineLevel = Number(outline)
+  }
   const numbering = child(node, 'numPr')
   for (const key of ['numId', 'ilvl'] as const) {
     const value = attr(child(numbering, key))
@@ -211,6 +216,12 @@ export function mergeTable(base: TableStyle | undefined, override: TableStyle) {
   }
 }
 
+// 部分写入器只保存内置标题样式名，尤其是省略了 outlineLvl 的一级标题。
+function headingStyle(name: string | null | undefined): ParagraphStyle {
+  const level = /^(?:heading|标题|標題)\s*([1-9])$/i.exec(name?.trim() ?? '')?.[1]
+  return level ? { outlineLevel: Number(level) - 1 } : {}
+}
+
 export function readStyles(
   root: Element | undefined,
   settings: Element | undefined,
@@ -242,14 +253,20 @@ export function readStyles(
     styles.set(id, {
       parent: attr(child(style, 'basedOn')),
       table: tableProps(child(style, 'tblPr')),
-      paragraph: paragraphProps(child(style, 'pPr')),
+      paragraph: {
+        ...headingStyle(attr(child(style, 'name')) || id),
+        ...paragraphProps(child(style, 'pPr')),
+      },
       text: textProps(child(style, 'rPr')),
     })
   }
 
   function resolve(id?: string | null): Style {
-    if (!id || !styles.has(id)) {
+    if (!id) {
       return {}
+    }
+    if (!styles.has(id)) {
+      return { paragraph: headingStyle(id) }
     }
     const cached = resolved.get(id)
     if (cached) {

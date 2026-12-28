@@ -109,6 +109,13 @@ function paragraph(base: ParagraphStyle, bytes: Uint8Array, data?: Uint8Array) {
       case 0x2431:
         p.widowControl = !!u8(v)
         break
+      case 0x2640: {
+        const level = u8(v)
+        if (level <= 9) {
+          p.outlineLevel = level
+        }
+        break
+      }
       case 0x2416:
         p.inTable = !!u8(v)
         break
@@ -195,7 +202,13 @@ export function styleReader(stsh: Uint8Array, ffn: Uint8Array, data: Uint8Array)
         }
       : {}
   const normal = { p: { before: 0, after: 0, widowControl: true }, r: defaults }
-  const styles: { parent: number; pap: Uint8Array; chp: Uint8Array; value?: Style }[] = []
+  const styles: {
+    parent: number
+    heading: number | undefined
+    pap: Uint8Array
+    chp: Uint8Array
+    value?: Style
+  }[] = []
   // 部分写入器会省略整张样式表或末尾的字符属性。保留正文并退回文档默认样式。
   const header = stsh.length >= 6 ? u16(stsh, 4) : 0
   const count = header ? u16(stsh, 2) : 0
@@ -217,8 +230,11 @@ export function styleReader(stsh: Uint8Array, ffn: Uint8Array, data: Uint8Array)
     }
     const size = kind === 1 ? u16(s, start) : 0
     const ch = kind === 1 ? start + 2 + size + (size % 2) : start
+    // STI 按内置样式的标识区分标题 1–9。样式表中的索引和显示名称可变。
+    const sti = u16(s) & 0xfff
     styles[id] = {
       parent: u16(s, 2) >>> 4,
+      heading: kind === 1 && sti >= 1 && sti <= 9 ? sti - 1 : undefined,
       pap: size > 2 ? s.subarray(start + 4, start + 2 + size) : empty,
       chp: ch + 2 <= s.length ? s.subarray(ch + 2, ch + 2 + u16(s, ch)) : empty,
     }
@@ -231,7 +247,8 @@ export function styleReader(stsh: Uint8Array, ffn: Uint8Array, data: Uint8Array)
     if (!s.value) {
       s.value = normal
       const base = resolve(s.parent, depth + 1)
-      s.value = { p: paragraph(base.p, s.pap), r: character(base.r, s.chp, fonts) }
+      const p = s.heading === undefined ? base.p : { ...base.p, outlineLevel: s.heading }
+      s.value = { p: paragraph(p, s.pap), r: character(base.r, s.chp, fonts) }
     }
     return s.value
   }
@@ -240,8 +257,10 @@ export function styleReader(stsh: Uint8Array, ffn: Uint8Array, data: Uint8Array)
     paragraph(bytes: Uint8Array) {
       const id = bytes.length >= 2 ? u16(bytes) : 0
       const base = resolve(id)
-      const p = paragraph(base.p, bytes.subarray(2), data)
-      const r = !styles[id] && id >= 1 && id <= 9 ? { ...base.r, bold: true, size: 26 } : base.r
+      const missingHeading = !styles[id] && id >= 1 && id <= 9
+      const props = missingHeading ? { ...base.p, outlineLevel: id - 1 } : base.p
+      const p = paragraph(props, bytes.subarray(2), data)
+      const r = missingHeading ? { ...base.r, bold: true, size: 26 } : base.r
       return { p, r }
     },
     run(base: TextStyle, bytes: Uint8Array) {

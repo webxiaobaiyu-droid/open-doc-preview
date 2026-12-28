@@ -154,9 +154,17 @@ export interface Row extends Line {
   cells?: PaintedCell[]
 }
 
+export interface Heading {
+  level: number
+  label: string
+  x: number
+  y: number
+}
+
 export interface Page extends Size {
   rows: Row[]
   cells: PaintedCell[]
+  headings?: Heading[]
 }
 
 export type Highlights = Map<Row, (Box & { active: boolean })[]>
@@ -227,6 +235,7 @@ export interface Rule {
 
 export interface ParagraphStyle {
   styleId?: string | undefined
+  outlineLevel?: number
   numId?: string
   ilvl?: number | string
   align?: string | undefined

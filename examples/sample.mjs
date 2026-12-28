@@ -46,6 +46,7 @@ function paragraph(
     before = 0,
     after = 225,
     page = false,
+    level,
     font = 'Songti SC',
   } = {},
 ) {
@@ -56,7 +57,9 @@ function paragraph(
     before +
     '" w:after="' +
     after +
-    '"/></w:pPr>' +
+    '"/>' +
+    (level == null ? '' : '<w:outlineLvl w:val="' + level + '"/>') +
+    '</w:pPr>' +
     '<w:r><w:rPr><w:rFonts w:ascii="' +
     font +
     '" w:eastAsia="' +
@@ -75,7 +78,7 @@ function paragraph(
 }
 
 export function sample() {
-  const heading = { size: 34, color: '204F99', bold: true, before: 380, after: 125 }
+  const heading = { size: 34, color: '204F99', bold: true, before: 380, after: 125, level: 1 }
   const body = chapters
     .map(([title, route, intro, one, a, b, two, c, d], index) =>
       [
@@ -86,7 +89,7 @@ export function sample() {
           color: '2B5FCC',
           page: index > 0,
         }),
-        paragraph(title, { size: 59, bold: true, after: 65, color: '172942' }),
+        paragraph(title, { size: 59, bold: true, after: 65, color: '172942', level: 0 }),
         paragraph(route, { size: 23, color: '65758B', after: 530, font: 'PingFang SC' }),
         paragraph(intro),
         paragraph(one, heading),

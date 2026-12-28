@@ -36,6 +36,16 @@ test('DOC 可选属性截断时保留前面的完整属性，缺省样式仍可�
   assert.equal(styleReader(empty, empty, empty).paragraph(empty).p.widowControl, true)
 })
 
+test('DOC 大纲级别可直接指定或取消，忽略损坏的级别和普通列表级别', () => {
+  const styles = styleReader(empty, empty, empty)
+  const level = (...bytes) => styles.paragraph(Uint8Array.of(...bytes)).p.outlineLevel
+  assert.equal(level(0, 0, 0x40, 0x26, 8), 8)
+  assert.equal(level(2, 0), 1)
+  assert.equal(level(2, 0, 0x40, 0x26, 9), 9)
+  assert.equal(level(0, 0, 0x40, 0x26, 255), undefined)
+  assert.equal(level(0, 0, 0x0a, 0x26, 1), undefined)
+})
+
 test('DOC 书签名表不完整时保留已读取的定位点', () => {
   const names = words(0xffff, 2, 0, 1, 65)
   const starts = Buffer.alloc(20)
