@@ -2,27 +2,6 @@ import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { encodePdf } from '../examples/pdf.mjs'
 
-// 由测试用 Chrome 嵌入本机中文字体，末页只含一张位图。
-async function mixedPdf(page) {
-  const source = await page.context().browser().newPage()
-  try {
-    await source.setContent(
-      '<style>@page{margin:0;size:400px 600px}body{margin:0}section{break-after:page;font:24px sans-serif;padding:40px}div{position:absolute;transform:rotate(90deg);transform-origin:top left;left:280px;top:200px}</style><section>阅读指南</section><section style="position:relative"><div>旋转阅读</div></section><canvas width="400" height="590"></canvas>',
-    )
-    await source.evaluate(() => {
-      const ctx = document.querySelector('canvas').getContext('2d')
-      ctx.fillStyle = '#008844'
-      ctx.fillRect(60, 60, 280, 460)
-      ctx.fillStyle = 'white'
-      ctx.font = '30px sans-serif'
-      ctx.fillText('扫描图像', 100, 200)
-    })
-    return await source.pdf({ preferCSSPageSize: true, printBackground: true })
-  } finally {
-    await source.close()
-  }
-}
-
 export async function checkPdf(page) {
   // 直接传入的完整缓冲和子视图均归调用方所有，PDF Worker 不应分离它们。
   const borrowed = await page.evaluate(async () => {
@@ -53,15 +32,19 @@ export async function checkPdf(page) {
     )
     return page.evaluate(async name => (await import('/app.js')).openDocument('/' + name), name)
   }
-  const mixed = await mixedPdf(page)
+  // 固定 Chromium 导出的三页样本，避免测试机字体改变 PDF 的字形映射和旋转坐标。
+  // 前两页分别为横排和顺时针旋转 90° 的中文，末页只含“扫描图像”的位图。
+  const mixed = await readFile('tests/fixtures/mixed.pdf')
   const result = await open('mixed.pdf', mixed)
   assert.equal(result.pages, 3, JSON.stringify(result))
   assert.deepEqual(result.warnings, ['部分页面无可查找文字'])
+  assert.equal(await page.textContent('#pageText'), '阅读指南')
   await page.click('#find')
   await page.fill('#query', '阅读')
   assert.equal(await page.textContent('#matchCount'), '1 / 2')
   await page.press('#query', 'Enter')
   assert.equal(await page.inputValue('#page'), '2')
+  assert.equal(await page.textContent('#pageText'), '旋转阅读')
   await page.evaluate(() => {
     for (let i = 0; i < 12; i++) {
       document.querySelector('#zoomIn').click()

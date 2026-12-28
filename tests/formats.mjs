@@ -32,7 +32,7 @@ async function exercise({ paths, encrypted }) {
     page: !byId('pagination').hidden,
     thumbs: byId('thumbs').children.length,
     find: !byId('find').hidden,
-    demo: location.search,
+    search: location.search,
     loading: !byId('loading').hidden,
   })
   // 按两种入口各走一轮。第二轮倒序，确保工作表、幻灯片和正文可以相互切回。
@@ -153,7 +153,7 @@ async function exercise({ paths, encrypted }) {
 export async function checkFormats(page) {
   const types = Object.keys(fixtures)
   const requests = []
-  const origin = new URL(page.url()).origin
+  const { origin, search } = new URL(page.url())
   page.on('request', request => {
     if (request.method() !== 'GET' || new URL(request.url()).origin !== origin) {
       requests.push(request.url())
@@ -176,7 +176,7 @@ export async function checkFormats(page) {
     assert.equal(state.find, true)
     assert.equal(state.page, !sheet)
     assert.equal(state.loading, false)
-    assert.equal(state.demo, '')
+    assert.equal(state.search, search)
     assert.equal(thumbs, sheet ? 0 : count)
     assert.equal(tabs.length, sheet ? count : 0)
     assert.ok(sheet ? tabs[0] === title && !text : text.includes(title))
@@ -186,6 +186,8 @@ export async function checkFormats(page) {
     )
   }
   assert.equal(last.name, '小路.PPT')
+  // 从示例切回本地文件应清除 demo，同时保留启动时的内核等待配置。
+  assert.equal(last.search, search)
   assert.match(last.text, /沿河慢行指南/)
   await page.setViewportSize({ width: 320, height: 568 })
   await page.click('#find')

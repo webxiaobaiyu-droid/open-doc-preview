@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { readFile, stat } from 'node:fs/promises'
 import { gunzipSync, gzipSync } from 'node:zlib'
-import { chromium } from 'playwright-core'
+import { chromium, webkit } from 'playwright-core'
 import { createWebServer } from './server.mjs'
 
 const server = createWebServer('target/site')
@@ -15,7 +15,8 @@ try {
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const origin = 'http://127.0.0.1:' + server.address().port
-  browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome' })
+  const channel = process.env.BROWSER_CHANNEL || 'chrome'
+  browser = await (channel === 'webkit' ? webkit.launch() : chromium.launch({ channel }))
   for (const [width, height, path] of [
     [1366, 900, '/'],
     [360, 780, '/site/'],
@@ -226,6 +227,24 @@ try {
       ].every(name => archive.includes('package/' + name)),
     )
     assert.deepEqual(errors, [])
+    // WebKit 从桌面切到窄屏时可能保留原来的列宽，直接以手机宽度打开无法复现。
+    if (width > 700) {
+      for (const narrow of [320, 360]) {
+        await page.setViewportSize({ width: narrow, height: 780 })
+        const table = page.locator('.assetgrid table')
+        assert.ok(
+          await table.evaluate(
+            el =>
+              document.documentElement.scrollWidth <= innerWidth &&
+              el.scrollWidth <= el.clientWidth &&
+              [...el.querySelectorAll('th, td')].every(
+                cell => cell.scrollWidth <= cell.clientWidth,
+              ),
+          ),
+          channel + ' 资源体积表溢出 ' + narrow + 'px',
+        )
+      }
+    }
     console.log('[通过] 官网', width, path, '示例切换、本地文件、失败恢复、接入示例与 SDK 下载')
     await page.close()
   }

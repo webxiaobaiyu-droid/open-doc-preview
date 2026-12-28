@@ -1214,6 +1214,12 @@ footer svg {
   .assetgrid h3 {
     font-size: 16px;
   }
+  .assetgrid table {
+    table-layout: fixed;
+  }
+  .assetgrid thead th:first-child {
+    width: 50%;
+  }
   .assetgrid th {
     white-space: normal;
   }

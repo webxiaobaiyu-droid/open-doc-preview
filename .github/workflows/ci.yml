@@ -65,5 +65,6 @@ jobs:
         run: ODP_JS_ONLY=1 node tests/browser.mjs
       - run: npm run test:sdk
       - run: npm run test:site
+      - run: BROWSER_CHANNEL=webkit node tests/site.mjs
       - run: BROWSER_CHANNEL=firefox npm run test:portable
       - run: BROWSER_CHANNEL=webkit npm run test:portable

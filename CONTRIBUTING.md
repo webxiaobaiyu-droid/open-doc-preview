@@ -88,11 +88,12 @@ BROWSER_CHANNEL=chromium node tests/browser.mjs
 BROWSER_CHANNEL=chromium ODP_JS_ONLY=1 node tests/browser.mjs
 BROWSER_CHANNEL=chromium npm run test:sdk
 BROWSER_CHANNEL=chromium npm run test:site
+BROWSER_CHANNEL=webkit node tests/site.mjs
 BROWSER_CHANNEL=firefox npm run test:portable
 BROWSER_CHANNEL=webkit npm run test:portable
 ```
 
-[内核对照](tests/engine-parity.mjs)要求存在 `web/layout.wasm`，直接比较导出函数、参数个数、断行状态和分页边界。浏览器回归还会检查逐页内容。Firefox 和 WebKit 只运行可移植分组，打印到 PDF 和多点触控模拟等依赖 Chromium 的测试由完整回归覆盖。
+[内核对照](tests/engine-parity.mjs)要求存在 `web/layout.wasm`，直接比较导出函数、参数个数、断行状态和分页边界。浏览器回归还会检查逐页内容。Firefox 和 WebKit 运行预览器的可移植分组，打印到 PDF 和多点触控模拟等依赖 Chromium 的测试由完整回归覆盖。WebKit 还会复用 Chromium 官网测试构建的 `target/site/`，检查桌面和移动端交互以及窗口缩窄后的表格布局。
 
 `npm run test:sdk` 会打包、在临时项目验证无框架的 JS 与 TS 接入，再安装示例锁文件中的框架并检查组件、子路径和移动端模拟通道。首次运行需要 npm 仓库或本地缓存。升级 Vue 时请同时核对最低支持版本生成的声明与示例使用版本，避免将较新版本的泛型参数个数带入旧版项目。移动端模拟结果和[真机验收](examples/integration/mobile/README.md)分开记录。
 
