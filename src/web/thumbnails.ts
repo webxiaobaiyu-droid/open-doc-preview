@@ -4,6 +4,19 @@ import type { Pictures } from './prepare.js'
 import { paint } from './paint.js'
 import { byId } from './dom.js'
 
+// 只滚动侧栏，避开顶部固定的导航按钮，不改变 iframe 宿主页面的位置。
+export function revealInSidebar(side: HTMLElement, button: Element | undefined) {
+  if (side.hidden || !button || !button.getClientRects().length) {
+    return
+  }
+  const rect = button.getBoundingClientRect()
+  const area = side.getBoundingClientRect()
+  const top = area.top + (parseFloat(getComputedStyle(side).scrollPaddingTop) || 0)
+  if (rect.top < top || rect.bottom > area.bottom) {
+    side.scrollTop += rect.top < top ? rect.top - top : rect.bottom - area.bottom
+  }
+}
+
 export function createThumbnails(
   pages: Page[],
   go: (index: number) => void,
@@ -14,16 +27,9 @@ export function createThumbnails(
   const side = document.querySelector('aside')!
   const thumbs = byId('thumbs')
   let current = -1
-  // 只滚动缩略图栏，避免 iframe 内翻页时把宿主页面也卷到缩略图处。
   function revealThumbnail() {
-    const button = thumbs.children[current]
-    if (side.hidden || !button) {
-      return
-    }
-    const rect = button.getBoundingClientRect()
-    const area = side.getBoundingClientRect()
-    if (rect.top < area.top || rect.bottom > area.bottom) {
-      side.scrollTop += rect.top < area.top ? rect.top - area.top : rect.bottom - area.bottom
+    if (!thumbs.hidden) {
+      revealInSidebar(side, thumbs.children[current])
     }
   }
 

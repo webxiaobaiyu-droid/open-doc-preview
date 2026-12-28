@@ -162,7 +162,9 @@ export async function checkFormats(page) {
   const accept = await page.getAttribute('#file', 'accept')
   assert.deepEqual(
     accept.split(',').sort(),
-    [...types, 'pdf', 'md', 'markdown'].map(ext => '.' + ext).sort(),
+    [...types, 'pdf', 'md', 'markdown', 'txt', 'csv', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp']
+      .map(ext => '.' + ext)
+      .sort(),
   )
   const encrypted = [...makeCfb({ EncryptedPackage: Buffer.from('encrypted') })]
   const { results, last, error } = await page.evaluate(exercise, { paths: fixtures, encrypted })

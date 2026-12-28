@@ -37,6 +37,9 @@ const api = createServer(async (request, response) => {
     case '/blocked.docx':
       unauthorized++
       return response.end(sample)
+    case '/stream.csv':
+      response.write('a,b')
+      return response.end(',')
     case '/stream.markdown':
       response.write(Buffer.alloc(2 * 1024 * 1024, 32))
       return response.end('x')
@@ -99,7 +102,7 @@ try {
     window.two = createViewer(host)
     await Promise.all([window.one.ready, window.two.ready])
   })
-  assert.ok(!requests.some(url => /\.(docx?|xlsx?|pptx?|pdf|md|markdown)$/.test(url)))
+  assert.ok(!requests.some(url => /\.(docx?|xlsx?|pptx?|pdf|md|markdown|txt|csv|png)$/.test(url)))
   const check = await page.evaluate(
     async ({ other, blocked }) => {
       const { createViewer } = await import('/sdk/index.js')
@@ -338,6 +341,8 @@ try {
   assert.ok(interrupted)
   assert.ok(!requests.some(url => url.includes('Bearer')))
   await checkReading(page)
+  await (await import('./locations.mjs')).checkLocationSdk(page)
+  await (await import('./attachments.mjs')).checkAttachmentSdk(page)
   await checkLargeSdk(page)
   await checkSlowEngine(page)
   await checkPendingReads(page)

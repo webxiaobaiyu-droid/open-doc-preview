@@ -144,24 +144,33 @@ async function checkGrid(page) {
   const selection = () => canvas.getAttribute('aria-label')
   assert.equal(await selection(), '客流记录 A1 滨河步道 · 每日客流')
   // 在实际画布内检查标题底色和文字，点击合并区的末列也应选中 A1。
-  const header = await canvas.evaluate(async el => {
-    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-    const pixels = el.getContext('2d').getImageData(40, 25, 800, 40).data
-    let navy = 0
-    let white = 0
-    for (let i = 0; i < pixels.length; i += 4) {
-      if (pixels[i] === 22 && pixels[i + 1] === 68 && pixels[i + 2] === 97) {
-        navy++
+  const headerColors = () =>
+    canvas.evaluate(async el => {
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      const pixels = el.getContext('2d').getImageData(40, 25, 800, 40).data
+      let navy = 0
+      let white = 0
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i] === 22 && pixels[i + 1] === 68 && pixels[i + 2] === 97) {
+          navy++
+        }
+        if (pixels[i] === 255 && pixels[i + 1] === 255 && pixels[i + 2] === 255) {
+          white++
+        }
       }
-      if (pixels[i] === 255 && pixels[i + 1] === 255 && pixels[i + 2] === 255) {
-        white++
-      }
-    }
-    return { navy, white }
-  })
+      return { navy, white }
+    })
+  const header = await headerColors()
   assert.ok(header.navy > 25000 && header.white > 50)
   await canvas.click({ position: { x: 720, y: 40 } })
   assert.equal(await selection(), '客流记录 A1 滨河步道 · 每日客流')
+  // 从合并标题扩选到下一行才覆盖底色。缩回同一个合并格应恢复原色。
+  await canvas.click({ position: { x: 720, y: 85 }, modifiers: ['Shift'] })
+  assert.equal(await selection(), '客流记录 A1:E2')
+  assert.equal((await headerColors()).navy, 0)
+  await canvas.press('Shift+ArrowUp')
+  assert.equal(await selection(), '客流记录 A1 滨河步道 · 每日客流')
+  assert.deepEqual(await headerColors(), header)
   await canvas.click({ position: { x: 720, y: 370 } })
   assert.equal(await selection(), '客流记录 E11 8,482')
   await page.click('#zoomIn')

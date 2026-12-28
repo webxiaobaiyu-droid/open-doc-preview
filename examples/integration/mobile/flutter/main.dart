@@ -80,6 +80,7 @@ class _PreviewState extends State<Preview> {
           type: FileType.custom,
           allowedExtensions: [
             'docx', 'doc', 'xlsx', 'xls', 'pptx', 'ppt', 'pdf', 'md', 'markdown',
+            'txt', 'csv', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp',
           ],
           withData: false,
         );

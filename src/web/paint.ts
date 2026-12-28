@@ -58,13 +58,21 @@ export function paint(
   highlights?: Highlights,
 ) {
   const { width, height, rows, cells } = page
+  // 暗色阅读只转换文字页。照片、插画、演示背景及彩色表格保留原始色相。
+  canvas.classList.toggle(
+    'textPage',
+    !cells.some(cell => cell.fill) &&
+      !rows.some(row => row.shape || row.cells || row.items.some(item => item.image)),
+  )
   // CSS 尺寸决定页面缩放，位图分辨率单独受像素预算约束，避免高分屏上的大页面占用过多内存。
   const scale = Math.min(
     zoom * Math.min(devicePixelRatio, 2),
     Math.sqrt(16000000 / (width * height)),
+    16384 / Math.max(width, height),
   )
-  canvas.width = Math.ceil(width * scale)
-  canvas.height = Math.ceil(height * scale)
+  // 双边向上取整会略超像素预算，按实际分配的宽度再约束高度。
+  canvas.width = Math.max(1, Math.ceil(width * scale))
+  canvas.height = Math.min(Math.ceil(height * scale), Math.floor(16000000 / canvas.width))
   canvas.style.width = width * zoom + 'px'
   canvas.style.height = height * zoom + 'px'
   const ctx = canvas.getContext('2d')!

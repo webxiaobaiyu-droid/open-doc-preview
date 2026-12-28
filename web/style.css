@@ -14,13 +14,14 @@
   --edge: #dde2e9;
 }
 body {
+  --tabs: 0px;
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
   margin: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: 64px 48px minmax(0, 1fr) minmax(30px, auto);
+  grid-template-rows: calc(64px + var(--tabs)) 48px minmax(0, 1fr) minmax(30px, auto);
 }
 header,
 nav,
@@ -40,6 +41,67 @@ nav {
 }
 
 /* 文件信息与示例切换 */
+body:has(#fileTabs:not([hidden])) {
+  --tabs: 40px;
+}
+body header {
+  position: relative;
+  padding-bottom: var(--tabs);
+}
+#fileTabs {
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--tabs);
+  display: flex;
+  gap: 4px;
+  padding: 3px 8px 0;
+  background: #f0f3f8;
+  border-top: 1px solid var(--edge);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+#fileTabs > div {
+  flex: none;
+  display: flex;
+  align-items: center;
+  border-radius: 7px 7px 0 0;
+  padding-inline: 3px;
+  color: #53647b;
+}
+#fileTabs > div:hover {
+  background: #e2eaff;
+}
+#fileTabs > div:has([aria-selected='true']) {
+  color: var(--blue);
+  background: white;
+  box-shadow: inset 0 2px var(--blue);
+}
+#fileTabs button {
+  font-size: 18px;
+  width: 32px;
+  outline-offset: -2px;
+}
+#fileTabs [role='tab'] {
+  display: block;
+  width: auto;
+  max-width: min(210px, 57vw);
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 13px;
+  background: transparent;
+}
+.empty nav > *,
+.empty #engine {
+  display: none;
+}
+#emptyMessage {
+  margin: 20vh auto 0;
+  text-align: center;
+  line-height: 1.8;
+  color: #52637b;
+}
 strong {
   font-size: 17px;
   letter-spacing: -0.6px;
@@ -237,7 +299,8 @@ nav {
 #find {
   margin-left: auto;
 }
-#find[aria-expanded='true'] {
+#find[aria-expanded='true'],
+#toggleResults[aria-expanded='true'] {
   color: var(--blue);
   background: #edf3ff;
 }
@@ -295,6 +358,90 @@ main:has(#findbar:not([hidden])) {
   white-space: pre-wrap;
 }
 
+/* 查找结果与缩略图共享侧栏空间，关闭列表后恢复原侧栏状态。 */
+main:has(#searchResults:not([hidden])) aside {
+  display: none;
+}
+#searchResults {
+  display: flex;
+  flex-direction: column;
+  width: min(284px, 36vw);
+  flex: none;
+  background: #fff;
+  border-right: 1px solid var(--edge);
+}
+.resultsTitle {
+  display: flex;
+  align-items: center;
+  padding: 4px 8px 4px 14px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: #52637b;
+  border-bottom: 1px solid var(--edge);
+}
+#resultsRange {
+  margin-right: auto;
+}
+#resultItems {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+}
+#resultItems button {
+  width: 100%;
+  display: block;
+  text-align: left;
+  height: auto;
+  font-size: 13px;
+  line-height: 1.6;
+  padding: 10px;
+  overflow-wrap: anywhere;
+}
+#resultItems small {
+  display: block;
+  font-size: 12px;
+  color: #52637b;
+  margin-bottom: 3px;
+}
+#resultItems button[aria-current] {
+  background: #edf3ff;
+  box-shadow: inset 3px 0 var(--blue);
+}
+#resultItems button[aria-current] small {
+  color: var(--blue);
+  font-weight: 600;
+}
+#resultItems mark {
+  color: inherit;
+  background: #ffecaa;
+}
+#resultItems button[aria-current] mark {
+  background: #ffcc76;
+}
+@media (max-width: 780px) {
+  #searchResults {
+    position: absolute;
+    inset: 44px auto 0 0;
+    z-index: 3;
+    width: min(340px, 100%);
+    box-shadow: 4px 0 15px #1423411a;
+  }
+}
+@media (max-width: 650px) {
+  .spreadsheet #searchResults {
+    top: 64px;
+  }
+}
+@media (max-width: 420px) {
+  #findbar button {
+    padding: 0 3px;
+    flex: none;
+  }
+  #matchCount {
+    font-size: 11px;
+  }
+}
+
 /* 文档预览区与缩略图 */
 main {
   display: flex;
@@ -309,6 +456,85 @@ aside {
   flex: none;
   background: #f9fafc;
   overflow: auto;
+  overscroll-behavior: contain;
+}
+aside:has(#wordNav:not([hidden])) {
+  scroll-padding-top: 49px;
+}
+aside:has(#wordNav:not([hidden]) #outlineRange:not([hidden])) {
+  scroll-padding-top: 81px;
+}
+#wordNav {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 8px 10px;
+  background: #f9fafc;
+  border-bottom: 1px solid var(--edge);
+}
+#wordNav [role='group'] {
+  display: flex;
+  background: #eaf0f7;
+  padding: 2px;
+  border-radius: 8px;
+}
+#wordNav [role='group'] button {
+  flex: 1;
+  height: 28px;
+  font-size: 13px;
+  color: #53647b;
+}
+#wordNav [role='group'] [aria-pressed='true'] {
+  color: var(--blue);
+  background: white;
+  box-shadow: 0 1px 3px #203d6426;
+  font-weight: 600;
+}
+#outlineRange {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #53647b;
+}
+#wordOutline {
+  padding: 8px;
+}
+#wordOutline button {
+  width: 100%;
+  height: auto;
+  min-height: 38px;
+  padding-block: 8px;
+  gap: 6px;
+  line-height: 1.55;
+  font-size: 13px;
+  text-align: left;
+  color: #425570;
+}
+#wordOutline span {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+  flex: 1;
+}
+#wordOutline small {
+  color: #65758c;
+  font-size: 12px;
+  font-weight: 400;
+}
+#wordOutline [data-level='1'] {
+  font-weight: 600;
+  color: #263349;
+}
+#wordOutline button[aria-current] {
+  color: #1a54cb;
+  background: #e7efff;
+  box-shadow: inset 3px 0 var(--blue);
+}
+#wordOutline button[aria-current] small {
+  color: inherit;
 }
 #thumbs {
   display: grid;
@@ -490,11 +716,11 @@ body.dragging::after {
   overflow: auto;
   background: #edf0f5;
   padding: 26px 26px 26px 216px;
-  z-index: 2;
+  z-index: 4;
 }
 #loading {
   position: absolute;
-  z-index: 3;
+  z-index: 5;
   bottom: 16px;
   left: 50%;
   transform: translateX(-50%);
@@ -557,9 +783,15 @@ body.dragging::after {
   }
   aside {
     position: absolute;
-    z-index: 1;
+    z-index: 2;
     inset: 0 auto 0 0;
     box-shadow: 4px 0 15px #1423411a;
+  }
+  aside:has(#wordNav:not([hidden])) {
+    width: min(280px, 86vw);
+  }
+  #wordOutline button {
+    min-height: 44px;
   }
   #earlyPage,
   #workspace {
@@ -591,7 +823,7 @@ body.dragging::after {
     display: none;
   }
   .spreadsheet {
-    grid-template-rows: 52px 40px minmax(0, 1fr) auto;
+    grid-template-rows: calc(52px + var(--tabs)) 40px minmax(0, 1fr) auto;
   }
   .spreadsheet header {
     grid-row: 1;
@@ -610,7 +842,7 @@ body.dragging::after {
 
 @media (max-width: 560px) {
   body {
-    grid-template-rows: 56px 44px minmax(0, 1fr) minmax(28px, auto);
+    grid-template-rows: calc(56px + var(--tabs)) 44px minmax(0, 1fr) minmax(28px, auto);
   }
   nav {
     padding: 0 10px;
@@ -724,6 +956,7 @@ body.no-toolbar > footer {
 
 .cellValue {
   position: absolute;
+  white-space: pre-wrap;
   bottom: 10px;
   left: 10px;
   max-width: calc(100% - 20px);
@@ -778,7 +1011,7 @@ body.no-toolbar > footer {
   position: absolute;
   bottom: 18px;
   right: 20px;
-  z-index: 2;
+  z-index: 1;
   color: var(--blue);
   background: white;
   border: 1px solid var(--edge);
@@ -814,5 +1047,193 @@ body.no-toolbar > footer {
   }
   #wordPrint canvas:last-child {
     break-after: auto;
+  }
+}
+
+#theme[aria-pressed='false'] svg:last-child,
+#theme[aria-pressed='true'] svg:first-child {
+  display: none;
+}
+@media (max-width: 400px) {
+  header {
+    gap: 2px;
+    padding-inline: 5px;
+  }
+  .demos > button {
+    width: 27px;
+  }
+  #theme {
+    padding-inline: 4px;
+  }
+}
+#sheetTools {
+  display: flex;
+  flex: none;
+  padding-inline: 3px;
+  border-left: 1px solid var(--edge);
+}
+#extendRange[aria-pressed='true'] {
+  background: #d9f4e8;
+  color: #116849;
+}
+#copyFallback {
+  width: min(400px, 95vw);
+  padding: 18px;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+}
+#copyFallback::backdrop {
+  background: #08132670;
+}
+#copyFallback textarea {
+  width: 100%;
+  height: 8em;
+}
+#copyFallback button {
+  margin: 12px 0 0 auto;
+  background: #295cdd;
+  color: white;
+  padding-inline: 16px;
+}
+
+/* 仅作用于屏幕，打印画布和原始文档颜色始终独立。 */
+@media screen {
+  :root.dark {
+    color-scheme: dark;
+    color: #dbe4f4;
+    background: #171f2c;
+    --blue: #9cbfff;
+    --edge: #374358;
+  }
+  .dark
+    :is(
+      header,
+      nav,
+      footer,
+      aside,
+      #wordNav,
+      #legacy > div,
+      #loading,
+      #findbar,
+      #searchResults,
+      #wordBack,
+      .cellValue,
+      #copyFallback
+    ) {
+    background: #192334;
+  }
+  .dark :is(#workspace, #grid, #earlyPage) {
+    background: #0d1420;
+  }
+  .dark :is(.demos, #fileTabs, #wordNav [role='group'], #page, #query) {
+    background: #111a29;
+  }
+  .dark
+    :is(
+      button:hover,
+      #legacy summary:hover,
+      #fileTabs > div:hover,
+      #thumbs #markdownOutline button:hover
+    ) {
+    background: #283851;
+    color: #f1f5ff;
+  }
+  .dark
+    :is(
+      .private,
+      .demos button,
+      #fileTabs > div,
+      #legacy summary,
+      #wordNav button,
+      #wordOutline button,
+      #wordOutline small,
+      #outlineRange,
+      #thumbs button,
+      #matchCount,
+      .resultsTitle,
+      #resultItems small,
+      footer,
+      #emptyMessage,
+      #markdownOutline > p,
+      #thumbs #markdownOutline button
+    ) {
+    color: #b4c4dc;
+  }
+  .dark
+    :is(
+      .demos button[aria-pressed='true'],
+      #legacy[open] summary,
+      #legacy:has([aria-pressed='true']) summary,
+      #fileTabs > div:has([aria-selected='true']),
+      #wordNav button[aria-pressed='true'],
+      #wordOutline button[aria-current],
+      #thumbs #markdownOutline button[aria-current],
+      #sidebar[aria-expanded='true'],
+      #fit[aria-pressed='true'],
+      #find[aria-expanded='true'],
+      #toggleResults[aria-expanded='true'],
+      #resultItems button[aria-current]
+    ) {
+    background: #263f64;
+    color: #c7ddff;
+  }
+  .dark #open {
+    background: #3166d6;
+  }
+  .dark button:disabled {
+    color: #748399;
+  }
+  .dark
+    :is(
+      #matchAddress,
+      #sheetTabs button[aria-selected='true'],
+      #extendRange[aria-pressed='true'],
+      .cellValue
+    ) {
+    color: #8be6bf;
+    background: #163a34;
+  }
+  .dark #help.warning {
+    color: #ffcd83;
+  }
+  .dark #resultItems mark {
+    color: #201705;
+  }
+  .dark #thumbs canvas {
+    outline-color: #68788d;
+  }
+  .dark #thumbs [aria-current] canvas {
+    outline-color: var(--blue);
+  }
+  .dark :is(#workspace, #thumbs, #earlyPage, #grid) canvas {
+    filter: brightness(0.78);
+  }
+  .dark :is(#workspace, #thumbs, #earlyPage, #grid) canvas.textPage {
+    filter: invert(0.91) hue-rotate(180deg);
+  }
+  .dark #plainText,
+  .dark #markdown {
+    background: #192334;
+    color: #d7e1f1;
+  }
+  .dark #markdown :is(h1, h2, h3, h4, h5, h6, th) {
+    color: #edf4ff;
+    border-color: var(--edge);
+  }
+  .dark #markdown a {
+    color: var(--blue);
+  }
+  .dark #markdown :is(th, blockquote, :not(pre) > code) {
+    color: #c3dcff;
+    background: #223651;
+  }
+  .dark #markdown :is(th, td) {
+    border-color: #415471;
+  }
+  .dark #markdown tbody tr:nth-child(even) {
+    background: #202e44;
+  }
+  .dark #markdown pre {
+    background: #0e1829;
   }
 }

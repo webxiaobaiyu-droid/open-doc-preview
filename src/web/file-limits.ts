@@ -14,7 +14,32 @@ export const fileLimitsMiB = {
   pptx: 100,
   pdf: 100,
   md: 2,
+  txt: 2,
+  csv: 16,
+  png: 16,
+  jpg: 16,
+  gif: 16,
+  webp: 16,
+  bmp: 16,
 } as const satisfies Record<Format, number>
+
+// 别名只用于文件名和选择器。限制、回执和阅读位置均使用同一套规范格式名。
+export const aliases = new Map<string, Format>([
+  ['markdown', 'md'],
+  ['jpeg', 'jpg'],
+])
+export function acceptFormats(allowed: readonly Format[]) {
+  const suffixes: string[] = []
+  for (const format of allowed) {
+    suffixes.push('.' + format)
+    for (const [alias, target] of aliases) {
+      if (format === target) {
+        suffixes.push('.' + alias)
+      }
+    }
+  }
+  return suffixes.join(',')
+}
 
 export const formats = Object.keys(fileLimitsMiB) as Format[]
 export interface Limits extends Required<PreviewLimits> {

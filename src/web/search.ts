@@ -1,7 +1,12 @@
+import { createResults } from './search-results.js'
+import { check } from './bridge.js'
+import { failure } from './errors.js'
+import type { SearchResult } from '../sdk/index.js'
 import type { Page, Row, Highlights, Box } from './model.js'
-import type { MarkdownDocument } from './extra.js'
+import type { ArticleDocument } from './extra.js'
 import { byId } from './dom.js'
 import type { CellHit, Sheet } from './sheet.js'
+import { literalSearch } from './search-term.js'
 import { findCells } from './grid.js'
 
 type Go = (index: number) => void
@@ -9,7 +14,7 @@ type Go = (index: number) => void
 type HighlightCell = (hit: CellHit | null) => void
 
 // 首次查找时才拼接正文。跳过页眉页脚，不插入换行符或分页符，让一次匹配可以跨行、跨页。
-// 页首和命中位置都记录为小写文本的 UTF-16 偏移，与 indexOf 的结果保持一致。
+// 页首和命中位置都记录为原文的 UTF-16 偏移，避免大小写转换影响选区。
 function indexPages(pages: Page[]) {
   const starts = []
   let text = ''
@@ -21,7 +26,7 @@ function indexPages(pages: Page[]) {
       }
       for (const item of row.items) {
         if (item.text) {
-          text += item.text.toLowerCase()
+          text += item.text
         }
       }
     }
@@ -46,7 +51,7 @@ function matchBoxes(rows: Row[], start: number, hits: number[], length: number, 
       if (!item.text) {
         continue
       }
-      const end = pos + item.text.toLowerCase().length
+      const end = pos + item.text.length
       let start = hits[hit]
       while (start !== undefined && start + length <= pos) {
         start = hits[++hit]
@@ -108,120 +113,181 @@ export function createSearch(go: Go, redraw: () => void, highlightCell: Highligh
   const previous = byId('prevMatch', 'button')
   let pages: Page[] = []
   let sheets: Sheet[] | undefined
-  let markdown: MarkdownDocument | undefined
+  let articleView: ArticleDocument | undefined
   let index: ReturnType<typeof indexPages> | undefined
   let hits: number[] = []
-  let cells: CellHit[] = []
+  let cells: ReturnType<typeof findCells> = []
   let selected = 0
   let length = 0
 
-  function select(step: number) {
-    if (markdown) {
-      const { current, total } = markdown.find(query.value, step)
-      next.disabled = previous.disabled = !total
-      byId('matchAddress').textContent = ''
-      byId('matchCount').textContent = length ? current + ' / ' + total : ''
-      byId('searchNotice').textContent = total
-        ? '第 ' + current + ' 处，共 ' + total + ' 处'
-        : length
-          ? '无匹配内容'
-          : ''
-      return
-    }
-    const count = sheets ? cells.length : hits.length
-    selected = count ? (selected + step + count) % count : 0
-    next.disabled = previous.disabled = !count
-    byId('matchCount').textContent = length ? (count ? selected + 1 : 0) + ' / ' + count : ''
-    // 空白页可能与下一页共享起点，定位到该偏移对应的最后一页。
-    const hit = hits[selected]
-    const page =
-      !sheets && index && hit !== undefined ? index.starts.findLastIndex(pos => pos <= hit) : 0
-    const cell = sheets && cells[selected]
+  const count = () => (sheets ? cells.length : hits.length)
+  // 空白页可能与下一页共享起点，定位到该偏移对应的最后一页。
+  function pageAt(i: number) {
+    const offset = hits[i] ?? 0
+    return index?.starts.findLastIndex(pos => pos <= offset) ?? 0
+  }
+  const results = createResults(
+    i => {
+      const cell = cells[i]
+      if (cell && sheets) {
+        const text = sheets[cell.sheet]?.cells.get(cell.r + ',' + cell.c)?.text ?? ''
+        return {
+          location: cell.name + '!' + cell.address,
+          text,
+          start: cell.start,
+          size: length,
+        }
+      }
+      return {
+        location: articleView ? '' : '第 ' + (pageAt(i) + 1) + ' 页',
+        text: index?.text ?? '',
+        start: hits[i] ?? 0,
+        size: length,
+      }
+    },
+    i => select(i),
+  )
+
+  function select(i: number, changed = false): SearchResult {
+    const total = count()
+    selected = total ? (i + total) % total : 0
+    const current = total ? selected + 1 : 0
+    const result: SearchResult = { current, total }
+    const cell = cells[selected]
     const address = byId('matchAddress')
     address.title = address.textContent = cell ? cell.name + '!' + cell.address : ''
-    const location = cell ? address.textContent : '第 ' + (page + 1) + ' 页'
-    byId('searchNotice').textContent = count
-      ? location + '，第 ' + (selected + 1) + ' 处，共 ' + count + ' 处'
+    next.disabled = previous.disabled = !total
+    byId('matchCount').textContent = length ? current + ' / ' + total : ''
+    let prefix = ''
+    if (cell) {
+      result.sheet = cell.name
+      result.address = cell.address
+      prefix = address.textContent + '，'
+    } else if (pages.length && total) {
+      result.page = pageAt(selected) + 1
+      prefix = '第 ' + result.page + ' 页，'
+    }
+    byId('searchNotice').textContent = total
+      ? prefix + '第 ' + current + ' 处，共 ' + total + ' 处'
       : length
         ? '无匹配内容'
         : ''
-    if (sheets && !bar.hidden) {
-      highlightCell(cell || null)
-    } else if (count) {
-      go(page)
-    } else if (!bar.hidden) {
+    results.update(total, selected, changed, !!length)
+    if (articleView) {
+      articleView.highlight(hits, length, selected)
+    } else if (sheets) {
+      highlightCell(cell ?? null)
+    } else if (result.page) {
+      go(result.page - 1)
+    } else {
       redraw()
     }
+    return result
   }
 
-  function update() {
-    const term = query.value.toLowerCase()
-    length = term.length
-    selected = 0
-    hits = []
-    cells = []
-    if (length && sheets) {
-      cells = findCells(sheets, term)
-    } else if (length && !markdown) {
-      index ??= indexPages(pages)
-      for (let i = index.text.indexOf(term); i >= 0; i = index.text.indexOf(term, i + length)) {
-        hits.push(i)
+  function update(value: string, occurrence = 1, fromHost = false) {
+    let found: number[] = []
+    let matches: ReturnType<typeof findCells> = []
+    if (value && sheets) {
+      matches = findCells(sheets, value)
+    } else if (value) {
+      index ??= articleView ? { text: articleView.searchText(), starts: [] } : indexPages(pages)
+      // 分页与连续长文 共用高亮坐标，保持跨样式匹配。
+      found = Array.from(index.text.matchAll(literalSearch(value, true)), match => match.index)
+    }
+    const total = sheets ? matches.length : found.length
+    if (occurrence > Math.max(1, total)) {
+      throw failure('MATCH_OUT_OF_RANGE', '指定的匹配序号超出范围')
+    }
+    if (fromHost) {
+      query.value = value
+      if (!document.body.classList.contains('no-toolbar')) {
+        open(false)
       }
     }
-    select(0)
+    length = value.length
+    hits = found
+    cells = matches
+    return select(occurrence - 1, true)
   }
 
-  function open() {
+  function open(focus = true) {
     bar.hidden = false
     find.setAttribute('aria-expanded', 'true')
-    query.focus({ preventScroll: true })
-    query.select()
+    if (focus) {
+      query.focus({ preventScroll: true })
+      query.select()
+    }
   }
 
   function close(reset = false) {
     bar.hidden = true
+    results.hide()
     find.setAttribute('aria-expanded', 'false')
     index = undefined
     query.value = ''
-    update()
-    if (!reset) {
-      if (sheets) {
-        highlightCell(null)
-      } else {
-        redraw()
-      }
-      find.focus({ preventScroll: true })
+    if (reset) {
+      hits = []
+      cells = []
+      selected = length = 0
+      byId('matchCount').textContent =
+        byId('matchAddress').textContent =
+        byId('searchNotice').textContent =
+          ''
+      byId('matchAddress').title = ''
+      next.disabled = previous.disabled = true
+      results.update(0, 0, true, false)
+    } else {
+      update('')
     }
   }
-
-  find.onclick = () => (bar.hidden ? open() : close())
-  byId('closeFind').onclick = () => close()
+  function clear() {
+    if (!bar.hidden || length) {
+      close()
+    }
+  }
+  function dismiss() {
+    close()
+    find.focus({ preventScroll: true })
+  }
+  find.onclick = () => (bar.hidden ? open() : dismiss())
+  byId('closeFind').onclick = dismiss
   // 等输入法确认候选词后再查找，避免输入拼音时反复跳页。
   query.oninput = event => {
     if (!(event instanceof InputEvent) || !event.isComposing) {
-      update()
+      update(query.value)
     }
   }
-  query.addEventListener('compositionend', update)
-  previous.onclick = () => select(-1)
-  next.onclick = () => select(1)
+  query.addEventListener('compositionend', () => update(query.value))
+  previous.onclick = () => select(selected - 1)
+  next.onclick = () => select(selected + 1)
   return {
-    enable(enabled: boolean) {
-      if (!enabled && !bar.hidden) {
-        close()
+    clear,
+    hideResults: results.hide,
+    run(this: void, value: string, occurrence: number): SearchResult {
+      check(!find.hidden)
+      if (!value) {
+        clear()
+        return { current: 0, total: 0 }
       }
-      find.hidden = !enabled || (!pages.length && !sheets && !markdown)
+      return update(value, occurrence, true)
     },
-    reset(rendered: Page[], workbookSheets?: Sheet[], article?: MarkdownDocument) {
+    enable(enabled: boolean) {
+      if (!enabled) {
+        clear()
+      }
+      find.hidden = !enabled || (!pages.length && !sheets && !articleView)
+    },
+    reset(rendered: Page[], workbookSheets?: Sheet[], article?: ArticleDocument) {
       pages = rendered
       sheets = workbookSheets
-      markdown = article
+      articleView = article
       const label = sheets ? '查找工作簿' : '查找正文'
       query.placeholder = label
       bar.setAttribute('aria-label', label)
       find.setAttribute('aria-label', label)
       find.title = label + '（Ctrl / ⌘ + F）'
-      find.hidden = !pages.length && !sheets && !markdown
+      find.hidden = !pages.length && !sheets && !articleView
       close(true)
     },
     highlights(this: void, page: number) {
@@ -238,12 +304,12 @@ export function createSearch(go: Go, redraw: () => void, highlightCell: Highligh
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
         open()
       } else if (!bar.hidden && event.key === 'Escape') {
-        close()
+        dismiss()
       } else if (
         !bar.hidden &&
         (event.key === 'F3' || (event.target === query && event.key === 'Enter'))
       ) {
-        select(event.shiftKey ? -1 : 1)
+        select(selected + (event.shiftKey ? -1 : 1))
       } else {
         return false
       }

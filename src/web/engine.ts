@@ -44,7 +44,7 @@ export function createEngineLoader(lifetime: AbortSignal, waitMs = 500) {
     wait = waitMs,
   ): Engine | Promise<Engine> {
     signal.throwIfAborted()
-    if (format === 'xls' || format === 'xlsx' || format === 'pdf' || format === 'md') {
+    if (!['doc', 'docx', 'ppt', 'pptx'].includes(format)) {
       return fallback()
     }
     shared ??= loadEngine(lifetime)

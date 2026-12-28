@@ -34,7 +34,7 @@ async function startup(): Promise<Opener['openDocument']> {
 
   const host = createHost(initialParams, deployment.parents)
   const view = createView(host.notify, signal, settings)
-  const opener = createOpener(view, signal, settings)
+  const opener = createOpener(view, signal, settings, host.standalone)
   const { openDocument } = opener
   bindControls(view, opener, signal, settings)
   view.configure(settings.display)

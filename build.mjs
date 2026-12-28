@@ -42,6 +42,9 @@ for (const dir of ['cmaps', 'standard_fonts', 'iccs', 'wasm']) {
   cpSync(pdf + dir, 'web/pdf-assets/' + dir, { recursive: true })
 }
 copyFileSync('examples/guide.md', 'web/guide.md')
+copyFileSync('examples/art/route.png', 'web/route.png')
+copyFileSync('examples/walk.txt', 'web/walk.txt')
+copyFileSync('examples/traffic.csv', 'web/traffic.csv')
 writeFileSync('web/report.pdf', pdfSample())
 writeFileSync('web/sample.docx', sample())
 writeFileSync('web/table.docx', tableSample())

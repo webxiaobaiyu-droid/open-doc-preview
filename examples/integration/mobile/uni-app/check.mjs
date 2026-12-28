@@ -43,6 +43,9 @@ try {
   for (const [requestId, source, format] of [
     [3, './report.pdf', 'pdf'],
     [4, './guide.md', 'md'],
+    [5, './walk.txt', 'txt'],
+    [6, './traffic.csv', 'csv'],
+    [7, './route.png', 'png'],
   ]) {
     await page.evaluate(message => globalThis.sendPreview(message), {
       type: 'open',
@@ -57,6 +60,9 @@ try {
     { protocol: 1, type: 'loaded', format: 'docx', paginated: true },
     { protocol: 1, type: 'loaded', format: 'pdf', paginated: true },
     { protocol: 1, type: 'loaded', format: 'md', paginated: false },
+    { protocol: 1, type: 'loaded', format: 'txt', paginated: false },
+    { protocol: 1, type: 'loaded', format: 'csv', paginated: false },
+    { protocol: 1, type: 'loaded', format: 'png', paginated: false },
   ])
   console.log('uni-app 包装页模拟通道验证通过', browser.version(), engine)
 } finally {

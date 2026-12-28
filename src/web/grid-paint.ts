@@ -39,7 +39,8 @@ function textLayout(ctx: CanvasRenderingContext2D, cell: Cell, width: number) {
     '", Arial, "PingFang SC", sans-serif'
   ctx.font = font
   const lines = []
-  for (const paragraph of cell.text.split(/\r?\n/)) {
+  // CSV 多行字段只度量显示范围和额外一行以判断溢出，查找及复制仍取完整文本。
+  for (const paragraph of cell.text.split(/\r?\n/, cell.lineLimit)) {
     if (cell.number !== undefined || !cell.wrap || ctx.measureText(paragraph).width <= width) {
       lines.push(paragraph)
       continue
@@ -65,6 +66,16 @@ function textLayout(ctx: CanvasRenderingContext2D, cell: Cell, width: number) {
   const result = { width, font, lines, longest, lineHeight: size * 1.25 }
   metrics.set(cell, result)
   return result
+}
+
+export function textOverflow(
+  ctx: CanvasRenderingContext2D,
+  cell: Cell,
+  width: number,
+  height: number,
+) {
+  const { longest, lines, lineHeight } = textLayout(ctx, cell, width - 5)
+  return longest > width - 5 || lines.length * lineHeight > height - 2
 }
 
 // 数字可适当压缩，过窄时只画溢出标记。选中时由网格另行显示完整值。
@@ -263,6 +274,9 @@ function drawPane(ctx: CanvasRenderingContext2D, view: GridView, xb: Band, yb: B
     const y = ys(r) - yb.delta
     if (view.match) {
       ctx.fillStyle = '#ffbf004d'
+      ctx.fillRect(x, y, w, h)
+    } else if (view.multiple) {
+      ctx.fillStyle = '#009b591a'
       ctx.fillRect(x, y, w, h)
     }
     ctx.lineWidth = 2 / scale

@@ -9,10 +9,19 @@ import { prepare, type Prepared } from './prepare.js'
 import { createProgress } from './loading.js'
 import { demos } from './demos.js'
 import { byId } from './dom.js'
+import { createFileTabs } from './file-tabs.js'
 
 interface OpenHost {
+  close(this: void): void
   pause(paused: boolean): void
-  show(document: Prepared, name: string, demo: string | undefined, publicOnly: boolean): void
+  show(
+    document: Prepared,
+    name: string,
+    demo: string | undefined,
+    publicOnly: boolean,
+    documentId?: string,
+    localKey?: string,
+  ): void
   notify(event: Notice): void
 }
 
@@ -43,7 +52,12 @@ async function validatePackage(bytes: Uint8Array, signal: AbortSignal) {
   throw new PreviewError('文件内容与扩展名不符，或文件已损坏')
 }
 
-export function createOpener(host: OpenHost, lifetime: AbortSignal, settings: Settings) {
+export function createOpener(
+  host: OpenHost,
+  lifetime: AbortSignal,
+  settings: Settings,
+  standalone: boolean,
+) {
   const layoutEngine = createEngineLoader(lifetime)
   const progress = createProgress(cancel, lifetime)
   let active: AbortController | undefined
@@ -54,6 +68,12 @@ export function createOpener(host: OpenHost, lifetime: AbortSignal, settings: Se
     progress.finish()
   }
   lifetime.addEventListener('abort', cancel, { once: true })
+  const tabs = createFileTabs(settings, lifetime, openDocument, cancel, host.close)
+  const picker = byId('file', 'input')
+  picker.multiple = standalone && settings.display.toolbar !== false
+  if (picker.multiple) {
+    byId('open').title = '可同时选择多个文件，分标签阅读'
+  }
 
   async function openDocument(
     file: WireSource | null,
@@ -124,8 +144,18 @@ export function createOpener(host: OpenHost, lifetime: AbortSignal, settings: Se
       signal.throwIfAborted()
       // 提交前候选文档归本任务所有。提交后由视图在下次切换或销毁时释放。
       const result = candidate.result
-      host.show(candidate, name, file == null ? demo : undefined, publicOnly)
+      // 独立页只在当前标签页内匹配重新选择的文件，不持久保存文件或路径。
+      const local = standalone && file instanceof File && !options.documentId ? file : undefined
+      host.show(
+        candidate,
+        name,
+        file == null ? demo : undefined,
+        publicOnly,
+        options.documentId,
+        local && tabs.key(local),
+      )
       candidate = undefined
+      tabs.select(local)
       mark?.('paint')
       if (active !== task) {
         return
@@ -155,6 +185,16 @@ export function createOpener(host: OpenHost, lifetime: AbortSignal, settings: Se
       }
     }
   }
-  return { openDocument, cancel }
+  function openFiles(files: FileList) {
+    if (!files.length) {
+      return
+    }
+    if (picker.multiple && (files.length > 1 || tabs.size)) {
+      tabs.add(files)
+    } else {
+      void openDocument(files[0]!)
+    }
+  }
+  return { openDocument, openFiles, cancel }
 }
 export type Opener = ReturnType<typeof createOpener>

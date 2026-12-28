@@ -11,6 +11,7 @@ export const mime = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css',
   '.js': 'text/javascript',
+  '.json': 'application/json',
   '.doc': 'application/msword',
   '.xls': 'application/vnd.ms-excel',
   '.ppt': 'application/vnd.ms-powerpoint',
@@ -18,6 +19,9 @@ export const mime = {
   '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   '.svg': 'image/svg+xml',
   '.pdf': 'application/pdf',
+  '.csv': 'text/csv; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+  '.png': 'image/png',
   '.md': 'text/markdown; charset=utf-8',
   '.webp': 'image/webp',
   '.wasm': 'application/wasm',
@@ -25,9 +29,12 @@ export const mime = {
 }
 
 // 各测试监听端口 0，由操作系统分配空闲端口，避免并行测试与开发服务器冲突。
-export const createWebServer = (root = webRoot) =>
+export const createWebServer = (root = webRoot, handleRequest) =>
   createServer(async (request, response) => {
     try {
+      if (handleRequest?.(request, response)) {
+        return
+      }
       const { pathname } = new URL(request.url, 'http://localhost')
       const path = resolve(
         root,

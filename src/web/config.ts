@@ -110,7 +110,7 @@ function origins(list: unknown, fallback: string[]) {
   }
   return list.map((origin: unknown) => {
     if (origin === 'self') {
-      return location.origin
+      return globalThis.location?.origin ?? 'self'
     }
     if (
       typeof origin !== 'string' ||

@@ -1,21 +1,22 @@
 import type { Page } from './model.js'
-import type { PagePosition } from './page-geometry.js'
 
-interface Location {
+export interface WordLocation {
   index: number
   x: number
   y: number
 }
 
+// 多个标题都靠近页尾时可能共享一个滚动位置，返回时还要恢复上次的目标。
+type SavedLocation = WordLocation & { target?: WordLocation | undefined }
+
 // 定位和返回都保存未缩放的页内坐标。书签名不拼接 URL，也不写入 DOM 选择器。
 export function wordNavigation(
   pages: Page[],
   workspace: HTMLElement,
-  position: (index: number) => PagePosition,
-  current: () => number,
-  render: (index: number) => void,
+  position: () => SavedLocation,
+  move: (point: SavedLocation, returning: boolean) => void,
 ) {
-  const targets = new Map<string, Location>()
+  const targets = new Map<string, WordLocation>()
   pages.forEach((page, index) => {
     for (const row of page.rows) {
       if (row.region) {
@@ -30,19 +31,15 @@ export function wordNavigation(
       }
     }
   })
-  const history: Location[] = []
+  const history: SavedLocation[] = []
   const back = document.createElement('button')
   back.id = 'wordBack'
   back.hidden = true
   back.textContent = '← 返回原位置'
   workspace.after(back)
-  function jump({ index, x, y }: Location, returning = false) {
-    const { top, percent } = position(index)
-    const scale = percent / 100
-    const inset = returning ? 0 : 24
+  function jump(target: SavedLocation, returning = false) {
     workspace.focus({ preventScroll: true })
-    workspace.scrollTo(Math.max(0, x * scale - inset), top + y * scale - inset)
-    render(index)
+    move(target, returning)
   }
   back.onclick = () => {
     const previous = history.pop()
@@ -51,18 +48,8 @@ export function wordNavigation(
       jump(previous, true)
     }
   }
-  function follow(name: string) {
-    const target = targets.get(name)
-    if (!target) {
-      return
-    }
-    const index = current()
-    const { top, percent } = position(index)
-    history.push({
-      index,
-      x: (workspace.scrollLeft * 100) / percent,
-      y: ((workspace.scrollTop - top) * 100) / percent,
-    })
+  function follow(target: WordLocation) {
+    history.push(position())
     if (history.length > 100) {
       history.shift()
     }
@@ -70,8 +57,10 @@ export function wordNavigation(
     jump(target)
   }
   return {
+    follow,
     link(this: void, element: HTMLElement, name: string, label: string) {
-      if (!targets.has(name)) {
+      const target = targets.get(name)
+      if (!target) {
         return
       }
       element.setAttribute('role', 'link')
@@ -80,13 +69,13 @@ export function wordNavigation(
       element.tabIndex = 0
       element.onclick = () => {
         if (window.getSelection()?.isCollapsed) {
-          follow(name)
+          follow(target)
         }
       }
       element.onkeydown = event => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault()
-          follow(name)
+          follow(target)
         }
       }
     },

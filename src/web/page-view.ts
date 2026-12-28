@@ -1,7 +1,7 @@
 import type { DisplayOptions } from '../sdk/index.js'
 import type { PdfDocument } from './pdf.js'
 import { createWordPrint } from './word-print.js'
-import { wordNavigation } from './word-navigation.js'
+import { wordNavigation, type WordLocation } from './word-navigation.js'
 import { createWordText } from './word-text.js'
 import type { pictureStore } from './picture-store.js'
 import type { Highlights, Page } from './model.js'
@@ -21,6 +21,7 @@ interface PageOptions {
   pictures?: ReturnType<typeof pictureStore> | undefined
   highlights: (index: number) => Highlights | undefined
   select: (index: number, percent: number) => void
+  read?: ((index: number, y: number) => void) | undefined
   warn: (warnings: string[]) => void
 }
 
@@ -34,6 +35,7 @@ export function createPageView({
   pictures,
   highlights,
   select,
+  read,
   warn,
 }: PageOptions) {
   const stack = document.createElement('div')
@@ -47,10 +49,36 @@ export function createPageView({
   let frame = 0
   let printer: ReturnType<typeof createWordPrint> | undefined
   const readingPage = () => positions.readingPage(workspace, lastTop, current)
+  let target: WordLocation | undefined
   const navigation = word
-    ? wordNavigation(pages, workspace, positions.at, readingPage, render)
+    ? wordNavigation(pages, workspace, location, (next, returning) => {
+        target = returning ? next.target : next
+        move(next, returning ? 0 : 24, false)
+      })
     : undefined
   const text = navigation ? createWordText(stack, positions.at, navigation.link) : undefined
+
+  function location() {
+    const index = readingPage()
+    const { top, percent } = positions.at(index)
+    // 视口跨页时，上边缘可能位于所选页之前。
+    return {
+      index,
+      target: workspace.scrollTop === lastTop ? target : undefined,
+      x: (Math.max(0, workspace.scrollLeft) * 100) / percent,
+      y: ((workspace.scrollTop - top) * 100) / percent,
+    }
+  }
+
+  function move({ index, x, y }: WordLocation, inset: number, redraw: boolean) {
+    const { top, percent, height } = positions.at(index)
+    if (options.continuous === false) {
+      stack.style.height = height + 'px'
+      mount(index)
+    }
+    workspace.scrollTo((x * percent) / 100 - inset, top + (y * percent) / 100 - inset)
+    render(index, redraw)
+  }
 
   function release(index: number, canvas: HTMLCanvasElement) {
     pdf?.hide(canvas)
@@ -95,6 +123,7 @@ export function createPageView({
     const { page } = positions.at(index)
     const scale = positions.at(index).percent / 100
     if (pdf) {
+      canvas.classList.remove('textPage')
       if (fresh || redraw) {
         pdf.render(canvas, index, scale, highlights(index))
       }
@@ -158,6 +187,13 @@ export function createPageView({
       }
     }
     text?.update(canvases)
+    if (read) {
+      const { top, percent } = positions.at(index)
+      // 末页不一定能把目标滚到视口顶部。手动滚动之前保留明确选中的标题。
+      const atEnd = lastTop > 0 && lastTop + workspace.clientHeight >= workspace.scrollHeight - 1
+      const y = atEnd ? Infinity : ((lastTop - top + 25) * 100) / percent
+      read(index, target?.index === index ? target.y : y)
+    }
     if (changed || redraw || reveal) {
       select(index, positions.at(index).percent)
     }
@@ -168,6 +204,7 @@ export function createPageView({
       frame = requestAnimationFrame(() => {
         frame = 0
         if (workspace.scrollTop !== lastTop) {
+          target = undefined
           render(readingPage())
         }
       })
@@ -176,6 +213,15 @@ export function createPageView({
   workspace.addEventListener('scroll', onScroll)
 
   return {
+    follow: navigation?.follow,
+    position(this: void) {
+      const { index, x, y } = location()
+      return { page: index + 1, x, y }
+    },
+    restore(this: void, index: number, x: number, y: number) {
+      target = undefined
+      move({ index, x, y }, 0, true)
+    },
     resize(view: ReturnType<typeof measureView>, reveal = false) {
       if (word && options.showPrint !== false) {
         printer ??= createWordPrint(pages, pictures)
@@ -185,16 +231,24 @@ export function createPageView({
       }
       // 滚动和工具栏操作可能发生在同一帧，先读取实际位置。
       const index = readingPage()
+      if (workspace.scrollTop !== lastTop) {
+        target = undefined
+      }
       const next = positions.resize(view, index, workspace.scrollTop)
       stack.style.height = next.height + 'px'
       // 旧画布若仍在新文末之外，浏览器会在滚动定位后再次修正 scrollTop。
       for (const [i, canvas] of canvases) {
         position(canvas, i)
       }
-      workspace.scrollTo(next.initial ? 0 : workspace.scrollLeft, next.scrollTop)
-      render(index, true, reveal)
+      if (target && target.index === index) {
+        move(target, 24, true)
+      } else {
+        workspace.scrollTo(next.initial ? 0 : workspace.scrollLeft, next.scrollTop)
+        render(index, true, reveal)
+      }
     },
     go(index: number, redraw: boolean) {
+      target = undefined
       workspace.scrollTo(0, positions.pageTop(index))
       render(index, redraw, true)
     },

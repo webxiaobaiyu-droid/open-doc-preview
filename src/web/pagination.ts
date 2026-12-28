@@ -5,6 +5,7 @@ import type { Content, Pictures } from './prepare.js'
 import { byId } from './dom.js'
 import { createPageView, measureView, type ZoomMode } from './page-view.js'
 import { createThumbnails } from './thumbnails.js'
+import { createWordOutline } from './word-outline.js'
 
 interface PageHost {
   paper: HTMLCanvasElement
@@ -17,7 +18,7 @@ interface PageHost {
 }
 
 export function createPagination(
-  { pages, word, pdf }: Extract<Content, { kind: 'pages' }>,
+  { pages, word, pdf, image }: Extract<Content, { kind: 'pages' }>,
   pictures: Pictures | undefined,
   host: PageHost,
   options: DisplayOptions,
@@ -40,6 +41,12 @@ export function createPagination(
     scale = percent
     host.setScale(percent)
   }
+  const outline = word
+    ? createWordOutline(pages, thumbs.reveal, target => {
+        collapse()
+        view.follow?.(target)
+      })
+    : undefined
   const view = createPageView({
     word,
     pdf,
@@ -49,6 +56,7 @@ export function createPagination(
     pages,
     pictures,
     highlights,
+    read: outline?.update,
     select(index, percent) {
       setScale(percent)
       selectPage(index)
@@ -59,7 +67,7 @@ export function createPagination(
 
   function zoom(percent: number, nextMode: ZoomMode, reveal = true) {
     mode = nextMode
-    view.resize(measureView(workspace, mode, percent), reveal)
+    view.resize(measureView(workspace, mode, percent, image), reveal)
   }
 
   // 滚动跨页与显式翻页共用状态同步，避免在滚动中再次跳转或改变焦点。
@@ -95,9 +103,15 @@ export function createPagination(
       return current
     },
     count: pages.length,
+    outline,
+    position: view.position,
+    restore: view.restore,
     go,
     zoom,
-    reveal: thumbs.reveal,
+    reveal() {
+      thumbs.reveal()
+      outline?.reveal()
+    },
     step(delta: number) {
       const target = current + delta
       if (target >= 0 && target < pages.length) {
@@ -114,6 +128,7 @@ export function createPagination(
       view.redraw()
     },
     destroy() {
+      outline?.destroy()
       thumbs.destroy()
       view.destroy()
     },

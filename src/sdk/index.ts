@@ -1,15 +1,19 @@
-import type { Command, Issue, Notice, Reply } from './protocol.js'
+import type { Command, CommandResult, Issue, Notice, Reply } from './protocol.js'
 
 /** 可打开的文件、字节或 HTTP(S) 地址。字节视图只发送选中的区间。 */
 export type PreviewSource = File | Blob | ArrayBuffer | ArrayBufferView | string | URL
 
 type PageFormat = 'doc' | 'docx' | 'ppt' | 'pptx'
 
-type SheetFormat = 'xls' | 'xlsx'
+type SheetFormat = 'xls' | 'xlsx' | 'csv'
+
+type ImageFormat = 'png' | 'jpg' | 'gif' | 'webp' | 'bmp'
 
 /** 按 format 区分分页文档、工作簿与连续阅读。warnings 列出简化或省略的内容。 */
 export type PreviewResult = { warnings: string[] } & (
   | { format: 'md'; engine: 'js'; pages?: never; sheets?: never }
+  | { format: 'txt'; engine: 'js'; pages?: never; sheets?: never }
+  | { [F in ImageFormat]: { format: F; engine: 'js'; pages: 1; sheets?: never } }[ImageFormat]
   | { format: 'pdf'; engine: 'js'; pages: number; sheets?: never }
   | {
       [F in PageFormat]: { format: F; engine: 'wasm' | 'js'; pages: number; sheets?: never }
@@ -21,6 +25,23 @@ export type PreviewResult = { warnings: string[] } & (
 
 export type PreviewFormat = PreviewResult['format']
 
+/** 序号从 1 开始，无匹配时 current 和 total 均为 0。 */
+export interface SearchResult {
+  current: number
+  total: number
+  page?: number
+  sheet?: string
+  address?: string
+}
+
+/** 可序列化的阅读位置。保留完整对象供 restorePosition 使用。 */
+export type ReadingPosition = { documentId: string; format: PreviewFormat } & (
+  | { kind: 'pages'; page: number; x: number; y: number; zoom: number | 'fit' | 'auto' }
+  | { kind: 'sheets'; sheet: string; address: string; x: number; y: number; zoom: number }
+  | { kind: 'txt'; progress: number; zoom: number | 'fit' | 'auto' }
+  | { kind: 'md'; progress: number; zoom: number | 'fit' | 'auto' }
+)
+
 /** 实例与单次打开都可以进一步收紧部署上限。文件大小以 MiB 为单位。 */
 export interface PreviewLimits {
   allowedFormats?: readonly PreviewFormat[]
@@ -29,7 +50,7 @@ export interface PreviewLimits {
   maxCharacters?: number
   maxSheets?: number
   maxCells?: number
-  /** Office 图片累计解码像素，PDF 单张图片像素。 */
+  /** Office 图片累计解码像素，PDF 或独立图片的单图像素。 */
   maxImagePixels?: number
   docxMediaMiB?: number
   pptxMediaMiB?: number
@@ -57,7 +78,7 @@ export interface DisplayOptions {
   limits?: PreviewLimits | undefined
   /** 显示内置工具栏。调用 setOptions 时传 undefined 可恢复默认。 */
   toolbar?: boolean | undefined
-  /** 显示缩略图或 Markdown 目录。省略时根据视口宽度决定，工作簿无侧栏。 */
+  /** 显示缩略图或 Markdown 目录。省略时根据视口宽度决定，工作簿和 TXT 无侧栏。 */
   sidebar?: boolean | undefined
   /** 百分比，例如 125 表示 125%。fit 表示适宽。 */
   zoom?: number | 'fit' | undefined
@@ -91,6 +112,8 @@ export interface ViewerOptions extends DisplayOptions {
 }
 
 export interface OpenOptions {
+  /** 跨次打开恢复位置时传入相同的文档版本标识。请勿放入令牌或私有地址。 */
+  documentId?: string
   /** 只影响本次打开。 */
   limits?: PreviewLimits
   /** 包括扩展名。无名 Blob、字节和无扩展名的下载地址需指定。 */
@@ -130,6 +153,12 @@ export interface Viewer {
   goToPage(page: number): Promise<void>
   /** 传入从 1 开始的可见表序号或完整表名。 */
   selectSheet(sheet: number | string): Promise<void>
+  /** 在可见工作表中定位 A1 地址，合并格选中整个区域。 */
+  goToCell(sheet: number | string, address: string): Promise<void>
+  /** 查找并高亮第 occurrence 处，默认第一处。空字符串清除查找。 */
+  search(query: string, occurrence?: number): Promise<SearchResult>
+  getPosition(): Promise<ReadingPosition>
+  restorePosition(position: ReadingPosition): Promise<void>
   /** 按百分比缩放，或传入 fit 适应可用宽度。 */
   zoom(value: number | 'fit'): Promise<void>
   setOptions(options: DisplayOptions): Promise<void>
@@ -144,7 +173,7 @@ type Listeners = { [K in keyof ViewerEvents]: Set<Listener<K>> }
 
 type Pending = {
   type: Command['type']
-  resolve: (value: PreviewResult | void) => void
+  resolve: (value: CommandResult) => void
   reject: (error: PreviewError) => void
 }
 
@@ -264,8 +293,12 @@ export function createViewer(target: string | HTMLElement, options: ViewerOption
 
   const aborted = () => asError({ name: 'AbortError', code: 'ABORTED', message: '预览器已销毁' })
   function command(payload: Extract<Command, { type: 'open' }>): Promise<PreviewResult>
-  function command(payload: Exclude<Command, { type: 'open' }>): Promise<void>
-  async function command(payload: Command): Promise<PreviewResult | void> {
+  function command(payload: Extract<Command, { type: 'search' }>): Promise<SearchResult>
+  function command(payload: Extract<Command, { type: 'getPosition' }>): Promise<ReadingPosition>
+  function command(
+    payload: Exclude<Command, { type: 'open' | 'search' | 'getPosition' }>,
+  ): Promise<void>
+  async function command(payload: Command): Promise<CommandResult> {
     const { type } = payload
     // 打开和取消共用就绪屏障，保证同一轮调用按顺序发送。
     await ready
@@ -337,6 +370,10 @@ export function createViewer(target: string | HTMLElement, options: ViewerOption
     prevPage: () => command({ type: 'prevPage' }),
     goToPage: page => command({ type: 'goToPage', page }),
     selectSheet: sheet => command({ type: 'selectSheet', sheet }),
+    goToCell: (sheet, address) => command({ type: 'goToCell', sheet, address }),
+    search: (query, occurrence = 1) => command({ type: 'search', query, occurrence }),
+    getPosition: () => command({ type: 'getPosition' }),
+    restorePosition: position => command({ type: 'restorePosition', position }),
     zoom: value => command({ type: 'zoom', value }),
     setOptions: options => command({ type: 'configure', options }),
     cancel: () => command({ type: 'cancel' }),

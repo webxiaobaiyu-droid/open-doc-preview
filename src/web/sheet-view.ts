@@ -1,6 +1,7 @@
 import type { Workbook } from './model.js'
-import type { GridState, CellHit } from './sheet.js'
-import type { DisplayOptions } from '../sdk/index.js'
+import { cellAddress, type GridState, type CellHit, type Position } from './sheet.js'
+import { address, indexSheet } from './grid-index.js'
+import type { DisplayOptions, ReadingPosition } from '../sdk/index.js'
 import type { Notice } from '../sdk/protocol.js'
 import { createGrid } from './grid.js'
 import { byId } from './dom.js'
@@ -13,13 +14,19 @@ export function createSheetView(
   hostEvent: (event: Notice) => void,
 ) {
   const tabs = byId('sheetTabs')
-  const grid = createGrid(byId('grid'), onZoom)
+  const grid = createGrid(byId('grid'), onZoom, true)
   const sheetStates: (GridState | undefined)[] = []
   let activeSheet: number | undefined
   if (typeof initialZoom === 'number') {
     sheetStates[workbook.active] = { zoom: initialZoom }
   }
-  function selectSheet(index: number) {
+  function sheetIndex(sheet: number | string) {
+    const index =
+      typeof sheet === 'number' ? sheet - 1 : workbook.sheets.findIndex(item => item.name === sheet)
+    check(Number.isSafeInteger(index) && index >= 0 && index < workbook.sheets.length)
+    return index
+  }
+  function selectSheet(index: number, state?: GridState) {
     const tab = tabs.children[index]
     const sheet = workbook.sheets[index]
     check(tab && sheet)
@@ -44,7 +51,7 @@ export function createSheetView(
     } else if (selected.right > viewport.right) {
       tabs.scrollLeft += selected.right - viewport.right
     }
-    grid.show(sheet, sheetStates[index])
+    grid.show(sheet, state ?? sheetStates[index])
     if (changed) {
       hostEvent({
         type: 'sheetChange',
@@ -77,12 +84,53 @@ export function createSheetView(
   return {
     kind: 'sheets' as const,
     select(sheet: number | string) {
-      const index =
-        typeof sheet === 'number'
-          ? sheet - 1
-          : workbook.sheets.findIndex(item => item.name === sheet)
-      check(Number.isSafeInteger(index) && index >= 0 && index < workbook.sheets.length)
-      selectSheet(index)
+      selectSheet(sheetIndex(sheet))
+    },
+    // 先检查完整目标，失败时不切表，也不清掉之前的高亮。
+    locate(sheet: number | string, ref: string): CellHit {
+      const index = sheetIndex(sheet)
+      const model = workbook.sheets[index]!
+      const cell = cellAddress(ref)
+      check(cell && cell.r < model.rows && cell.c < model.cols)
+      const merge = model.merges.find(
+        m => m.r <= cell.r && m.r2 >= cell.r && m.c <= cell.c && m.c2 >= cell.c,
+      )
+      const { r, c } = merge ?? cell
+      const { columns, lines } = indexSheet(model)
+      check(
+        columns.offset((merge?.c2 ?? c) + 1) > columns.offset(c) &&
+          lines.offset((merge?.r2 ?? r) + 1) > lines.offset(r),
+      )
+      return { sheet: index, name: model.name, address: address(c, r), r, c }
+    },
+    position() {
+      const state = grid.getState()
+      check(state && activeSheet !== undefined)
+      const { r, c } = state.activeCell
+      return {
+        sheet: workbook.sheets[activeSheet]!.name,
+        address: address(c, r),
+        x: state.x,
+        y: state.y,
+        zoom: state.zoom,
+      }
+    },
+    get endCell() {
+      return grid.getState()?.endCell
+    },
+    restore(
+      position: Extract<ReadingPosition, { kind: 'sheets' }>,
+      clear: () => void,
+      endCell?: Position,
+    ) {
+      const { sheet, x, y, zoom } = position
+      const index = sheetIndex(sheet)
+      const { columns, lines } = indexSheet(workbook.sheets[index]!)
+      const activeCell = cellAddress(position.address)
+      // 网格末尾允许用户选中补出的空白格，恢复时保留这个选区。
+      check(activeCell && activeCell.r < lines.end && activeCell.c < columns.end)
+      clear()
+      selectSheet(index, { x, y, zoom, activeCell, endCell })
     },
     highlight(hit: CellHit | null) {
       if (hit && hit.sheet !== activeSheet) {

@@ -3,6 +3,8 @@ import type {
   OpenOptions,
   PreviewResult,
   PreviewSource,
+  ReadingPosition,
+  SearchResult,
   ViewerEvents,
 } from './index.js'
 
@@ -13,6 +15,10 @@ export type Command =
   | { type: 'open'; source: WireSource; options?: OpenOptions }
   | { type: 'goToPage'; page: number }
   | { type: 'selectSheet'; sheet: number | string }
+  | { type: 'goToCell'; sheet: number | string; address: string }
+  | { type: 'search'; query: string; occurrence?: number }
+  | { type: 'getPosition' }
+  | { type: 'restorePosition'; position: ReadingPosition }
   | { type: 'zoom'; value: number | 'fit' }
   | { type: 'configure'; options: DisplayOptions }
   | { type: 'prevPage' | 'nextPage' | 'cancel' | 'destroy' | 'pickFile' }
@@ -25,9 +31,11 @@ export type Notice = {
   [K in keyof WireEvents]: { type: K; detail: WireEvents[K] }
 }[keyof WireEvents]
 
+export type CommandResult = PreviewResult | SearchResult | ReadingPosition | void
+
 export type Reply = {
   requestId: number
   type: `${string}:result`
-  result?: PreviewResult | void
+  result?: CommandResult
   error?: Issue
 }

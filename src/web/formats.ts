@@ -4,9 +4,10 @@ import type { WireSource } from '../sdk/protocol.js'
 import type { OpenOptions } from '../sdk/index.js'
 import type { Format } from './file-limits.js'
 import type { PdfDocument } from './pdf.js'
-import type { MarkdownDocument } from './extra.js'
+import type { ImageDocument, ImageFormat } from './image.js'
+import type { ArticleDocument } from './extra.js'
 import { publicFileOrigins } from './hosts.js'
-import { checkFileSize, defaults, type Limits } from './file-limits.js'
+import { aliases, checkFileSize, defaults, type Limits } from './file-limits.js'
 
 type Documents = {
   doc: WordDocument
@@ -16,8 +17,10 @@ type Documents = {
   ppt: Presentation
   pptx: Presentation
   pdf: PdfDocument
-  md: MarkdownDocument
-}
+  md: ArticleDocument
+  txt: ArticleDocument
+  csv: Workbook
+} & Record<ImageFormat, ImageDocument>
 
 type Reader<F extends Format> = (
   bytes: Uint8Array,
@@ -26,6 +29,13 @@ type Reader<F extends Format> = (
   signal: AbortSignal,
   ownsBytes?: boolean,
 ) => Documents[F] | Promise<Documents[F]>
+
+function imageReader<F extends ImageFormat>(format: F) {
+  return async (limits: Limits): Promise<Reader<F>> => {
+    const { parseImage } = await import('./image.js')
+    return (bytes, _engine, _mark, signal) => parseImage(bytes, format, signal, limits)
+  }
+}
 
 // 扩展名选择读取器。ZIP 内的主部件、复合文档根流和各格式的记录由读取器继续核对。
 const readers: { [F in Format]: (limits: Limits) => Promise<Reader<F>> } = {
@@ -57,6 +67,19 @@ const readers: { [F in Format]: (limits: Limits) => Promise<Reader<F>> } = {
     const { parsePdf } = await import('./pdf.js')
     return (bytes, _engine, _mark, signal, ownsBytes) => parsePdf(bytes, signal, ownsBytes, limits)
   },
+  txt: async limits => {
+    const { parseText } = await import('./plain-text.js')
+    return bytes => parseText(bytes, limits)
+  },
+  csv: async limits => {
+    const { parseCsv } = await import('./csv.js')
+    return (bytes, _engine, _mark, signal) => parseCsv(bytes, signal, limits)
+  },
+  png: imageReader('png'),
+  jpg: imageReader('jpg'),
+  gif: imageReader('gif'),
+  webp: imageReader('webp'),
+  bmp: imageReader('bmp'),
   md: async limits => {
     const { parseMarkdown } = await import('./markdown.js')
     return (bytes, _engine, _mark, signal) => parseMarkdown(bytes, signal, limits)
@@ -69,9 +92,12 @@ function isFormat(value: string | undefined): value is Format {
 
 export function formatOf(name: string, size: number, limits = defaults) {
   const suffix = /[.]([a-z]+)$/i.exec(name)?.[1]?.toLowerCase()
-  const extension = suffix === 'markdown' ? 'md' : suffix
+  const extension = aliases.get(suffix ?? '') ?? suffix
   if (!isFormat(extension)) {
-    throw failure('UNSUPPORTED_FORMAT', '当前支持 Word、Excel、PowerPoint、PDF 和 Markdown 文件')
+    throw failure(
+      'UNSUPPORTED_FORMAT',
+      '当前支持 Office、PDF、Markdown、TXT、CSV 和 PNG、JPEG、GIF、WebP、BMP 图片',
+    )
   }
   checkFileSize(extension, size, limits)
   return { extension, load: () => readers[extension](limits) }

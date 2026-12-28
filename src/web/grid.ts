@@ -1,5 +1,5 @@
 import type { Sheet, Range, CellHit, GridState } from './sheet.js'
-import { paintGrid, numericOverflow } from './grid-paint.js'
+import { paintGrid, numericOverflow, textOverflow } from './grid-paint.js'
 import {
   address,
   clamp,
@@ -10,10 +10,15 @@ import {
   type Viewport,
 } from './grid-index.js'
 import { bindGridGestures, type Point } from './grid-gestures.js'
+import { bindRangeTools, rangeAddress, rangeText } from './grid-copy.js'
 
 export { findCells, type GridView, type Band, type Viewport } from './grid-index.js'
 
-export function createGrid(container: HTMLElement, onZoom: (value: number) => void = () => {}) {
+export function createGrid(
+  container: HTMLElement,
+  onZoom: (value: number) => void = () => {},
+  withTools = false,
+) {
   const canvas = document.createElement('canvas')
   canvas.style.cssText =
     'position:absolute;inset:0;width:100%;height:100%;touch-action:none;user-select:none;outline-offset:-2px'
@@ -25,6 +30,29 @@ export function createGrid(container: HTMLElement, onZoom: (value: number) => vo
   let sheet: Sheet | undefined
   let index: SheetIndex
   let selected: Range
+  let anchor: Range
+  let cursor: Range
+  let multiple = false
+  let extending = false
+  const tools = withTools
+    ? bindRangeTools({
+        extend(enabled) {
+          extending = enabled
+          tools?.changed(enabled)
+          canvas.focus({ preventScroll: true })
+        },
+        copy: () => rangeText(index, selected),
+      })
+    : undefined
+  function copySelection(event: ClipboardEvent) {
+    if (sheet && tools && document.activeElement === canvas) {
+      event.preventDefault()
+      tools.write(event.clipboardData)
+    }
+  }
+  if (tools) {
+    document.addEventListener('copy', copySelection)
+  }
   let match: boolean
   let col: Viewport
   let row: Viewport
@@ -37,11 +65,11 @@ export function createGrid(container: HTMLElement, onZoom: (value: number) => vo
     view: () => sheet && { col, row, scale, height },
     refresh,
     zoom,
-    select(x, y) {
+    select(x, y, extend) {
       const r = row.hit(y)
       const c = col.hit(x)
       if (r >= 0 && r < index.lines.end && c >= 0 && c < index.columns.end) {
-        select(r, c)
+        select(r, c, extend || extending)
         refresh()
       }
     },
@@ -57,7 +85,19 @@ export function createGrid(container: HTMLElement, onZoom: (value: number) => vo
       canvas.height = Math.round(height * dpr)
     }
     if (sheet && width && height) {
-      paintGrid(ctx, { sheet, index, selected, match, col, row, scale, width, height, dpr })
+      paintGrid(ctx, {
+        sheet,
+        index,
+        selected,
+        multiple,
+        match,
+        col,
+        row,
+        scale,
+        width,
+        height,
+        dpr,
+      })
     }
   }
 
@@ -86,16 +126,39 @@ export function createGrid(container: HTMLElement, onZoom: (value: number) => vo
   const observer = new ResizeObserver(resize)
   observer.observe(container)
 
-  function select(r: number, c: number) {
+  function select(r: number, c: number, extend = false) {
     if (!sheet) {
       return
     }
     match = false
     const merge = sheet.merges.find(m => m.r <= r && m.r2 >= r && m.c <= c && m.c2 >= c)
-    selected = merge || { r, c, r2: r, c2: c }
+    cursor = merge || { r, c, r2: r, c2: c }
+    if (!extend) {
+      anchor = cursor
+    }
+    extending = false
+    tools?.changed(false)
+    selected = {
+      r: Math.min(anchor.r, cursor.r),
+      c: Math.min(anchor.c, cursor.c),
+      r2: Math.max(anchor.r2, cursor.r2),
+      c2: Math.max(anchor.c2, cursor.c2),
+    }
+    // 合并格可能横跨多行多列，只有起点和终点属于不同单元格时才算扩选。
+    multiple = anchor.r !== cursor.r || anchor.c !== cursor.c
+    if (multiple) {
+      value.hidden = false
+      value.textContent = rangeAddress(selected)
+      canvas.setAttribute('aria-label', sheet.name + ' ' + value.textContent)
+      return
+    }
     const cell = sheet.cells.get(selected.r + ',' + selected.c)
     const width = index.columns.offset(selected.c2 + 1) - index.columns.offset(selected.c)
-    value.hidden = !cell || !numericOverflow(ctx, cell, width)
+    value.hidden =
+      !cell ||
+      !(sheet.plainText
+        ? textOverflow(ctx, cell, width, sheet.heights[selected.r] ?? 0)
+        : numericOverflow(ctx, cell, width))
     value.textContent = value.hidden ? '' : (cell?.text ?? '')
     canvas.setAttribute(
       'aria-label',
@@ -113,7 +176,7 @@ export function createGrid(container: HTMLElement, onZoom: (value: number) => vo
       }
       return Math.min(a - axis.frozen, Math.max(axis.position, b - axis.size))
     }
-    refresh(reveal(col, selected.c, selected.c2), reveal(row, selected.r, selected.r2))
+    refresh(reveal(col, cursor.c, cursor.c2), reveal(row, cursor.r, cursor.r2))
   }
 
   function highlight(hit: CellHit | null) {
@@ -131,10 +194,15 @@ export function createGrid(container: HTMLElement, onZoom: (value: number) => vo
   function show(value: Sheet, state: Partial<GridState> = {}) {
     gestures.reset()
     sheet = value
+    canvas.classList.toggle('textPage', !sheet.drawings?.length)
     index = indexSheet(sheet)
     scale = clamp((state?.zoom || 100) / 100, 0.1, 3)
     const active = state?.activeCell || sheet.activeCell || { r: 0, c: 0 }
     select(active.r, active.c)
+    const end = state.endCell
+    if (end && end.r < index.lines.end && end.c < index.columns.end) {
+      select(end.r, end.c, true)
+    }
     resize()
     refresh(state?.x || 0, state?.y || 0)
     onZoom(Math.round(scale * 100))
@@ -146,7 +214,8 @@ export function createGrid(container: HTMLElement, onZoom: (value: number) => vo
         zoom: scale * 100,
         x: col.position,
         y: row.position,
-        activeCell: { r: selected.r, c: selected.c },
+        activeCell: { r: anchor.r, c: anchor.c },
+        endCell: multiple ? { r: cursor.r, c: cursor.c } : undefined,
       }
     )
   }
@@ -194,6 +263,11 @@ export function createGrid(container: HTMLElement, onZoom: (value: number) => vo
       return
     }
     const { key } = event
+    if (key === 'Escape') {
+      select(cursor.r, cursor.c)
+      refresh()
+      return
+    }
     const dx = Number(key === 'ArrowRight') - Number(key === 'ArrowLeft')
     const dy = Number(key === 'ArrowDown') - Number(key === 'ArrowUp')
     if (!dx && !dy) {
@@ -217,14 +291,17 @@ export function createGrid(container: HTMLElement, onZoom: (value: number) => vo
     }
 
     select(
-      step(index.lines, selected.r, selected.r2, dy),
-      step(index.columns, selected.c, selected.c2, dx),
+      step(index.lines, cursor.r, cursor.r2, dy),
+      step(index.columns, cursor.c, cursor.c2, dx),
+      event.shiftKey || extending,
     )
 
     revealSelection()
   }
 
   function destroy() {
+    document.removeEventListener('copy', copySelection)
+    tools?.destroy()
     gestures.reset()
     cancelAnimationFrame(frame)
     observer.disconnect()

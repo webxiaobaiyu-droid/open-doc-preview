@@ -4,7 +4,7 @@ import { xlsSample } from '../examples/xls.mjs'
 import { mime } from './server.mjs'
 
 // 故意打乱单元格的物理顺序。覆盖同格多次出现、冻结行列、合并区内的冗余值和隐藏项。
-function sample() {
+export function sample() {
   const cell = (ref, text = '河岸') =>
     '<c r="' + ref + '" t="inlineStr"><is><t>' + text + '</t></is></c>'
   const worksheet = cells =>
@@ -36,7 +36,9 @@ function sample() {
         '<styleSheet><numFmts><numFmt numFmtId="170" formatCode="[$USD-409]#,##0.00"/></numFmts><cellXfs><xf/><xf numFmtId="9"/><xf numFmtId="14"/><xf numFmtId="170"/></cellXfs></styleSheet>',
       ),
       'xl/worksheets/sheet2.xml': worksheet(cell('A1')),
-      'xl/worksheets/sheet3.xml': worksheet(cell('D1') + '<c r="C2" s="3"><v>1234.56</v></c>'),
+      'xl/worksheets/sheet3.xml': worksheet(
+        cell('D1') + cell('A4', 'İA+B') + '<c r="C2" s="3"><v>1234.56</v></c>',
+      ),
     }),
   )
 }
@@ -118,6 +120,11 @@ export async function checkSheetSearch(page) {
   await match('东岸!D3', '1 / 1')
   await query.fill('1,234.56')
   await match('西岸!C2', '1 / 1')
+  await query.fill('a+b')
+  await match('西岸!A4', '1 / 1')
+  await page.click('#toggleResults')
+  assert.equal(await page.textContent('#resultItems mark'), 'A+B')
+  await page.click('#toggleResults')
   await query.fill('50%')
   await match('东岸!B3', '1 / 1')
   await upload('损坏.xlsx', Buffer.from('bad'))

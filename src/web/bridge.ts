@@ -1,9 +1,10 @@
 import { PreviewError, failure } from './errors.js'
-import type { Command, Notice, Reply } from '../sdk/protocol.js'
-import type { OpenOptions, PreviewResult } from '../sdk/index.js'
+import type { Command, CommandResult, Notice, Reply } from '../sdk/protocol.js'
+import type { OpenOptions, ReadingPosition } from '../sdk/index.js'
+import { formats } from './file-limits.js'
 import { validDisplay, validLimits } from './config.js'
 
-type Execute = (command: Command) => Promise<PreviewResult | undefined>
+type Execute = (command: Command) => Promise<CommandResult>
 
 type Dispatch = (message: unknown) => void
 
@@ -38,12 +39,49 @@ function validZoom(value: unknown): value is number | 'fit' {
   return value === 'fit' || (typeof value === 'number' && Number.isFinite(value) && value > 0)
 }
 
+function validId(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0 && value.length <= 512
+}
+
+function validPosition(value: unknown): value is ReadingPosition {
+  if (!record(value) || !validId(value.documentId) || !formats.some(f => f === value.format)) {
+    return false
+  }
+  const { kind, zoom, page, progress, x, y, sheet, address } = value
+  if (
+    zoom !== 'auto' &&
+    zoom !== 'fit' &&
+    !(typeof zoom === 'number' && zoom >= 10 && zoom <= (kind === 'sheets' ? 300 : 200))
+  ) {
+    return false
+  }
+  if (kind === 'md' || kind === 'txt') {
+    return typeof progress === 'number' && progress >= 0 && progress <= 1
+  }
+  if (
+    typeof x !== 'number' ||
+    !Number.isFinite(x) ||
+    x < 0 ||
+    typeof y !== 'number' ||
+    !Number.isFinite(y)
+  ) {
+    return false
+  }
+  if (kind === 'sheets') {
+    return (
+      typeof zoom === 'number' && y >= 0 && typeof sheet === 'string' && typeof address === 'string'
+    )
+  }
+  return kind === 'pages' && typeof page === 'number' && Number.isSafeInteger(page) && page > 0
+}
+
 function openOptions(value: unknown): value is OpenOptions {
   if (!record(value)) {
     return false
   }
   const { fileName, timeout, credentials, headers } = value
   return (
+    (value.documentId === undefined || validId(value.documentId)) &&
     (value.limits === undefined || validLimits(value.limits)) &&
     (fileName === undefined || typeof fileName === 'string') &&
     (timeout === undefined ||
@@ -87,6 +125,22 @@ function parseCommand(message: Record<string, unknown>): Command {
     case 'selectSheet':
       check(typeof sheet === 'number' || typeof sheet === 'string')
       return { type, sheet }
+    case 'goToCell':
+      check(
+        (typeof sheet === 'number' || typeof sheet === 'string') &&
+          typeof message.address === 'string',
+      )
+      return { type, sheet, address: message.address }
+    case 'search': {
+      const { query, occurrence = 1 } = message
+      check(typeof query === 'string' && query.length <= 4096 && !/[\r\n]/.test(query))
+      check(typeof occurrence === 'number' && Number.isSafeInteger(occurrence) && occurrence > 0)
+      return { type, query, occurrence }
+    }
+    case 'restorePosition':
+      check(validPosition(message.position))
+      return { type, position: message.position }
+    case 'getPosition':
     case 'prevPage':
     case 'nextPage':
     case 'cancel':
@@ -185,5 +239,5 @@ export function createHost(params: URLSearchParams, parentOrigins: string[]) {
       }
     }
   }
-  return { notify, connect }
+  return { notify, connect, standalone: !host && window.parent === window }
 }

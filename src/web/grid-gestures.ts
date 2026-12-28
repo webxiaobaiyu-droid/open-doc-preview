@@ -10,7 +10,7 @@ interface GridHost {
   view: () => { col: Viewport; row: Viewport; scale: number; height: number } | undefined
   refresh: (x: number, y: number) => void
   zoom: (percent: number, center: Point, previous?: Point) => void
-  select: (x: number, y: number) => void
+  select: (x: number, y: number, extend: boolean) => void
 }
 
 // 手势只持有指针和惯性状态。每次事件重新读取当前视口，切表或销毁时终止未完成的手势。
@@ -137,7 +137,7 @@ export function bindGridGestures(
       return
     }
     if (!moving) {
-      select(drag.x, drag.y)
+      select(drag.x, drag.y, event.shiftKey)
     } else if (event.pointerType === 'touch' && performance.now() - last < 90) {
       glide = requestAnimationFrame(coast)
     }

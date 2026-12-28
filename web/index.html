@@ -76,12 +76,15 @@
           <span>演示</span>
         </button>
         <details id="legacy">
-          <summary title="PDF、Markdown、旧版 Office 和图表演示" aria-label="更多示例">
+          <summary title="PDF、Markdown、附件、旧版 Office 和图表演示" aria-label="更多示例">
             更多<svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg>
           </summary>
           <div>
             <button id="pdfDemo" aria-pressed="false">ODP 技术概览 <span>PDF</span></button>
             <button id="mdDemo" aria-pressed="false">网页接入指南 <span>MD</span></button>
+            <button id="txtDemo" aria-pressed="false">清晨巡查手记 <span>TXT</span></button>
+            <button id="csvDemo" aria-pressed="false">沿线客流记录 <span>CSV</span></button>
+            <button id="imageDemo" aria-pressed="false">滨河步道路线图 <span>PNG</span></button>
             <button id="objectsDemo" aria-pressed="false">步道流量与图表 <span>PPTX</span></button>
             <button id="curveDemo" aria-pressed="false">步道客流曲线 <span>XLS</span></button>
             <button id="docDemo" aria-pressed="false">滨河步道巡查记录 <span>DOC</span></button>
@@ -90,6 +93,17 @@
           </div>
         </details>
       </div>
+      <button id="theme" title="切换暗色阅读" aria-label="暗色阅读" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M20.8 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14Z" />
+        </svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="4" />
+          <path
+            d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"
+          />
+        </svg>
+      </button>
       <button id="open" aria-label="打开文件">
         <svg viewBox="0 0 24 24"><path d="M3 18V5h7l2 3h8v3 M3 19l3-8h16l-3 8Z" /></svg>
         <span>打开<span class="openSuffix">文件</span></span>
@@ -97,12 +111,24 @@
       <input
         type="file"
         id="file"
-        accept=".docx,.doc,.xlsx,.xls,.pptx,.ppt,.pdf,.md,.markdown"
+        accept=".docx,.doc,.xlsx,.xls,.pptx,.ppt,.pdf,.md,.markdown,.txt,.csv,.png,.jpg,.jpeg,.gif,.webp,.bmp"
         hidden
       />
+      <div id="fileTabs" role="tablist" aria-label="本地文件" hidden></div>
     </header>
     <nav aria-label="预览工具栏">
       <div id="sheetTabs" role="tablist" aria-label="工作表" hidden></div>
+      <div id="sheetTools" role="group" aria-label="区域复制" hidden>
+        <button
+          id="extendRange"
+          title="选中起点后，点此按钮再选终点（Shift + 方向键）"
+          aria-label="扩展选区"
+          aria-pressed="false"
+        >
+          扩选
+        </button>
+        <button id="copyCells" title="复制选区（Ctrl / ⌘ + C）" aria-label="复制选区">复制</button>
+      </div>
       <div id="pagination">
         <button id="sidebar" title="显示或隐藏缩略图" aria-label="切换缩略图" aria-expanded="true">
           <svg viewBox="0 0 24 24">
@@ -163,10 +189,11 @@
         <svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5" /></svg>
       </button>
     </nav>
-    <main>
+    <main id="preview">
       <div id="findbar" role="search" aria-label="查找正文" hidden>
         <input
           id="query"
+          maxlength="4096"
           type="search"
           aria-label="查找内容"
           placeholder="查找正文"
@@ -176,6 +203,15 @@
         <span id="matchAddress" aria-hidden="true"></span>
         <span id="matchCount" aria-hidden="true"></span>
         <span id="searchNotice" class="sr-only" role="status"></span>
+        <button
+          id="toggleResults"
+          title="查看查找结果"
+          aria-label="查找结果列表"
+          aria-expanded="false"
+          aria-controls="searchResults"
+        >
+          <svg viewBox="0 0 24 24"><path d="M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11" /></svg>
+        </button>
         <button id="prevMatch" title="上一处（Shift + Enter）" aria-label="上一处" disabled>
           <svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6" /></svg>
         </button>
@@ -186,9 +222,40 @@
           <svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6" /></svg>
         </button>
       </div>
+      <section id="searchResults" aria-label="查找结果" hidden>
+        <div class="resultsTitle">
+          <span id="resultsRange"></span>
+          <button id="earlierResults" aria-label="上一组结果" title="上一组结果">
+            <svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6" /></svg>
+          </button>
+          <button id="laterResults" aria-label="下一组结果" title="下一组结果">
+            <svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></svg>
+          </button>
+        </div>
+        <div id="resultItems"></div>
+      </section>
       <section id="grid" aria-label="工作表网格" hidden></section>
-      <aside aria-label="页面缩略图"><div id="thumbs"></div></aside>
+      <aside aria-label="页面缩略图">
+        <div id="wordNav" hidden>
+          <div role="group" aria-label="文档导航">
+            <button id="showThumbs" aria-controls="thumbs" aria-pressed="true">缩略图</button>
+            <button id="showOutline" aria-controls="wordOutline" aria-pressed="false">大纲</button>
+          </div>
+          <div id="outlineRange" hidden>
+            <button id="prevHeadings" aria-label="上一组标题" title="上一组标题">
+              <svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6" /></svg>
+            </button>
+            <span id="headingCount" aria-live="polite"></span>
+            <button id="nextHeadings" aria-label="下一组标题" title="下一组标题">
+              <svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></svg>
+            </button>
+          </div>
+        </div>
+        <div id="thumbs"></div>
+        <div id="wordOutline" role="group" aria-label="标题大纲" hidden></div>
+      </aside>
       <section id="workspace" aria-label="文档预览" tabindex="0">
+        <p id="emptyMessage" hidden>已关闭所有文件。打开文件或选择示例继续阅读。</p>
         <canvas id="paper" hidden role="img" aria-describedby="pageText"></canvas>
         <div id="pageText" class="sr-only"></div>
       </section>
@@ -204,9 +271,13 @@
         <svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6" /></svg>
       </button>
     </div>
+    <dialog id="copyFallback" aria-labelledby="copyHelp">
+      <p id="copyHelp">浏览器无法写入剪贴板，请手动复制选区内容。</p>
+      <textarea readonly aria-label="选区内容"></textarea>
+      <form method="dialog"><button>关闭</button></form>
+    </dialog>
     <footer>
-      <span id="engine"></span
-      ><span id="help" role="status">拖入 Office、PDF 或 Markdown 文件即可预览</span>
+      <span id="engine"></span><span id="help" role="status">拖入文档、表格或图片即可预览</span>
     </footer>
   </body>
 </html>

@@ -1,6 +1,9 @@
 import { byId } from './dom.js'
 
 export const demos: Record<string, { name: string; path: string }> = {
+  txt: { path: './walk.txt', name: '清晨巡查手记.txt' },
+  csv: { path: './traffic.csv', name: '沿线客流记录.csv' },
+  image: { path: './route.png', name: '滨河步道路线图.png' },
   pdf: { path: './report.pdf', name: 'Open Doc Preview 技术概览.pdf' },
   md: { path: './guide.md', name: '给网页加上文档预览.md' },
   doc: { path: './sample.doc', name: '滨河步道巡查记录.doc' },

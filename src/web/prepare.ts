@@ -1,7 +1,8 @@
 import { PreviewError } from './errors.js'
 import type { Engine, Mark, Page, Workbook, ParsedDocument } from './model.js'
 import type { PdfDocument } from './pdf.js'
-import type { MarkdownDocument } from './extra.js'
+import type { ImageDocument } from './image.js'
+import type { ArticleDocument } from './extra.js'
 import type { PreviewResult } from '../sdk/index.js'
 import type { Format } from './file-limits.js'
 import { MiB, defaults } from './file-limits.js'
@@ -11,8 +12,8 @@ import { pictureStore } from './picture-store.js'
 export type Pictures = ReturnType<typeof pictureStore>
 export type Content =
   | { kind: 'sheets'; book: Workbook }
-  | { kind: 'md'; article: MarkdownDocument }
-  | { kind: 'pages'; pages: Page[]; pdf?: PdfDocument; word: boolean }
+  | { kind: 'article'; article: ArticleDocument }
+  | { kind: 'pages'; pages: Page[]; pdf?: PdfDocument; image?: boolean; word: boolean }
 
 export interface Prepared {
   content: Content
@@ -23,7 +24,7 @@ export interface Prepared {
 
 // 解析器已将不同格式归为三种视图。宿主回执和画面从同一次排版结果生成。
 export async function prepare(
-  doc: ParsedDocument | PdfDocument | MarkdownDocument,
+  doc: ParsedDocument | PdfDocument | ArticleDocument | ImageDocument,
   format: Format,
   engine: Engine,
   signal: AbortSignal,
@@ -46,7 +47,7 @@ export async function prepare(
     const { warnings } = doc
     let content: Content
     let result: PreviewResult
-    if ('sheets' in doc && (format === 'xls' || format === 'xlsx')) {
+    if ('sheets' in doc && (format === 'xls' || format === 'xlsx' || format === 'csv')) {
       content = { kind: 'sheets', book: doc }
       result = {
         format,
@@ -54,12 +55,17 @@ export async function prepare(
         warnings,
         sheets: doc.sheets.map(sheet => sheet.name),
       }
-    } else if ('format' in doc && doc.format === 'md') {
-      content = { kind: 'md', article: doc }
-      result = { format: 'md', engine: 'js', warnings }
-    } else if ('format' in doc && doc.format === 'pdf') {
-      content = { kind: 'pages', pages: doc.pages, pdf: doc, word: false }
-      result = { format: 'pdf', engine: 'js', warnings, pages: doc.pages.length }
+    } else if ('format' in doc && format === doc.format) {
+      if (!('pages' in doc)) {
+        content = { kind: 'article', article: doc }
+        result = { format: doc.format, engine: 'js', warnings }
+      } else if (doc.format === 'pdf') {
+        content = { kind: 'pages', pages: doc.pages, pdf: doc, word: false }
+        result = { format: 'pdf', engine: 'js', warnings, pages: doc.pages.length }
+      } else {
+        content = { kind: 'pages', pages: doc.pages, word: false, image: true }
+        result = { format: doc.format, engine: 'js', warnings, pages: 1 }
+      }
     } else if (
       !('format' in doc) &&
       !('sheets' in doc) &&

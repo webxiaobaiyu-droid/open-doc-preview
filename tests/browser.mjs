@@ -330,6 +330,10 @@ async function checkTableViewer(page) {
 
 // 在各测试组内部加载依赖，保证某一组导入失败后，仍能看到其他文档类型的测试结果。
 const groups = [
+  ['附件容量', async page => (await import('./attachments.mjs')).checkAttachmentLimits(page)],
+  ['纯文本附件', async page => (await import('./attachments.mjs')).checkText(page)],
+  ['CSV 大表', async page => (await import('./attachments.mjs')).checkCsv(page)],
+  ['独立图片', async page => (await import('./attachments.mjs')).checkImages(page)],
   ['分页连续滚动', async page => (await import('./continuous.mjs')).checkContinuous(page)],
   ['预览配置', async page => (await import('./settings.mjs')).checkSettings(page)],
   ['PDF 专项', async page => (await import('./pdf.mjs')).checkPdf(page)],
@@ -341,6 +345,12 @@ const groups = [
   ['阅读容量', async page => (await import('./reading-limits.mjs')).checkReadingLimits(page)],
   ['PDF 与 Markdown', async page => (await import('./reading.mjs')).checkReading(page)],
   ['Word 导航与打印', async page => (await import('./word-actions.mjs')).checkWordActions(page)],
+  ['Word 标题大纲', async page => (await import('./word-outline.mjs')).checkWordOutline(page)],
+  ['多文件标签', async page => (await import('./file-tabs.mjs')).checkFileTabs(page)],
+  [
+    '暗色阅读与区域复制',
+    async page => (await import('./reading-tools.mjs')).checkReadingTools(page),
+  ],
   ['Word 连续滚动', async page => (await import('./word-scroll.mjs')).checkWordScroll(page)],
   [
     '视图集成',
@@ -393,6 +403,7 @@ const groups = [
   ['容量边界', async page => (await import('./limits.mjs')).checkLimits(page)],
   ['大图文 Word', async page => (await import('./word-images.mjs')).checkWordImages(page)],
   ['正文查找', async page => (await import('./search.mjs')).checkSearch(page)],
+  ['定位与续读', async page => (await import('./locations.mjs')).checkLocations(page)],
 ]
 
 async function runGroup(browser, check) {

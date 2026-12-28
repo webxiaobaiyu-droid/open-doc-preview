@@ -14,7 +14,23 @@
   "blank": false,
   "demo": "text",
   "limits": {
-    "allowedFormats": ["doc", "docx", "xls", "xlsx", "ppt", "pptx", "pdf", "md"],
+    "allowedFormats": [
+      "doc",
+      "docx",
+      "xls",
+      "xlsx",
+      "ppt",
+      "pptx",
+      "pdf",
+      "md",
+      "txt",
+      "csv",
+      "png",
+      "jpg",
+      "gif",
+      "webp",
+      "bmp"
+    ],
     "fileLimitsMiB": {
       "doc": 50,
       "docx": 50,
@@ -23,7 +39,14 @@
       "ppt": 100,
       "pptx": 100,
       "pdf": 100,
-      "md": 2
+      "md": 2,
+      "txt": 2,
+      "csv": 16,
+      "png": 16,
+      "jpg": 16,
+      "gif": 16,
+      "webp": 16,
+      "bmp": 16
     },
     "maxPages": 300,
     "maxCharacters": 150000,

@@ -105,6 +105,8 @@ export async function checkWordActions(page) {
   assert.equal(dragged, '第一行\n第二行\n第三行')
   await page.click('#find')
   await page.fill('#query', '正文')
+  await page.click('#theme')
+  assert.match(await page.locator('#paper').evaluate(c => getComputedStyle(c).filter), /invert/)
   await page.evaluate(() => {
     window.print = () => {
       window.printCalls = (window.printCalls || 0) + 1
@@ -119,12 +121,12 @@ export async function checkWordActions(page) {
       const highlight = data.some(
         (v, i) => i % 4 === 0 && v === 255 && data[i + 1] === 189 && data[i + 2] === 82,
       )
-      return [c.style.width, c.style.height, ink, highlight]
+      return [c.style.width, c.style.height, ink, highlight, getComputedStyle(c).filter]
     }),
   )
   assert.deepEqual(print, [
-    ['600px', '800px', true, false],
-    ['800px', '600px', true, false],
+    ['600px', '800px', true, false, 'none'],
+    ['800px', '600px', true, false, 'none'],
   ])
   const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true })
   const sizes = await page.evaluate(
@@ -145,6 +147,7 @@ export async function checkWordActions(page) {
   // 长文档的最后一页从未滚入视口，打印必须先等待它的图片。
   await load('docx', Buffer.from(benchmarkSamples().pictures))
   await page.waitForFunction(() => document.querySelector('#total').textContent === '16')
+  assert.match(await page.locator('#paper').evaluate(c => getComputedStyle(c).filter), /brightness/)
   await page.keyboard.press('Control+p')
   await page.waitForFunction(() => window.printCalls === 2)
   const images = await page.evaluate(() => {

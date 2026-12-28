@@ -26,3 +26,18 @@ export function rgbaPng(rgb, width, height, draw) {
     ...chunk('IEND'),
   ])
 }
+
+// 单色一位图让 3200 万像素样本仅需约 4 MiB 原始行数据，避免测试进程另占一份 RGBA 位图。
+export function monoPng(width, height) {
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(width)
+  header.writeUInt32BE(height, 4)
+  header[8] = 1
+  const pixels = Buffer.alloc((Math.ceil(width / 8) + 1) * height)
+  return Buffer.concat([
+    Buffer.from('89504e470d0a1a0a', 'hex'),
+    ...chunk('IHDR', header),
+    ...chunk('IDAT', deflateSync(pixels)),
+    ...chunk('IEND'),
+  ])
+}

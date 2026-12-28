@@ -153,6 +153,10 @@ async function checkMobileSheet(page) {
     const tap = (dx, dy) => phone.touchscreen.tap(x + dx, y + dy)
     await tap(28 + ((49 + 190 + 52) * initial) / 100, 20 + ((44 + 22) * initial) / 100)
     assert.match(await canvas.getAttribute('aria-label'), / C2 118[.]452300/)
+    await phone.tap('#extendRange')
+    await tap(48, 40)
+    assert.match(await canvas.getAttribute('aria-label'), / A1:C2$/)
+    assert.ok(await inBounds())
 
     // Playwright 的 touchscreen.tap 仅支持单指操作。通过 Chrome 模拟多点触控，
     // 让双指缩放和拖动同时覆盖指针捕获逻辑。

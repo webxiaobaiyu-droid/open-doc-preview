@@ -39,6 +39,16 @@ export function createCommands(view: View, { openDocument, cancel }: Opener, des
         sheets.select(message.sheet)
         break
       }
+      case 'goToCell':
+        view.goToCell(message.sheet, message.address)
+        break
+      case 'search':
+        return view.search(message.query, message.occurrence ?? 1)
+      case 'getPosition':
+        return view.getPosition()
+      case 'restorePosition':
+        view.restorePosition(message.position)
+        break
       case 'zoom':
         view.zoom(message.value)
         break

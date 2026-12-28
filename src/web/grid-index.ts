@@ -1,5 +1,6 @@
 import { PreviewError } from './errors.js'
 import { cellPosition, type Cell, type Sheet, type Range, type CellHit } from './sheet.js'
+import { literalSearch } from './search-term.js'
 
 export type Axis = ReturnType<typeof axis>
 
@@ -37,6 +38,7 @@ export interface GridView {
   sheet: Sheet
   index: SheetIndex
   selected: Range
+  multiple: boolean
   match: boolean
   col: Viewport
   row: Viewport
@@ -155,11 +157,11 @@ export function indexSheet(sheet: Sheet): SheetIndex {
 // 复用绘制索引，跳过被合并区覆盖的值和实际没有可见宽高的格子。
 // BIFF 与 XML 的记录顺序不一定是阅读顺序。每张表只在首次查找时排序。
 export function findCells(sheets: Sheet[], term: string) {
-  const hits: CellHit[] = []
+  const hits: (CellHit & { start: number })[] = []
   if (!term) {
     return hits
   }
-  const query = term.toLowerCase()
+  const pattern = literalSearch(term)
   for (const [sheet, model] of sheets.entries()) {
     const index = indexSheet(model)
     const xs = index.columns.offset
@@ -176,8 +178,9 @@ export function findCells(sheets: Sheet[], term: string) {
         ) {
           continue
         }
-        if (cell.text.toLowerCase().includes(query)) {
-          hits.push({ sheet, name: model.name, address: address(c, r), r, c })
+        const match = pattern.exec(cell.text)
+        if (match) {
+          hits.push({ sheet, name: model.name, address: address(c, r), r, c, start: match.index })
         }
       }
     }

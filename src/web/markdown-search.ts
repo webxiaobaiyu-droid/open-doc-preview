@@ -1,4 +1,4 @@
-import type { MarkdownHost } from './extra.js'
+import type { ArticleHost } from './extra.js'
 
 // 按相同的 UTF-16 偏移记录跨样式短语。分段或单元格之间用换行分隔。
 function indexArticle(article: HTMLElement) {
@@ -37,7 +37,7 @@ function indexArticle(article: HTMLElement) {
     const first = locate(start)
     const last = locate(end - 1)
     if (!first || !last) {
-      throw Error('Markdown 匹配范围无效')
+      throw Error('正文匹配范围无效')
     }
     const match = document.createRange()
     match.setStart(first.node, start - first.offset)
@@ -49,9 +49,7 @@ function indexArticle(article: HTMLElement) {
 
 export function articleSearch(article: HTMLElement) {
   let index: ReturnType<typeof indexArticle> | undefined
-  let hits: number[] = []
-  let size = 0
-  let current = 0
+  let matches: number[] | undefined
   let selected: Range | undefined
 
   function reset() {
@@ -64,8 +62,7 @@ export function articleSearch(article: HTMLElement) {
       }
       selected = undefined
     }
-    hits = []
-    current = 0
+    matches = undefined
   }
 
   function reveal(workspace: HTMLElement) {
@@ -82,47 +79,38 @@ export function articleSearch(article: HTMLElement) {
     }
   }
 
-  function find(query: string, step: number, host: MarkdownHost) {
-    if (!step || !query) {
-      reset()
-      if (query) {
-        index ??= indexArticle(article)
-        // 使用转义后的字面量匹配，避免大小写转换改变原文偏移。
-        const literal = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-        const pattern = new RegExp(literal, 'giu')
-        size = query.length
-        for (const hit of index.text.matchAll(pattern)) {
-          hits.push(hit.index)
-        }
-        // 高频单字仍按全部命中循环，但只绘制至多 1000 个次要高亮。
-        if (hits.length && CSS.highlights) {
-          const matches = new Highlight()
-          for (const start of hits.slice(0, 1000)) {
-            matches.add(index.range(start, start + size))
-          }
-          CSS.highlights.set('md-matches', matches)
-        }
-      }
-    }
-    if (hits.length && index) {
-      current = (current + step + hits.length) % hits.length
-      const start = hits[current]
-      if (start === undefined) {
-        reset()
-        return { current: 0, total: 0 }
-      }
-      selected = index.range(start, start + size)
-      if (CSS.highlights) {
-        CSS.highlights.set('md-selected', new Highlight(selected))
-      } else {
-        const selection = window.getSelection()
-        selection?.removeAllRanges()
-        selection?.addRange(selected)
-      }
-      host.compact()
-      reveal(host.workspace)
-    }
-    return { current: hits.length ? current + 1 : 0, total: hits.length }
+  function text() {
+    index ??= indexArticle(article)
+    return index.text
   }
-  return { find, reveal, reset }
+
+  function highlight(hits: number[], size: number, current: number, host: ArticleHost) {
+    if (matches !== hits) {
+      reset()
+      matches = hits
+      // 高频单字仍按全部命中循环，但只绘制至多 1000 个次要高亮。
+      if (index && hits.length && CSS.highlights) {
+        const ranges = new Highlight()
+        for (const start of hits.slice(0, 1000)) {
+          ranges.add(index.range(start, start + size))
+        }
+        CSS.highlights.set('md-matches', ranges)
+      }
+    }
+    const start = hits[current]
+    if (start === undefined || !index) {
+      return
+    }
+    selected = index.range(start, start + size)
+    if (CSS.highlights) {
+      CSS.highlights.set('md-selected', new Highlight(selected))
+    } else {
+      const selection = window.getSelection()
+      selection?.removeAllRanges()
+      selection?.addRange(selected)
+    }
+    host.compact()
+    reveal(host.workspace)
+  }
+  return { text, highlight, reveal, reset }
 }

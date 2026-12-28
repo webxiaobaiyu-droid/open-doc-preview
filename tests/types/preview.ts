@@ -29,6 +29,16 @@ send({ type: 'open', source: new URL('https://example.org/a.docx') })
 notify({ type: 'sheetChange', detail: { sheet: 1 } })
 checkFileSize('pdf', 1)
 checkFileSize('md', 1)
+checkFileSize('jpg', 1)
+// @ts-expect-error .jpeg 使用规范格式键 jpg
+checkFileSize('jpeg', 1)
+notify({ type: 'loaded', detail: { format: 'txt', engine: 'js', warnings: [] } })
+notify({ type: 'loaded', detail: { format: 'csv', engine: 'js', warnings: [], sheets: ['CSV'] } })
+notify({ type: 'loaded', detail: { format: 'png', engine: 'js', warnings: [], pages: 1 } })
+// @ts-expect-error CSV 不分页
+notify({ type: 'loaded', detail: { format: 'csv', engine: 'js', warnings: [], pages: 1 } })
+// @ts-expect-error 图片只显示一页
+notify({ type: 'loaded', detail: { format: 'webp', engine: 'js', warnings: [], pages: 2 } })
 // @ts-expect-error 文件上限只接受已有格式
 checkFileSize('rtf', 1)
 

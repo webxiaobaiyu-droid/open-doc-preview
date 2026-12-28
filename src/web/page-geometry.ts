@@ -5,7 +5,12 @@ import type { Page } from './model.js'
 export type ZoomMode = 'auto' | 'manual' | 'fit'
 
 // 同一文档的不同节可以横竖混排。只在窗口或缩放变化时读取一次视口尺寸。
-export function measureView(workspace: HTMLElement, mode: ZoomMode, percent: number) {
+export function measureView(
+  workspace: HTMLElement,
+  mode: ZoomMode,
+  percent: number,
+  image = false,
+) {
   const style = getComputedStyle(workspace)
   const padding = parseFloat(style.paddingTop)
   const width =
@@ -25,7 +30,9 @@ export function measureView(workspace: HTMLElement, mode: ZoomMode, percent: num
           }
         }
       }
-      return Math.max(10, Math.min(200, Math.round(value)))
+      // 大图在手机上常需缩到 10% 以下才能看全。自动和适宽模式不改变手动缩放范围。
+      const minimum = image && mode !== 'manual' ? 1 : 10
+      return Math.max(minimum, Math.min(200, Math.round(value)))
     },
   }
 }

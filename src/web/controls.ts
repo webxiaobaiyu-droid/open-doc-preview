@@ -6,7 +6,7 @@ import { demos } from './demos.js'
 
 export function bindControls(
   view: View,
-  { openDocument }: Opener,
+  { openDocument, openFiles }: Opener,
   signal: AbortSignal,
   settings: Settings,
 ) {
@@ -16,6 +16,12 @@ export function bindControls(
   ) => window.addEventListener(type, handler, { signal })
   byId('dismiss').onclick = () => {
     byId('error').hidden = true
+  }
+  const theme = byId('theme')
+  theme.onclick = () => {
+    const dark = document.documentElement.classList.toggle('dark')
+    theme.setAttribute('aria-pressed', String(dark))
+    theme.title = dark ? '切换浅色阅读' : '切换暗色阅读'
   }
   byId('prev').onclick = () => view.pages()?.step(-1)
   byId('next').onclick = () => view.pages()?.step(1)
@@ -94,9 +100,8 @@ export function bindControls(
   }
   const fileInput = byId('file', 'input')
   fileInput.onchange = () => {
-    const file = fileInput.files?.[0]
-    if (file) {
-      void openDocument(file)
+    if (fileInput.files) {
+      openFiles(fileInput.files)
     }
     fileInput.value = ''
   }
@@ -115,8 +120,8 @@ export function bindControls(
   listen('drop', event => {
     event.preventDefault()
     document.body.classList.remove('dragging')
-    if (settings.display.allowDrop !== false && event.dataTransfer?.files[0]) {
-      void openDocument(event.dataTransfer.files[0])
+    if (settings.display.allowDrop !== false && event.dataTransfer) {
+      openFiles(event.dataTransfer.files)
     }
   })
 }

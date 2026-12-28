@@ -1,7 +1,6 @@
 import { PreviewError, abortReason } from './errors.js'
-import type { MarkdownDocument, MarkdownHost } from './extra.js'
+import { createArticle, type ArticleDocument } from './extra.js'
 import type { Part, Content } from './markdown-worker.js'
-import { articleSearch } from './markdown-search.js'
 import { defaults, checkFileSize } from './file-limits.js'
 
 async function readMarkdown(bytes: Uint8Array, signal: AbortSignal, limits = defaults) {
@@ -212,53 +211,9 @@ export async function parseMarkdown(
   bytes: Uint8Array,
   signal: AbortSignal,
   limits = defaults,
-): Promise<MarkdownDocument> {
+): Promise<ArticleDocument> {
   const { parts, warnings } = await readMarkdown(bytes, signal, limits)
   signal.throwIfAborted()
   const content = await build(parts, signal)
-  const { article } = content
-  const search = articleSearch(article)
-  let host: MarkdownHost
-  const { outline, update, reveal } = createOutline(content, heading => {
-    host.compact()
-    heading.focus({ preventScroll: true })
-    host.workspace.scrollBy(
-      0,
-      heading.getBoundingClientRect().top - host.workspace.getBoundingClientRect().top - 20,
-    )
-  })
-  // 窄屏查找时目录会先收起，再打开时同一个选中项不会再次触发 select。
-  const sidebarResize = new ResizeObserver(reveal)
-  const onScroll = () => update(host.workspace)
-  return {
-    format: 'md',
-    warnings,
-    mount(target) {
-      host = target
-      host.workspace.append(article)
-      host.thumbs.append(outline)
-      sidebarResize.observe(host.thumbs.closest('aside') ?? host.thumbs)
-      host.workspace.scrollTo(0, 0)
-      host.workspace.addEventListener('scroll', onScroll)
-      onScroll()
-    },
-    find(query, step) {
-      return search.find(query, step, host)
-    },
-    zoom(percent, mode) {
-      const scale = mode === 'manual' ? Math.max(10, Math.min(200, Math.round(percent))) : 100
-      article.style.fontSize = (16 * scale) / 100 + 'px'
-      article.style.maxWidth = mode === 'fit' ? 'none' : ''
-      host.setScale(scale)
-      search.reveal(host.workspace)
-      onScroll()
-    },
-    destroy() {
-      sidebarResize.disconnect()
-      host?.workspace.removeEventListener('scroll', onScroll)
-      search.reset()
-      article.remove()
-      outline.remove()
-    },
-  }
+  return createArticle('md', content.article, warnings, jump => createOutline(content, jump))
 }

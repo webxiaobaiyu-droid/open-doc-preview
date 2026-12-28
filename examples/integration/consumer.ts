@@ -41,7 +41,8 @@ const unsubscribe: () => void = viewer.on('loaded', result => {
   } else if (result.format === 'pdf') {
     const engine: 'js' = result.engine
     console.log(engine, result.pages.toFixed())
-  } else {
+  } else if (result.pages !== undefined) {
+    // 新格式也可能是工作表或连续阅读，先检查页数。
     result.pages.toFixed()
   }
 })
@@ -75,6 +76,14 @@ for (const source of [
   })
 }
 const done: Promise<void> = viewer.setOptions({ sidebar: true, zoom: 125 })
+void viewer.open('/report.docx', { documentId: 'report-v3' })
+void viewer.search('年报', 2).then(hit => hit.page?.toFixed())
+void viewer.goToCell('预算', 'C3')
+void viewer.getPosition().then(position => viewer.restorePosition(position))
+// @ts-expect-error 序号从 1 开始，不能传入字符串
+void viewer.search('年报', '2')
+// @ts-expect-error 仅有页码无法验证文档版本
+void viewer.restorePosition({ page: 1 })
 void [done, opened, other, unsubscribe]
 // @ts-expect-error 非法文件输入
 viewer.open(42)

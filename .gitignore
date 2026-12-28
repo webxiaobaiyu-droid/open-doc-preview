@@ -17,6 +17,9 @@ node_modules/
 /examples/integration/dist/
 /web/*.js
 /web/guide.md
+/web/walk.txt
+/web/traffic.csv
+/web/route.png
 /web/report.pdf
 /web/marked-LICENSE.txt
 /web/pdf-LICENSE.txt

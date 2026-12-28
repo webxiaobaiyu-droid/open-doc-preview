@@ -1,4 +1,5 @@
 /* 正文以字号缩放，在小屏幕上重排。代码和表格保留自己的横向滚动区。 */
+#plainText,
 #markdown {
   width: 100%;
   max-width: 56em;
@@ -17,6 +18,12 @@
     'Microsoft YaHei',
     sans-serif;
   overflow-wrap: anywhere;
+}
+#plainText {
+  white-space: pre-wrap;
+  tab-size: 4;
+  font-family: ui-monospace, monospace;
+  line-height: 1.65;
 }
 #markdown > :first-child {
   margin-top: 0;
@@ -217,11 +224,11 @@
     padding: 1em;
   }
 }
-#markdown ::highlight(md-matches) {
+:is(#markdown, #plainText) ::highlight(md-matches) {
   color: #303349;
   background: #ffea8f;
 }
-#markdown ::highlight(md-selected) {
+:is(#markdown, #plainText) ::highlight(md-selected) {
   color: #221a16;
   background: #ffab54;
 }
