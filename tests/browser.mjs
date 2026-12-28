@@ -400,10 +400,28 @@ async function runGroup(browser, check) {
   const errors = []
   page.on('pageerror', error => errors.push(error))
   try {
-    page.setDefaultTimeout(process.env.GITHUB_ACTIONS ? 20000 : 8000)
-    await page.goto('http://127.0.0.1:' + server.address().port + '/')
+    page.setDefaultTimeout(8000)
+    // 对照测试必须实际运行目标内核。给共享运行器的首次编译留出时间。
+    const query = hasWasm && process.env.GITHUB_ACTIONS ? '?engineWaitMs=5000' : ''
+    await page.goto('http://127.0.0.1:' + server.address().port + '/' + query)
     await page.locator('#paper').waitFor({ state: 'visible' })
-    assert.equal(await page.textContent('#engine'), hasWasm ? 'Rust / WebAssembly' : 'JavaScript')
+    const engine = await page.textContent('#engine')
+    if (hasWasm && engine !== 'Rust / WebAssembly') {
+      const detail = await page.evaluate(async () => {
+        const timings = performance
+          .getEntriesByType('resource')
+          .find(r => r.name.endsWith('/layout.wasm'))
+        const response = await fetch('/layout.wasm')
+        const { instance } = await WebAssembly.instantiate(await response.arrayBuffer())
+        return {
+          status: response.status,
+          elapsed: timings?.duration,
+          exports: Object.keys(instance.exports),
+        }
+      })
+      throw Error('WASM 初始化失败 ' + JSON.stringify(detail))
+    }
+    assert.equal(engine, hasWasm ? 'Rust / WebAssembly' : 'JavaScript')
     await check(page)
   } catch (error) {
     errors.push(error)
