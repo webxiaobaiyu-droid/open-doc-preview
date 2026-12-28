@@ -8,6 +8,19 @@ export interface Position {
   c: number
 }
 
+export function cellAddress(ref: string | null | undefined) {
+  const match = /^\$?([A-Z]{1,3})\$?([1-9]\d{0,6})$/i.exec(ref ?? '')
+  if (!match?.[1] || !match[2]) {
+    return undefined
+  }
+  // 列标按 A=1、Z=26、AA=27 累加，返回时行号和列号都转为从 0 开始。
+  let col = 0
+  for (const c of match[1].toUpperCase()) {
+    col = col * 26 + c.charCodeAt(0) - 64
+  }
+  return { r: Number(match[2]) - 1, c: col - 1 }
+}
+
 export interface Range extends Position {
   r2: number
   c2: number
@@ -30,6 +43,7 @@ export interface CellStyle {
 // text 是绘制和查找使用的显示值，number 保留 BIFF 图表和条件格式所需的数值。
 export interface Cell extends CellStyle {
   text: string
+  lineLimit?: number
   number?: number
 }
 
@@ -73,6 +87,7 @@ export interface Entry extends Position {
 export type Drawing = Box & ({ image: Picture; chart?: never } | { chart: Chart; image?: never })
 
 export interface Sheet {
+  plainText?: boolean
   name: string
   rows: number
   cols: number
@@ -97,7 +112,7 @@ export interface SheetBudget {
   conditionBudget: number
 }
 
-// 两种工作簿共享累计上限。每次打开单独创建，不能在切表时重置。
+// 工作簿和 CSV 共用累计上限。每次打开单独创建，不能在切表时重置。
 export function sheetBudget(warnings: Set<string>, maxCells = defaults.maxCells): SheetBudget {
   let cellsLeft = maxCells
   return {
@@ -150,4 +165,5 @@ export interface GridState {
   x?: number
   y?: number
   activeCell?: Position
+  endCell?: Position | undefined
 }

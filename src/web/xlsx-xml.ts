@@ -57,29 +57,6 @@ function relationships(root: NodeRef, dir: string) {
   return { byId, byType }
 }
 
-function cellAddress(ref: string | null | undefined) {
-  const match = /^\$?([A-Z]{1,3})\$?([1-9]\d{0,6})$/i.exec(ref ?? '')
-  if (!match?.[1] || !match[2]) {
-    return undefined
-  }
-  // 列标按 A=1、Z=26、AA=27 累加，返回时行号和列号都转为从 0 开始。
-  let col = 0
-  for (const c of match[1].toUpperCase()) {
-    col = col * 26 + c.charCodeAt(0) - 64
-  }
-  return { r: Number(match[2]) - 1, c: col - 1 }
-}
+export { cellAddress } from './sheet.js'
 
-export {
-  attr,
-  cellAddress,
-  child,
-  clamp,
-  flag,
-  list,
-  maxCols,
-  maxRows,
-  number,
-  refId,
-  relationships,
-}
+export { attr, child, clamp, flag, list, maxCols, maxRows, number, refId, relationships }

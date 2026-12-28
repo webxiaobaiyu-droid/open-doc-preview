@@ -7,6 +7,7 @@ import { makeTable } from '../web/doc-tables.js'
 import { pixels } from '../web/docx-xml.js'
 import { PreviewError } from '../web/errors.js'
 import { findCells, indexSheet, viewport } from '../web/grid-index.js'
+import { rangeText } from '../web/grid-copy.js'
 import { drawingAxis, finishSheet, sheetBudget } from '../web/sheet.js'
 import { parseXls } from '../web/xls.js'
 import { file, record, words } from './xls-sample.mjs'
@@ -138,4 +139,29 @@ test('锚点、冻结窗格和查找共用隐藏列的零宽边界', () => {
     findCells([sheet], '值').map(hit => hit.address),
     ['D1'],
   )
+})
+
+test('区域复制按可见行列排列，排除隐藏值和合并格覆盖内容，保护公式形态的文本', () => {
+  const sheet = {
+    widths: [60, 0, 60, 60],
+    heights: [20, 0, 20],
+    rows: 3,
+    cols: 4,
+    merges: [{ r: 0, c: 0, r2: 0, c2: 2 }],
+    cells: new Map([
+      ['0,0', { text: '标题' }],
+      ['0,2', { text: '遮住' }],
+      ['0,3', { text: 'a"b\nc' }],
+      ['1,0', { text: '隐藏行' }],
+      ['2,1', { text: '隐藏列' }],
+      ['2,0', { text: '=1+1' }],
+      ['2,2', { text: '-12.5' }],
+      ['2,3', { text: '隐藏数值', bar: { hideValue: true } }],
+    ]),
+  }
+  const index = indexSheet(sheet)
+  assert.equal(rangeText(index, { r: 0, c: 0, r2: 2, c2: 3 }), '标题\t\t"a""b\nc"\n\'=1+1\t-12.5\t')
+  assert.throws(() => rangeText(index, { r: 0, c: 0, r2: 100, c2: 99 }), /10000/)
+  sheet.cells.get('0,3').text = '字'.repeat(1000001)
+  assert.throws(() => rangeText(index, { r: 0, c: 3, r2: 0, c2: 3 }), /100 万/)
 })
