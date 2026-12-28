@@ -248,9 +248,7 @@ export function createView(
       result.format === 'md'
         ? 'Markdown'
         : content.kind === 'pages' && content.word
-          ? result.engine === 'wasm'
-            ? 'Rust / WebAssembly'
-            : 'JavaScript'
+          ? 'JavaScript'
           : result.format.toUpperCase()
     switch (content.kind) {
       case 'article':

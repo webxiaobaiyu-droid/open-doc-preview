@@ -28,16 +28,14 @@ export function siteReport(out, version) {
     .filter(f => f.isFile())
     .map(f => f.parentPath + '/' + f.name)
   const sdk = sizes(['sdk/index.js', 'sdk/style.css'])
-  const startup = sizes(
-    report.startup
-      .filter(path => path !== 'layout.wasm' || files.includes('web/layout.wasm'))
-      .map(path => 'web/' + path),
+  const startup = sizes(report.startup.map(path => 'web/' + path))
+  const pdfWasm = sizes(
+    files.filter(path => path.startsWith('web/pdf-assets/wasm/') && path.endsWith('.wasm')),
   )
-  const wasm = files.includes('web/layout.wasm') ? sizes(['web/layout.wasm']) : null
   const assets = {
     sdk,
     startup,
-    wasm,
+    pdfWasm,
     pdf: sizes(['web/pdf-lib.js', 'web/pdf.worker.js']),
     web: sizes(files),
     archive: statSync(out + '/open-doc-preview-' + version + '.tgz').size,
@@ -85,15 +83,14 @@ export function siteReport(out, version) {
   }
   const docx = Object.entries(names)
     .map(([key, name]) => {
-      const row = medians.WASM[key]
-      const js = medians.JS[key]
+      const row = medians[key]
       return (
         '<tr><th scope="row">' +
         name +
         '</th><td>' +
         row.pages +
         '</td>' +
-        [row.visible, js.visible, row.full, js.full]
+        [row.visible, row.full, row.parse, row.layout]
           .map(n => '<td>' + fixed(n) + '</td>')
           .join('') +
         '</tr>'
@@ -102,7 +99,7 @@ export function siteReport(out, version) {
     .join('')
   const memory = Object.entries(names)
     .map(([key, name]) => {
-      const row = medians.WASM[key]
+      const row = medians[key]
       return (
         '<tr><th scope="row">' +
         name +
@@ -116,9 +113,9 @@ export function siteReport(out, version) {
     .join('')
   const modules = [
     ['宿主 SDK', 'index.js + style.css', sdk],
-    ['DOCX 首次预览', 'HTML、CSS、脚本及可用的排版内核', startup],
-    ['WASM 排版内核', 'layout.wasm', wasm],
-    ['PDF.js 与 Worker', '按需加载，不含字体和字符映射', assets.pdf],
+    ['DOCX 首次预览', 'HTML、CSS、配置及脚本', startup],
+    ['PDF.js 与 Worker', '按需加载，不含字体和解码资源', assets.pdf],
+    ['PDF.js 的 WASM 资源', '随包部署，由 PDF.js 按需加载', pdfWasm],
     ['完整部署目录', 'web/ · 含所有格式、静态资源及示例', assets.web],
   ]
     .map(
@@ -128,9 +125,9 @@ export function siteReport(out, version) {
         '<span>' +
         description +
         '</span></th><td>' +
-        (row ? size(row.raw) : '未构建') +
+        size(row.raw) +
         '</td><td>' +
-        (row ? size(row.gzip) : '—') +
+        size(row.gzip) +
         '</td></tr>',
     )
     .join('')
@@ -145,7 +142,7 @@ export function siteReport(out, version) {
     memory,
     modules,
     ticks: Array.from({ length: 5 }, (_, i) => '<span>' + (i * max) / 4 + '</span>').join(''),
-    cold: fixed(medians.WASM.illustrated.cold),
+    cold: fixed(medians.illustrated.cold),
     pdf: fixed(rows.find(row => row.format === 'PDF').ms),
     sdk: fixed(sdk.gzip / kib),
     archive: (assets.archive / mib).toFixed(2),

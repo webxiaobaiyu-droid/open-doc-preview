@@ -1,5 +1,5 @@
 import { PreviewError, failure, abortReason } from './errors.js'
-import type { Engine, Mark, WordDocument, Workbook, Presentation } from './model.js'
+import type { Mark, WordDocument, Workbook, Presentation } from './model.js'
 import type { WireSource } from '../sdk/protocol.js'
 import type { OpenOptions } from '../sdk/index.js'
 import type { Format } from './file-limits.js'
@@ -24,7 +24,6 @@ type Documents = {
 
 type Reader<F extends Format> = (
   bytes: Uint8Array,
-  engine: Engine,
   mark: Mark | undefined,
   signal: AbortSignal,
   ownsBytes?: boolean,
@@ -33,7 +32,7 @@ type Reader<F extends Format> = (
 function imageReader<F extends ImageFormat>(format: F) {
   return async (limits: Limits): Promise<Reader<F>> => {
     const { parseImage } = await import('./image.js')
-    return (bytes, _engine, _mark, signal) => parseImage(bytes, format, signal, limits)
+    return (bytes, _mark, signal) => parseImage(bytes, format, signal, limits)
   }
 }
 
@@ -41,7 +40,7 @@ function imageReader<F extends ImageFormat>(format: F) {
 const readers: { [F in Format]: (limits: Limits) => Promise<Reader<F>> } = {
   docx: async limits => {
     const { parseDocx } = await import('./docx.js')
-    return (bytes, _engine, mark) => parseDocx(bytes, mark, limits)
+    return (bytes, mark) => parseDocx(bytes, mark, limits)
   },
   doc: async limits => {
     const { parseDoc } = await import('./doc.js')
@@ -57,15 +56,15 @@ const readers: { [F in Format]: (limits: Limits) => Promise<Reader<F>> } = {
   },
   pptx: async limits => {
     const { parsePptx } = await import('./pptx.js')
-    return (bytes, engine) => parsePptx(bytes, engine, limits)
+    return bytes => parsePptx(bytes, limits)
   },
   ppt: async limits => {
     const { parsePpt } = await import('./ppt.js')
-    return (bytes, engine) => parsePpt(bytes, engine, limits)
+    return bytes => parsePpt(bytes, limits)
   },
   pdf: async limits => {
     const { parsePdf } = await import('./pdf.js')
-    return (bytes, _engine, _mark, signal, ownsBytes) => parsePdf(bytes, signal, ownsBytes, limits)
+    return (bytes, _mark, signal, ownsBytes) => parsePdf(bytes, signal, ownsBytes, limits)
   },
   txt: async limits => {
     const { parseText } = await import('./plain-text.js')
@@ -73,7 +72,7 @@ const readers: { [F in Format]: (limits: Limits) => Promise<Reader<F>> } = {
   },
   csv: async limits => {
     const { parseCsv } = await import('./csv.js')
-    return (bytes, _engine, _mark, signal) => parseCsv(bytes, signal, limits)
+    return (bytes, _mark, signal) => parseCsv(bytes, signal, limits)
   },
   png: imageReader('png'),
   jpg: imageReader('jpg'),
@@ -82,7 +81,7 @@ const readers: { [F in Format]: (limits: Limits) => Promise<Reader<F>> } = {
   bmp: imageReader('bmp'),
   md: async limits => {
     const { parseMarkdown } = await import('./markdown.js')
-    return (bytes, _engine, _mark, signal) => parseMarkdown(bytes, signal, limits)
+    return (bytes, _mark, signal) => parseMarkdown(bytes, signal, limits)
   },
 }
 

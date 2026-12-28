@@ -55,13 +55,7 @@ viewer.on('loaded', result => {
   const name = viewer.element.contentDocument?.getElementById('filename')?.textContent
   current.textContent = name || result.format.toUpperCase()
   const engine =
-    result.engine === 'wasm'
-      ? 'Rust / WASM'
-      : result.format === 'pdf'
-        ? 'PDF.js'
-        : result.format === 'md'
-          ? 'Markdown'
-          : 'JavaScript'
+    result.format === 'pdf' ? 'PDF.js' : result.format === 'md' ? 'Markdown' : 'JavaScript'
   document.getElementById('runtime')!.textContent = engine + ' · 本地渲染'
   for (const button of demos) {
     const sample = samples[button.dataset.demo ?? '']

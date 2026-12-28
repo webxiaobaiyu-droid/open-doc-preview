@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { hasWasm } from './server.mjs'
 import { strToU8 } from 'fflate'
 import { docxSample, word, rel } from './docx-sample.mjs'
 
@@ -25,40 +24,28 @@ const paper = (w, h, margin, orientation, type = 'nextPage', extra = '') =>
 const portrait = paper(680, 920, 60, 'portrait')
 
 async function measure(page, files) {
-  const [js, wasm] = await page.evaluate(
-    async ({ files, wasm }) => {
+  return page.evaluate(
+    async ({ files }) => {
       const { parseDocx } = await import('/docx.js')
-      const { layout, fallback } = await import('/layout.js')
-      const engines = [fallback()]
-      if (wasm) {
-        engines.push(
-          (await WebAssembly.instantiateStreaming(fetch('/layout.wasm'))).instance.exports,
-        )
-      }
-      return engines.map(engine =>
-        files.map(bytes => {
-          const doc = parseDocx(new Uint8Array(bytes))
-          return {
-            warnings: doc.warnings,
-            pages: layout(doc, engine).map(p => ({
-              size: [p.width, p.height],
-              rows: p.rows.map(row => [
-                row.items.map(i => i.text).join(''),
-                row.items[0].x,
-                row.y,
-                row.height,
-              ]),
-            })),
-          }
-        }),
-      )
+      const { layout } = await import('/layout.js')
+      return files.map(bytes => {
+        const doc = parseDocx(new Uint8Array(bytes))
+        return {
+          warnings: doc.warnings,
+          pages: layout(doc).map(p => ({
+            size: [p.width, p.height],
+            rows: p.rows.map(row => [
+              row.items.map(i => i.text).join(''),
+              row.items[0].x,
+              row.y,
+              row.height,
+            ]),
+          })),
+        }
+      })
     },
-    { files: files.map(file => [...file]), wasm: hasWasm },
+    { files: files.map(file => [...file]) },
   )
-  if (wasm) {
-    assert.deepEqual(wasm, js)
-  }
-  return js
 }
 
 export async function checkSections(page) {

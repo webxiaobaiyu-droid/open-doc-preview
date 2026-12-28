@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
-import { createWebServer, hasWasm } from './server.mjs'
+import { createWebServer } from './server.mjs'
 
 // 模块下载停滞时，旧任务的 Promise.all 可能一直持有已读取的文件。
 // 在响应放行前检查输入对象，避免用整个浏览器的堆大小推断它们是否仍被引用。
@@ -119,7 +119,7 @@ try {
         window.dispatchEvent(new PageTransitionEvent('pagehide'))
         return { first, peak: (peak - baseline) / 1048576, kept, engine: result.engine }
       }, file)
-      assert.equal(result.engine, hasWasm && file.includes('.ppt') ? 'wasm' : 'js')
+      assert.equal(result.engine, 'js')
       assert.ok(result.kept)
       await page.waitForFunction(() => !document.body.childElementCount)
       await page.waitForTimeout(150)

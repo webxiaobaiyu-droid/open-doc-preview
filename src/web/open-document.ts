@@ -4,7 +4,6 @@ import type { Mark } from './model.js'
 import type { WireSource, Notice } from '../sdk/protocol.js'
 import type { OpenOptions } from '../sdk/index.js'
 import { formatOf, readSource, sourceName } from './formats.js'
-import { createEngineLoader } from './engine.js'
 import { prepare, type Prepared } from './prepare.js'
 import { createProgress } from './loading.js'
 import { demos } from './demos.js'
@@ -58,7 +57,6 @@ export function createOpener(
   settings: Settings,
   standalone: boolean,
 ) {
-  const layoutEngine = createEngineLoader(lifetime)
   const progress = createProgress(cancel, lifetime)
   let active: AbortController | undefined
   function cancel() {
@@ -89,7 +87,7 @@ export function createOpener(
     const task = new AbortController()
     active = task
     const { signal } = task
-    const { engineWaitMs, layoutSliceMs } = settings.display
+    const { layoutSliceMs } = settings.display
     const duration = options.timeout ?? settings.display.timeout ?? 0
     const timeout =
       duration > 0
@@ -115,14 +113,13 @@ export function createOpener(
         !file || typeof file === 'string' ? 0 : 'size' in file ? file.size : file.byteLength,
         limits,
       )
-      const [data, instance, parse] = await Promise.all([
+      const [data, parse] = await Promise.all([
         readSource(file, path, signal, options, extension, limits),
-        layoutEngine(extension, signal, engineWaitMs),
         waitForModule(load(), signal),
       ])
       signal.throwIfAborted()
       clearTimeout(timeout)
-      mark?.('read', instance.memory?.buffer.byteLength || 0)
+      mark?.('read')
       const bytes = data instanceof Uint8Array ? data : new Uint8Array(data)
       if (extension.endsWith('x')) {
         await validatePackage(bytes, signal)
@@ -130,17 +127,8 @@ export function createOpener(
       signal.throwIfAborted()
       // 下载和 FileReader 产生独占缓冲区。直接传入的字节归调用方所有。
       const ownsBytes = file === null || typeof file === 'string' || file instanceof Blob
-      const doc = await parse(bytes, instance, mark, signal, ownsBytes)
-      candidate = await prepare(
-        doc,
-        extension,
-        instance,
-        signal,
-        progress.first,
-        mark,
-        limits,
-        layoutSliceMs,
-      )
+      const doc = await parse(bytes, mark, signal, ownsBytes)
+      candidate = await prepare(doc, extension, signal, progress.first, mark, limits, layoutSliceMs)
       signal.throwIfAborted()
       // 提交前候选文档归本任务所有。提交后由视图在下次切换或销毁时释放。
       const result = candidate.result

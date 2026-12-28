@@ -92,7 +92,7 @@ export function measureParagraph(
         current = []
         parts.push(current)
         pending = false
-        engine.page_break()
+        engine.pageBreak()
       } else {
         finish(false)
         engine.newline()
@@ -132,7 +132,7 @@ export function measureParagraph(
         !unit.items.some(i => /^[a-zA-Z]$/.test(i.text ?? ''))
       const marks = closing.test(unit.items.at(-2)?.text ?? '') ? 2 : 1
       const allowance = Math.min((row?.reserve || 0) + reserve, em * marks)
-      engine.set_width(inner - excess + (closingMark ? allowance : 0))
+      engine.setWidth(inner - excess + (closingMark ? allowance : 0))
     }
     const x = engine.place(unit.advance)
     const position = engine.top()

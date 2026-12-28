@@ -9,7 +9,6 @@
   "showPrint": true,
   "showFullscreen": true,
   "timeout": 0,
-  "engineWaitMs": 500,
   "layoutSliceMs": 8,
   "blank": false,
   "demo": "text",

@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { hasWasm } from './server.mjs'
 
 // 页面本身不能跟着长画布滚动，预览区应占满工具栏、查找栏和页脚之间的可用空间。
 async function checkViewport(page, selector = '#workspace') {
@@ -150,21 +149,30 @@ export async function checkViewerIntegration(page) {
     const slides = await openDocument(null, 'pptx')
     return [word.format, word.engine, slides.format, slides.engine]
   })
-  const engine = hasWasm ? 'wasm' : 'js'
-  assert.deepEqual(opened, ['docx', engine, 'pptx', engine])
+  assert.deepEqual(opened, ['docx', 'js', 'pptx', 'js'])
 
-  if (hasWasm) {
-    // 模拟升级网页后命中只实现了旧接口的缓存模块。必须在首次排版前切至 JS。
-    await page.addInitScript(() => {
-      const instantiate = WebAssembly.instantiate
-      WebAssembly.instantiate = async (...args) => {
-        const { instance } = await instantiate(...args)
-        return { instance: { exports: { ...instance.exports, set_width: undefined } } }
+  // 旧部署可能仍带有等待选项，禁用 WebAssembly 时 Office 也要正常打开。
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'WebAssembly', { value: undefined, configurable: true })
+  })
+  await page.goto(new URL('/?demo=doc&engineWaitMs=15000', page.url()).href)
+  await page.locator('#paper').waitFor()
+  assert.equal(await page.textContent('#engine'), 'JavaScript')
+  assert.match(await page.textContent('#pageText'), /滨河步道巡查记录/)
+  assert.deepEqual(
+    await page.evaluate(async () => {
+      const { openDocument } = await import('/app.js')
+      const formats = []
+      for (const demo of ['text', 'ppt', 'pptx']) {
+        const result = await openDocument(null, demo)
+        formats.push([result.format, result.engine])
       }
-    })
-    await page.goto(new URL('/?demo=doc', page.url()).href)
-    await page.locator('#paper').waitFor()
-    assert.equal(await page.textContent('#engine'), 'JavaScript')
-    assert.match(await page.textContent('#pageText'), /滨河步道巡查记录/)
-  }
+      return formats
+    }),
+    [
+      ['docx', 'js'],
+      ['ppt', 'js'],
+      ['pptx', 'js'],
+    ],
+  )
 }

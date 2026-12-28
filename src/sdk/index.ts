@@ -16,7 +16,7 @@ export type PreviewResult = { warnings: string[] } & (
   | { [F in ImageFormat]: { format: F; engine: 'js'; pages: 1; sheets?: never } }[ImageFormat]
   | { format: 'pdf'; engine: 'js'; pages: number; sheets?: never }
   | {
-      [F in PageFormat]: { format: F; engine: 'wasm' | 'js'; pages: number; sheets?: never }
+      [F in PageFormat]: { format: F; engine: 'js'; pages: number; sheets?: never }
     }[PageFormat]
   | {
       [F in SheetFormat]: { format: F; engine: 'js'; sheets: string[]; pages?: never }
@@ -73,6 +73,7 @@ export interface DisplayOptions {
   showFullscreen?: boolean | undefined
   /** 以下选项在下次打开时生效。timeout 为读取超时，0 表示不限时。 */
   timeout?: number | undefined
+  /** @deprecated 仅为兼容旧配置保留。当前预览器直接使用内置排版。 */
   engineWaitMs?: number | undefined
   layoutSliceMs?: number | undefined
   limits?: PreviewLimits | undefined

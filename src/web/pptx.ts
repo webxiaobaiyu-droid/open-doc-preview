@@ -12,7 +12,7 @@ import {
   type Color,
   type Template,
 } from './pptx-theme.js'
-import { fallback } from './flow.js'
+import { createLayoutEngine } from './flow.js'
 import { attr, child, clamp, flag, list, number, refId, type relationships } from './xlsx-xml.js'
 import { slideText } from './slide-text.js'
 import { rotateRows } from './slides.js'
@@ -206,11 +206,8 @@ function objects(ctx: SlideContext, tree: Element, parent: Space, depth = 0) {
   }
 }
 
-export function parsePptx(
-  bytes: Uint8Array,
-  engine: Engine = fallback(),
-  limits = defaults,
-): Presentation {
+export function parsePptx(bytes: Uint8Array, limits = defaults): Presentation {
+  const engine = createLayoutEngine()
   resetTextMetrics()
   const warnings = new Set<string>()
   const pkg = archive(bytes, warnings, limits)

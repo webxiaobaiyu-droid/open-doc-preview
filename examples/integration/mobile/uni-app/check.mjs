@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { readFile } from 'node:fs/promises'
 import { chromium } from 'playwright-core'
-import { createWebServer, hasWasm } from '../../../../tests/server.mjs'
+import { createWebServer } from '../../../../tests/server.mjs'
 
 // 模拟宿主通道，只核对包装页和真实预览页之间的转发。
 const server = createWebServer()
@@ -39,7 +39,7 @@ try {
       '2',
   )
   const engine = await page.frameLocator('iframe').locator('#engine').textContent()
-  assert.equal(engine, hasWasm ? 'Rust / WebAssembly' : 'JavaScript')
+  assert.equal(engine, 'JavaScript')
   for (const [requestId, source, format] of [
     [3, './report.pdf', 'pdf'],
     [4, './guide.md', 'md'],

@@ -3,7 +3,6 @@ import { deflateSync } from 'node:zlib'
 import { openCfb } from '../web/cfb.js'
 import { parseDoc } from '../web/doc.js'
 import { makeCfb } from './cfb.mjs'
-import { hasWasm } from './server.mjs'
 
 const byte = n => Buffer.from([n])
 const short = n => Buffer.from([n, n >>> 8])
@@ -267,71 +266,59 @@ export async function checkDocLayout(page) {
   assert.ok(damaged.blocks.at(-1).runs.some(r => r.image?.metafile))
   assert.ok(damaged.warnings.length)
 
-  const results = await page.evaluate(
-    async ({ bytes, wasm }) => {
+  const snapshot = await page.evaluate(
+    async ({ bytes }) => {
       const { parseDoc } = await import('/doc.js')
       const { pictureStore } = await import('/docx-images.js')
-      const { layout, fallback, paint } = await import('/layout.js')
+      const { layout, paint } = await import('/layout.js')
       const doc = parseDoc(new Uint8Array(bytes))
       const store = pictureStore(doc)
       await store.prepare()
-      const engines = [fallback()]
-      if (wasm) {
-        engines.push(
-          (await WebAssembly.instantiateStreaming(fetch('/layout.wasm'))).instance.exports,
-        )
+      const pages = layout(doc)
+      const canvas = document.createElement('canvas')
+      paint(canvas, pages[1], 1)
+      const ctx = canvas.getContext('2d')
+      const row = pages[1].rows.find(r => r.items.some(i => i.image))
+      const [png, wmf] = row.items.filter(i => i.image)
+      const pixels = i =>
+        ctx.getImageData(
+          ((i.x + 2) * canvas.width) / pages[1].width,
+          ((row.baseline - i.height + 2) * canvas.height) / pages[1].height,
+          i.width - 4,
+          i.height - 4,
+        ).data
+      const result = {
+        size: pages.map(p => [p.width, p.height]),
+        footer: pages.map(p =>
+          p.rows
+            .filter(r => r.region === 'footer')
+            .flatMap(r => r.items.map(i => i.text))
+            .join(''),
+        ),
+        text: pages.map(p => p.rows.flatMap(r => r.items.map(i => i.text)).join('')),
+        cells: pages[0].cells.map(c => [c.x, c.width, c.height, c.borders.top?.width]),
+        color: [...pixels(png).slice(0, 4)],
+        ink: pixels(wmf).some(value => value < 128),
       }
-      const results = engines.map(engine => {
-        const pages = layout(doc, engine)
-        const canvas = document.createElement('canvas')
-        paint(canvas, pages[1], 1)
-        const ctx = canvas.getContext('2d')
-        const row = pages[1].rows.find(r => r.items.some(i => i.image))
-        const [png, wmf] = row.items.filter(i => i.image)
-        const pixels = i =>
-          ctx.getImageData(
-            ((i.x + 2) * canvas.width) / pages[1].width,
-            ((row.baseline - i.height + 2) * canvas.height) / pages[1].height,
-            i.width - 4,
-            i.height - 4,
-          ).data
-        return {
-          size: pages.map(p => [p.width, p.height]),
-          footer: pages.map(p =>
-            p.rows
-              .filter(r => r.region === 'footer')
-              .flatMap(r => r.items.map(i => i.text))
-              .join(''),
-          ),
-          text: pages.map(p => p.rows.flatMap(r => r.items.map(i => i.text)).join('')),
-          cells: pages[0].cells.map(c => [c.x, c.width, c.height, c.borders.top?.width]),
-          color: [...pixels(png).slice(0, 4)],
-          ink: pixels(wmf).some(value => value < 128),
-        }
-      })
       store.close()
-      return results
+      return result
     },
-    { bytes: [...bytes], wasm: hasWasm },
+    { bytes: [...bytes] },
   )
-  const [js, wasm] = results
-  if (wasm) {
-    assert.deepEqual(wasm, js)
-  }
-  assert.deepEqual(js.size, [
+  assert.deepEqual(snapshot.size, [
     [600, 800],
     [600, 800],
   ])
-  assert.deepEqual(js.footer, ['第1页', '第2页'])
-  assert.match(js.text[0], /分区统计场地位置次数日间夜间注记/)
-  assert.match(js.text[1], /3\.\s*图例4\.\s*说明/)
-  assert.doesNotMatch(js.text[1], /EMBED|Drawing/)
-  assert.deepEqual(js.cells, [
+  assert.deepEqual(snapshot.footer, ['第1页', '第2页'])
+  assert.match(snapshot.text[0], /分区统计场地位置次数日间夜间注记/)
+  assert.match(snapshot.text[1], /3\.\s*图例4\.\s*说明/)
+  assert.doesNotMatch(snapshot.text[1], /EMBED|Drawing/)
+  assert.deepEqual(snapshot.cells, [
     [60, 120, 80, 1],
     [180, 240, 40, 1],
     [180, 120, 40, 1],
     [300, 120, 40, 1],
   ])
-  assert.deepEqual(js.color, [33, 123, 173, 255])
-  assert.ok(js.ink, 'WMF 预览须实际绘制到画布')
+  assert.deepEqual(snapshot.color, [33, 123, 173, 255])
+  assert.ok(snapshot.ink, 'WMF 预览须实际绘制到画布')
 }

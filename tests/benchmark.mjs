@@ -1,9 +1,8 @@
 import { median } from './bench-stats.mjs'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { cpus, platform, release, arch } from 'node:os'
-import { gzipSync } from 'node:zlib'
 import { chromium } from 'playwright-core'
 import { benchmarkSamples } from './bench-samples.mjs'
 import { createWebServer } from './server.mjs'
@@ -13,7 +12,6 @@ const repeat = Number(process.env.ODP_RUNS ?? 3)
 assert.ok(Number.isInteger(repeat) && repeat >= 1 && repeat % 2 === 1, 'ODP_RUNS 应为正奇数')
 const channel = process.env.BROWSER_CHANNEL || 'chrome'
 const server = createWebServer()
-const wasm = await readFile(new URL('../web/layout.wasm', import.meta.url))
 const browser = await chromium.launch({ channel, args: ['--enable-precise-memory-info'] })
 const report = {
   date: new Date().toISOString(),
@@ -22,8 +20,6 @@ const report = {
   browser: browser.version(),
   node: process.version,
   repeat,
-  wasm: wasm.length,
-  gzip: gzipSync(wasm).length,
   samples: Object.fromEntries(Object.entries(samples).map(([k, v]) => [k, v.length])),
   runs: [],
   medians: {},
@@ -90,7 +86,7 @@ async function measure(key) {
   const s = window.stats
   const now = () => performance.now()
   const MiB = 1024 * 1024
-  const result = { cold: s.cold, wasmMiB: 0 }
+  const result = { cold: s.cold }
   const heap = s.memory()
   let peak = heap
   let last
@@ -101,7 +97,7 @@ async function measure(key) {
   const start = now()
   last = start
 
-  function mark(stage, memory) {
+  function mark(stage) {
     const time = now()
     peak = Math.max(peak, s.memory())
     if (stage === 'preview') {
@@ -111,9 +107,6 @@ async function measure(key) {
       return
     }
     result[stage] = time - last
-    if (stage === 'read') {
-      result.wasmMiB = memory / MiB
-    }
     if (stage === 'layout') {
       full = time
     }
@@ -184,74 +177,62 @@ async function measure(key) {
 try {
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
-  for (const engine of ['JS', 'WASM']) {
-    const runs = []
-    for (let i = 0; i < repeat; i++) {
-      const page = await browser.newPage({
-        viewport: { width: 1280, height: 800 },
-        deviceScaleFactor: 1,
-      })
-      const cdp = await page.context().newCDPSession(page)
-      await page.addInitScript(observe)
-      await page.route('**/bench/*', route =>
-        route.fulfill({ body: Buffer.from(samples[route.request().url().split('/').at(-1)]) }),
-      )
-      if (engine === 'JS') {
-        await page.route('**/layout.wasm', route => route.abort())
-      }
-      await page.goto('http://127.0.0.1:' + server.address().port + '/')
-      await page.waitForFunction(() => !!window.stats.ready, null, { timeout: 8000 })
-      await page.evaluate(() => window.stats.ready)
-      assert.equal(
-        await page.textContent('#engine'),
-        engine === 'JS' ? 'JavaScript' : 'Rust / WebAssembly',
-      )
-      const run = {}
-      for (const key of Object.keys(samples)) {
-        await cdp.send('HeapProfiler.collectGarbage')
-        const result = await page.evaluate(measure, key)
-        await cdp.send('HeapProfiler.collectGarbage')
-        Object.assign(
-          result,
-          await page.evaluate(() => ({
-            keptMiB: window.stats.memory() / 1048576,
-            keptBitmapMiB: window.stats.pixels() / 1048576,
-            keptCanvasMiB: window.stats.canvas() / 1048576,
-          })),
-        )
-        run[key] = result
-      }
-      runs.push(run)
-      report.runs.push({ engine, run })
-      await page.close()
-      console.log(engine, i + 1, '/', repeat)
-    }
-    const summary = (report.medians[engine] = {})
-    for (const key of Object.keys(samples)) {
-      summary[key] = median(runs.map(r => r[key]))
-    }
-    console.table(
-      Object.fromEntries(
-        Object.entries(summary).map(([key, row]) => [
-          key,
-          {
-            页数: row.pages,
-            提交: row.commit,
-            首屏估计: row.visible,
-            全文排版: row.full,
-            超限提示: row.reject,
-            最长任务: row.longest,
-            堆峰值: row.heapMiB,
-            位图峰值: row.bitmapMiB,
-            画布: row.canvasMiB,
-          },
-        ]),
-      ),
+  const runs = report.runs
+  for (let i = 0; i < repeat; i++) {
+    const page = await browser.newPage({
+      viewport: { width: 1280, height: 800 },
+      deviceScaleFactor: 1,
+    })
+    const cdp = await page.context().newCDPSession(page)
+    await page.addInitScript(observe)
+    await page.route('**/bench/*', route =>
+      route.fulfill({ body: Buffer.from(samples[route.request().url().split('/').at(-1)]) }),
     )
+    await page.goto('http://127.0.0.1:' + server.address().port + '/')
+    await page.waitForFunction(() => !!window.stats.ready, null, { timeout: 8000 })
+    await page.evaluate(() => window.stats.ready)
+    assert.equal(await page.textContent('#engine'), 'JavaScript')
+    const run = {}
+    for (const key of Object.keys(samples)) {
+      await cdp.send('HeapProfiler.collectGarbage')
+      const result = await page.evaluate(measure, key)
+      await cdp.send('HeapProfiler.collectGarbage')
+      Object.assign(
+        result,
+        await page.evaluate(() => ({
+          keptMiB: window.stats.memory() / 1048576,
+          keptBitmapMiB: window.stats.pixels() / 1048576,
+          keptCanvasMiB: window.stats.canvas() / 1048576,
+        })),
+      )
+      run[key] = result
+    }
+    runs.push(run)
+    await page.close()
+    console.log('JS', i + 1, '/', repeat)
   }
+  const summary = report.medians
   for (const key of Object.keys(samples)) {
-    assert.equal(report.medians.JS[key].pages, report.medians.WASM[key].pages)
+    summary[key] = median(runs.map(r => r[key]))
   }
+  console.table(
+    Object.fromEntries(
+      Object.entries(summary).map(([key, row]) => [
+        key,
+        {
+          页数: row.pages,
+          提交: row.commit,
+          首屏估计: row.visible,
+          全文排版: row.full,
+          超限提示: row.reject,
+          最长任务: row.longest,
+          堆峰值: row.heapMiB,
+          位图峰值: row.bitmapMiB,
+          画布: row.canvasMiB,
+        },
+      ]),
+    ),
+  )
   await mkdir('target', { recursive: true })
   await writeFile('target/benchmark.json', JSON.stringify(report, null, 2) + '\n')
   console.log('原始数据和中位数已写入 target/benchmark.json')

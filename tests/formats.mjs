@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import { makeCfb } from './cfb.mjs'
-import { hasWasm } from './server.mjs'
 
 export const fixtures = {
   docx: ['sample.docx', '清晨，沿河走进老城', 3],
@@ -182,13 +181,10 @@ export async function checkFormats(page) {
     assert.equal(thumbs, sheet ? 0 : count)
     assert.equal(tabs.length, sheet ? count : 0)
     assert.ok(sheet ? tabs[0] === title && !text : text.includes(title))
-    assert.equal(
-      engine,
-      ext.startsWith('doc') ? (hasWasm ? 'Rust / WebAssembly' : 'JavaScript') : ext.toUpperCase(),
-    )
+    assert.equal(engine, ext.startsWith('doc') ? 'JavaScript' : ext.toUpperCase())
   }
   assert.equal(last.name, '小路.PPT')
-  // 从示例切回本地文件应清除 demo，同时保留启动时的内核等待配置。
+  // 从示例切回本地文件应清除 demo，同时保留启动时的其他配置。
   assert.equal(last.search, search)
   assert.match(last.text, /沿河慢行指南/)
   await page.setViewportSize({ width: 320, height: 568 })

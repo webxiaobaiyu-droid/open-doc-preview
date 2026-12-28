@@ -1,4 +1,4 @@
-import type { fallback } from './flow.js'
+import type { createLayoutEngine } from './flow.js'
 import type { Sheet } from './sheet.js'
 
 export interface Space {
@@ -8,12 +8,10 @@ export interface Space {
   sy: number
 }
 
-// JS 回退定义两套内核共用的函数签名。WASM 导出另带线性内存。
-export type Engine = ReturnType<typeof fallback> & { memory?: WebAssembly.Memory }
+export type Engine = ReturnType<typeof createLayoutEngine>
 
 export type Mark = (
   stage: 'read' | 'unzip' | 'parse' | 'preview' | 'layout' | 'decode' | 'paint',
-  memory?: number,
 ) => void
 
 // 排版坐标使用未缩放的 CSS 像素。设备像素比只在绘制时应用。

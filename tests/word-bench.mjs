@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { arch, cpus, platform, release, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
-import { createWebServer, hasWasm } from './server.mjs'
+import { createWebServer } from './server.mjs'
 import { writeSample } from './word-images.mjs'
 
 // 从绑定到临时磁盘文件的 File 开始，含 FileReader 读取和系统缓存，不含生成、选择文件、
@@ -110,14 +110,11 @@ async function prepare() {
     previewPeak = 0
     const start = now()
     let last = start
-    await openDocument(file, undefined, (stage, memory) => {
+    await openDocument(file, undefined, stage => {
       const time = now()
       result[stage] = time - last
       last = time
       sampleMemory()
-      if (stage === 'read') {
-        result.wasmMiB = memory / MiB
-      }
       if (stage === 'paint') {
         result.commit = time - start
         result.firstBitmapMiB = bitmap()
@@ -203,7 +200,6 @@ async function prepare() {
 
 const runs = Number(process.env.ODP_RUNS ?? 3)
 assert.ok(Number.isInteger(runs) && runs > 0 && runs % 2, 'ODP_RUNS 应为正奇数')
-assert.ok(hasWasm || process.env.ODP_JS_ONLY === '1', '请先构建 WASM 或指定 ODP_JS_ONLY=1')
 const variant = process.env.ODP_WORD_CASE ?? 'stored'
 assert.ok(['stored', 'deflate', 't13'].includes(variant))
 // 对照组仍按页加载。只关闭大图数据共享和缩略图缩小/释放。保留旧 T13
@@ -243,7 +239,7 @@ try {
   const viewport = { width: 1280, height: 800 }
   const report = {
     date: new Date().toISOString(),
-    engine: hasWasm ? 'wasm' : 'js',
+    engine: 'js',
     browser: browser.version(),
     os: [platform(), release(), arch()],
     cpu: cpus()[0].model,
@@ -267,7 +263,7 @@ try {
     }
     await page.goto('http://127.0.0.1:' + server.address().port + '/')
     await page.locator('#paper').waitFor({ state: 'visible' })
-    assert.equal(await page.textContent('#engine'), hasWasm ? 'Rust / WebAssembly' : 'JavaScript')
+    assert.equal(await page.textContent('#engine'), 'JavaScript')
     await page.evaluate(prepare)
     await page.locator('#benchFile').setInputFiles(path)
     const memory = (report.unpack[key] = await page.evaluate(() => window.unzipMemory()))
@@ -284,7 +280,6 @@ try {
       result.afterGcMiB =
         (await page.evaluate(() => performance.memory.usedJSHeapSize / 1048576)) - result.initial
       delete result.initial
-      assert.equal(result.wasmMiB > 0, hasWasm)
       assert.equal(result.firstBitmapMiB, key === 'baseline' && variant === 't13' ? 49.5 : 33)
       if (key === 'baseline' || variant === 't13') {
         assert.equal(result.peakBitmapMiB, 49.5)

@@ -1,17 +1,11 @@
 import assert from 'node:assert/strict'
-import { hasWasm } from './server.mjs'
 
 export async function checkLongRow(page) {
   const paper = { width: 560, height: 480, left: 48, right: 48, top: 48, bottom: 48 }
   const expected = Array.from({ length: 32 }, (_, i) => '巡查第' + (i + 1) + '段')
-  const [js, wasm] = await page.evaluate(
-    async ({ paper, expected, hasWasm }) => {
-      const { layout, fallback } = await import('/layout.js')
-      const engines = [fallback()]
-      if (hasWasm) {
-        const { instance } = await WebAssembly.instantiateStreaming(fetch('/layout.wasm'))
-        engines.push(instance.exports)
-      }
+  const measured = await page.evaluate(
+    async ({ paper, expected }) => {
+      const { layout } = await import('/layout.js')
       // 显式换行并将行高固定为 360 twip（24 px），避免本机字体影响分页。
       const paragraph = lines => ({
         type: 'paragraph',
@@ -69,67 +63,56 @@ export async function checkLongRow(page) {
           }
         }
       }
-      return engines.map(engine => {
-        const render = (blocks, page = paper) =>
-          layout({ blocks, page }, engine).map(({ rows, cells }) => ({
-            rows: rows.map(row => ({
-              text: row.items.map(item => item.text).join(''),
-              y: row.y,
-              x: row.items.map(item => item.x),
-              baseline: row.baseline,
-              clip: row.clip,
-            })),
-            bottoms: cells.map(cell => cell.y + cell.height),
-            heights: cells.map(cell => cell.height),
-          }))
-        const shortPaper = { ...paper, height: paper.top + paper.bottom + 192 }
-        // 正文高 100 px，扣除表头后剩 76 px。两种行高模式都要为单元格上下内边距共预留 10 px。
-        const pictures = [false, true].map(exactHeight => {
-          const image = { image: {}, width: 160, height: 160 }
-          const photo = { padding: { top: 5, bottom: 5 }, paragraphs: [{ runs: [image] }] }
-          const rows = [
-            table.rows[0],
-            { cells: [cell(['照片']), photo], exactHeight, minHeight: 60 },
-          ]
-          const [page] = layout(
-            { blocks: [{ ...table, rows }], page: { ...paper, height: 196 } },
-            engine,
-          )
-          const row = page.rows.find(row => row.items[0].image)
-          return [
-            row.baseline - row.items[0].height,
-            row.items[0].width,
-            row.items[0].height,
-            row.clip.height,
-          ]
-        })
-        return {
-          pictures,
-          pages: render(blocks),
-          titled: render([paragraph(['巡查记录']), ...blocks]),
-          together: render([merged], shortPaper),
-          split: render([paragraph(['题名']), merged], shortPaper),
-          multiline: render([paragraph(['题名']), multiline], shortPaper),
-          dense: render([dense], { ...paper, height: paper.top + paper.bottom + 144 }),
-          oversized: render([oversized], { ...paper, height: paper.top + paper.bottom + 110 }),
-          largeHeader: render([largeHeader], { ...paper, height: paper.top + paper.bottom + 100 }),
-        }
+      const render = (blocks, page = paper) =>
+        layout({ blocks, page }).map(({ rows, cells }) => ({
+          rows: rows.map(row => ({
+            text: row.items.map(item => item.text).join(''),
+            y: row.y,
+            x: row.items.map(item => item.x),
+            baseline: row.baseline,
+            clip: row.clip,
+          })),
+          bottoms: cells.map(cell => cell.y + cell.height),
+          heights: cells.map(cell => cell.height),
+        }))
+      const shortPaper = { ...paper, height: paper.top + paper.bottom + 192 }
+      // 正文高 100 px，扣除表头后剩 76 px。两种行高模式都要为单元格上下内边距共预留 10 px。
+      const pictures = [false, true].map(exactHeight => {
+        const image = { image: {}, width: 160, height: 160 }
+        const photo = { padding: { top: 5, bottom: 5 }, paragraphs: [{ runs: [image] }] }
+        const rows = [table.rows[0], { cells: [cell(['照片']), photo], exactHeight, minHeight: 60 }]
+        const [page] = layout({ blocks: [{ ...table, rows }], page: { ...paper, height: 196 } })
+        const row = page.rows.find(row => row.items[0].image)
+        return [
+          row.baseline - row.items[0].height,
+          row.items[0].width,
+          row.items[0].height,
+          row.clip.height,
+        ]
       })
+      return {
+        pictures,
+        pages: render(blocks),
+        titled: render([paragraph(['巡查记录']), ...blocks]),
+        together: render([merged], shortPaper),
+        split: render([paragraph(['题名']), merged], shortPaper),
+        multiline: render([paragraph(['题名']), multiline], shortPaper),
+        dense: render([dense], { ...paper, height: paper.top + paper.bottom + 144 }),
+        oversized: render([oversized], { ...paper, height: paper.top + paper.bottom + 110 }),
+        largeHeader: render([largeHeader], { ...paper, height: paper.top + paper.bottom + 100 }),
+      }
     },
-    { paper, expected, hasWasm },
+    { paper, expected },
   )
 
-  if (hasWasm) {
-    assert.deepEqual(wasm, js, 'JS and WASM should agree on tall rows and split merges')
-  }
-  const { pages, titled, together, split } = js
-  assert.deepEqual(js.pictures, [
+  const { pages, titled, together, split } = measured
+  assert.deepEqual(measured.pictures, [
     [77, 66, 66, 76],
     [77, 50, 50, 60],
   ])
   // 85 px 的表头下只剩 15 px。若在续页重复表头，每行 24 px 的文字都会被裁剪。
   assert.deepEqual(
-    js.largeHeader.map(p => p.rows.map(r => r.text)),
+    measured.largeHeader.map(p => p.rows.map(r => r.text)),
     [
       ['区域', '检查事项'],
       ['南堤', '首条', '北堤', '续条'],
@@ -192,7 +175,7 @@ export async function checkLongRow(page) {
     }
   }
   // 垂直居中的三行标签跨越分页处。若只上移中间一行，它会与标题页的第一行重叠 12 px。
-  const labels = js.multiline.map(page => page.rows.filter(row => row.text.endsWith('堤')))
+  const labels = measured.multiline.map(page => page.rows.filter(row => row.text.endsWith('堤')))
   assert.deepEqual(
     labels.map(rows => rows.map(row => row.text)),
     [['北堤', '南堤'], ['东堤']],
@@ -204,11 +187,11 @@ export async function checkLongRow(page) {
 
   // 两个 84 px 的片段无法直接容纳 7 行高 24 px 的文字，重排后第 4 行不能被裁剪或与其他行重叠。
   // 同时验证单个数据行超出可用页高时，跨行合并的标签仍完整显示。
-  assert.equal(js.dense.length, 2)
-  assert.equal(js.oversized.length, 3)
+  assert.equal(measured.dense.length, 2)
+  assert.equal(measured.oversized.length, 3)
   for (const [pages, count, line, header, height] of [
-    [js.dense, 7, 24, 24, 144],
-    [js.oversized, 4, 20, 32, 110],
+    [measured.dense, 7, 24, 24, 144],
+    [measured.oversized, 4, 20, 32, 110],
   ]) {
     const labels = pages.map(page => page.rows.filter(row => row.text.startsWith('巡查')))
     assert.deepEqual(

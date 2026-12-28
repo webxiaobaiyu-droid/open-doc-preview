@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { hasWasm } from './server.mjs'
 import { strToU8, zipSync } from 'fflate'
 
 const schema = 'http://schemas.openxmlformats.org/'
@@ -103,48 +102,40 @@ function fixture(mode) {
 export async function checkCharts(page) {
   const samples = ['line', 'missing', 'bar', 'link', 'missingCategory'].map(fixture)
   const result = await page.evaluate(
-    async ({ samples, hasWasm }) => {
+    async ({ samples }) => {
       const { parseDocx } = await import('/docx.js')
-      const { layout, paint, fallback } = await import('/layout.js')
+      const { layout, paint } = await import('/layout.js')
       const [doc, ...bad] = samples.map(bytes => parseDocx(new Uint8Array(bytes)))
-      const engines = [fallback()]
-      if (hasWasm) {
-        engines.push(
-          (await WebAssembly.instantiateStreaming(fetch('/layout.wasm'))).instance.exports,
-        )
-      }
       const canvas = document.createElement('canvas')
       const ctx = canvas.getContext('2d')
-      const pages = engines.map(engine => {
-        const [p] = layout(doc, engine)
-        const row = p.rows[0]
-        const item = row.items[0]
-        const labels = []
-        const original = ctx.fillText
-        ctx.fillText = function (value, ...args) {
-          labels.push(String(value))
-          original.call(this, value, ...args)
+      const [p] = layout(doc)
+      const row = p.rows[0]
+      const item = row.items[0]
+      const labels = []
+      const original = ctx.fillText
+      ctx.fillText = function (value, ...args) {
+        labels.push(String(value))
+        original.call(this, value, ...args)
+      }
+      paint(canvas, p, 1)
+      ctx.fillText = original
+      const scale = canvas.width / p.width
+      const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data
+      const xs = []
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i] === 23 && pixels[i + 1] === 63 && pixels[i + 2] === 118) {
+          xs.push(((i / 4) % canvas.width) / scale)
         }
-        paint(canvas, p, 1)
-        ctx.fillText = original
-        const scale = canvas.width / p.width
-        const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data
-        const xs = []
-        for (let i = 0; i < pixels.length; i += 4) {
-          if (pixels[i] === 23 && pixels[i + 1] === 63 && pixels[i + 2] === 118) {
-            xs.push(((i / 4) % canvas.width) / scale)
-          }
-        }
-        return {
-          box: [item.x, row.baseline - item.height, item.width, item.height],
-          labels,
-          ink: xs.length,
-          gap: xs.filter(x => x > 250 && x < 320).length,
-          chart: item.image?.chart,
-        }
-      })
+      }
+      const chart = {
+        box: [item.x, row.baseline - item.height, item.width, item.height],
+        labels,
+        ink: xs.length,
+        gap: xs.filter(x => x > 250 && x < 320).length,
+        chart: item.image?.chart,
+      }
       return {
-        pages,
+        chart,
         warnings: doc.warnings,
         images: doc.images.length,
         bad: bad.map(doc => ({
@@ -155,15 +146,15 @@ export async function checkCharts(page) {
         })),
       }
     },
-    { samples, hasWasm },
+    { samples },
   )
   assert.deepEqual(result.warnings, [])
   assert.equal(result.images, 0)
-  const [js, wasm] = result.pages
-  assert.deepEqual(js.box, [88, 88, 480, 260])
-  assert.deepEqual(js.chart.categories, ['春', '夏', '秋', '冬'])
+  const chart = result.chart
+  assert.deepEqual(chart.box, [88, 88, 480, 260])
+  assert.deepEqual(chart.chart.categories, ['春', '夏', '秋', '冬'])
   assert.deepEqual(
-    js.chart.series.map(s => [s.name, s.values]),
+    chart.chart.series.map(s => [s.name, s.values]),
     [
       ['南站', [-2, null, 7, 1]],
       ['北站', [0, 4, 2, 6]],
@@ -185,13 +176,10 @@ export async function checkCharts(page) {
     '7',
     '10',
   ]) {
-    assert.ok(js.labels.includes(label), '折线图缺少标记 ' + label)
+    assert.ok(chart.labels.includes(label), '折线图缺少标记 ' + label)
   }
-  assert.ok(js.ink > 80, '应按系列颜色绘制原生折线')
-  assert.equal(js.gap, 0, '缺点处不应补零或连线')
-  if (hasWasm) {
-    assert.deepEqual(wasm, js)
-  }
+  assert.ok(chart.ink > 80, '应按系列颜色绘制原生折线')
+  assert.equal(chart.gap, 0, '缺点处不应补零或连线')
   const [empty, bar, external, missingCategory] = result.bad
   assert.match(empty.warnings.join(''), /缓存/)
   assert.match(bar.warnings.join(''), /暂不支持/)

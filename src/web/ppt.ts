@@ -3,7 +3,7 @@ import { PreviewError } from './errors.js'
 import type { Page, Presentation, Box, Line, Run, Engine } from './model.js'
 import { openCfb } from './cfb.js'
 import { defaults, checkFileSize } from './file-limits.js'
-import { fallback } from './flow.js'
+import { createLayoutEngine } from './flow.js'
 import { pictureLibrary, slideDrawing } from './ppt-drawing.js'
 import { addLine, measureParagraph } from './text.js'
 
@@ -302,11 +302,8 @@ function positionText(
   fitText(page, blocks, area || fallback, engine, budget, warnings)
 }
 
-export function parsePpt(
-  bytes: Uint8Array,
-  engine: Engine = fallback(),
-  limits = defaults,
-): Presentation {
+export function parsePpt(bytes: Uint8Array, limits = defaults): Presentation {
+  const engine = createLayoutEngine()
   resetTextMetrics()
   checkFileSize('ppt', bytes.length, limits)
   const file = openCfb(bytes, limits.fileLimitsMiB.ppt)

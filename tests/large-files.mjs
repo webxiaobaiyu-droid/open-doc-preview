@@ -3,7 +3,6 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { largeSample, limit } from './large-samples.mjs'
-import { hasWasm } from './server.mjs'
 
 // 观察实际的文件读取和浏览器资源，不替换读取结果或解码结果。
 function observe() {
@@ -212,7 +211,7 @@ async function checkFormat(page, folder, format, cdp) {
   }
   console.log(
     format,
-    hasWasm && format !== 'pdf' ? 'WASM' : 'JS',
+    'JS',
     '100 MiB 拖入至首页像素',
     ms,
     'ms，超限未读，切换后大缓冲、位图、Worker 归零',

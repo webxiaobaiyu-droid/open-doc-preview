@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { parseDoc } from '../web/doc.js'
 import { makeCfb } from './cfb.mjs'
-import { hasWasm } from './server.mjs'
 
 // 目录和内部域使用真实的 Word 97 控制码，超链接代码末尾保留对象标志字符。
 export function docLinksSample(variant) {
@@ -104,43 +103,32 @@ export async function checkDocLinks(page) {
     assert.match(broken.warnings.join(''), /书签/)
     assert.equal(broken.blocks.at(-1).runs[0].text, '返回目录')
   }
-  const [js, wasm] = await page.evaluate(
-    async ({ bytes, wasm }) => {
+  const pages = await page.evaluate(
+    async ({ bytes }) => {
       const { parseDoc } = await import('/doc.js')
-      const { layout, fallback } = await import('/layout.js')
-      const engines = [fallback()]
-      if (wasm) {
-        engines.push(
-          (await WebAssembly.instantiateStreaming(fetch('/layout.wasm'))).instance.exports,
-        )
-      }
-      return engines.map(engine =>
-        layout(parseDoc(new Uint8Array(bytes)), engine).map(page => {
-          const items = page.rows.flatMap(row => row.items)
-          return {
-            targets: items.filter(item => item.bookmarks).map(item => [item.text, item.bookmarks]),
-            links: items
-              .filter(item => item.link)
-              .map(item => item.text)
-              .join('')
-              .replace(/\s/g, ''),
-            text: items.map(item => item.text).join(''),
-          }
-        }),
-      )
+      const { layout } = await import('/layout.js')
+      return layout(parseDoc(new Uint8Array(bytes))).map(page => {
+        const items = page.rows.flatMap(row => row.items)
+        return {
+          targets: items.filter(item => item.bookmarks).map(item => [item.text, item.bookmarks]),
+          links: items
+            .filter(item => item.link)
+            .map(item => item.text)
+            .join('')
+            .replace(/\s/g, ''),
+          text: items.map(item => item.text).join(''),
+        }
+      })
     },
-    { bytes: [...bytes], wasm: hasWasm },
+    { bytes: [...bytes] },
   )
-  if (hasWasm) {
-    assert.deepEqual(wasm, js)
-  }
-  assert.equal(js.length, 2)
-  assert.deepEqual(js[0].targets, [['目', ['Start']]])
-  assert.deepEqual(js[1].targets, [
+  assert.equal(pages.length, 2)
+  assert.deepEqual(pages[0].targets, [['目', ['Start']]])
+  assert.deepEqual(pages[1].targets, [
     ['附', ['_TocExample']],
     ['细', ['图表注记', 'detail']],
   ])
-  assert.equal(js[0].links, '附录说明2前往细节缺失目标')
-  assert.equal(js[1].links, '返回目录')
-  assert.doesNotMatch(js[0].text, /HYPERLINK|PAGEREF|https:/)
+  assert.equal(pages[0].links, '附录说明2前往细节缺失目标')
+  assert.equal(pages[1].links, '返回目录')
+  assert.doesNotMatch(pages[0].text, /HYPERLINK|PAGEREF|https:/)
 }

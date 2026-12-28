@@ -1,11 +1,11 @@
-// 未加载 WASM 时使用这套实现。参数顺序、标志位和边界判断需与 crates/layout/src/lib.rs 一致。
-const KEEP_LINES = 1
-const WIDOW_CONTROL = 2
-const KEEP_NEXT = 4
-const EPSILON = 1e-7
+// Word 和幻灯片共用断行规则。宽高和坐标均使用未缩放的 CSS 像素。
+export const KEEP_LINES = 1
+export const WIDOW_CONTROL = 2
+export const KEEP_NEXT = 4
 // 容忍亚像素累加误差，避免刚好排满时提前换行或分页。
+const EPSILON = 1e-7
 
-function fit_lines(
+function fitLines(
   remaining: number,
   pageHeight: number,
   lineHeight: number,
@@ -20,7 +20,7 @@ function fit_lines(
     return lines
   }
   const capacity = Math.floor((Math.max(0, remaining) + EPSILON) / lineHeight)
-  return fit_measured(
+  return fitMeasured(
     remaining,
     pageHeight,
     lines * lineHeight,
@@ -33,7 +33,7 @@ function fit_lines(
 }
 
 // capacity 是按实测行高能放下的行数。非空片段返回 0 时，需换页或去掉页首段间距后重试。
-function fit_measured(
+function fitMeasured(
   remaining: number,
   pageHeight: number,
   contentHeight: number,
@@ -85,7 +85,7 @@ function fit_measured(
 
 // 返回 1 表示本页可放下，0 表示移至下页，2 表示必须拆行。
 // remaining 已扣除本页表头，仅在判断新页容量时扣除重复表头。
-function fit_rows(
+function fitRows(
   remaining: number,
   pageHeight: number,
   rowHeight: number,
@@ -97,13 +97,14 @@ function fit_rows(
   return rowHeight + Math.max(0, headerHeight) <= pageHeight + EPSILON ? 0 : 2
 }
 
-export function fallback() {
+// 每份文档独享排版状态，分批排版让出主线程期间可以安全打开另一份文档。
+export function createLayoutEngine() {
   let x: number
   let y: number
   let w: number
   let h: number
   let line: number
-  let number: number
+  let pageIndex: number
   let occupied: boolean
 
   function newline() {
@@ -112,15 +113,15 @@ export function fallback() {
     occupied = false
   }
 
-  function page_break() {
-    number++
+  function pageBreak() {
+    pageIndex++
     x = y = 0
     occupied = false
   }
 
   function ensureLine() {
     if (y > 0 && y + line > h) {
-      page_break()
+      pageBreak()
     }
   }
 
@@ -129,10 +130,10 @@ export function fallback() {
       w = width
       h = height
       line = 0
-      number = -1
-      page_break()
+      pageIndex = -1
+      pageBreak()
     },
-    set_width(width: number) {
+    setWidth(width: number) {
       w = width
     },
     spacing(distance: number) {
@@ -156,11 +157,11 @@ export function fallback() {
       return left
     },
     newline,
-    page_break,
-    fit_lines,
-    fit_measured,
-    fit_rows,
-    page: () => number,
+    pageBreak,
+    fitLines,
+    fitMeasured,
+    fitRows,
+    page: () => pageIndex,
     top: () => y,
   }
 }

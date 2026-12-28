@@ -7,7 +7,7 @@ import { openCfb } from '../web/cfb.js'
 import { parseDoc } from '../web/doc.js'
 import { checkCfb, makeCfb } from './cfb.mjs'
 import { checkDocLayout } from './doc-layout.mjs'
-import { hasWasm, mime } from './server.mjs'
+import { mime } from './server.mjs'
 
 // 构造含两个片段的 CLX，磁盘中 Unicode 先于单字节文本，逻辑顺序相反。
 // 第二片段包含非正文内容，用 ccpText 截断。Prc 应被跳过。
@@ -170,7 +170,7 @@ export async function checkDoc(page) {
   await page.click('#legacy summary')
   await page.click('#docDemo')
   await page.locator('#filename').filter({ hasText: '滨河步道巡查记录.doc' }).waitFor()
-  assert.equal(await page.textContent('#engine'), hasWasm ? 'Rust / WebAssembly' : 'JavaScript')
+  assert.equal(await page.textContent('#engine'), 'JavaScript')
   assert.equal(await page.textContent('#total'), '2')
   assert.equal(await page.locator('#thumbs canvas').count(), 2)
   assert.doesNotMatch(await page.textContent('#help'), /表格转为文本|省略图片/)

@@ -20,9 +20,8 @@
 
 Chrome 模拟通道仅覆盖包装页和 iframe。App 容器编译、原生按钮、文件选择和生命周期仍待验证，详见[真机验收表](mobile/README.md#验证记录)。
 
-仓库根目录完成 `npm run build` 后，可用 [check.mjs](mobile/uni-app/check.mjs) 复测包装页。2026-12-26 两条路径均在 Chrome 159 验证了 DOCX 的实际内核标识与第二页页码，以及切换为 PDF 和 Markdown 后的格式和翻页状态。
+仓库根目录完成 `npm run build` 后，可用 [check.mjs](mobile/uni-app/check.mjs) 复测包装页。脚本验证 DOCX 的 JavaScript 排版标识与第二页页码，以及切换为 PDF 和 Markdown 后的格式和翻页状态。
 
 ```sh
 node examples/integration/mobile/uni-app/check.mjs
-ODP_JS_ONLY=1 node examples/integration/mobile/uni-app/check.mjs
 ```

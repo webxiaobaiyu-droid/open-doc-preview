@@ -1,67 +1,56 @@
 import assert from 'node:assert/strict'
-import { hasWasm } from './server.mjs'
 import { benchmarkSamples } from './bench-samples.mjs'
 
 export async function checkBatches(page) {
   const { long, tables } = benchmarkSamples()
   const results = await page.evaluate(
-    async ({ long, tables, wasm }) => {
+    async ({ long, tables }) => {
       const { parseDocx } = await import('/docx.js')
-      const { layout, layoutBatches, fallback } = await import('/layout.js')
-      const engines = [fallback()]
-      if (wasm) {
-        engines.push(
-          (await WebAssembly.instantiateStreaming(fetch('/layout.wasm'))).instance.exports,
-        )
-      }
+      const { layout, layoutBatches } = await import('/layout.js')
       const results = []
-      for (const engine of engines) {
-        for (const input of [long, tables]) {
-          const doc = parseDocx(new Uint8Array(input))
-          const reference = layout(doc, engine)
-          let early
-          let submitted = 0
-          const pages = await layoutBatches(doc, engine, {
-            onFirst(page) {
-              early = JSON.stringify(page)
-              submitted++
-            },
-            sliceMs: 2,
-          })
-          results.push({
-            count: pages.length,
-            first: early === JSON.stringify(reference[0]),
-            submitted,
-            same:
-              pages.every((page, i) => JSON.stringify(page) === JSON.stringify(reference[i])) &&
-              pages.length === reference.length,
-          })
-          // 排版任务被取代后，下次让出主线程再恢复时不能提交最终结果。
-          let stopped = false
-          const cancelled = await layoutBatches(doc, engine, {
-            sliceMs: 0,
-            onFirst() {
-              stopped = true
-            },
-            active: () => !stopped,
-          })
-          if (cancelled != null) {
-            throw Error('取消后不应提交完整布局')
-          }
+      for (const input of [long, tables]) {
+        const doc = parseDocx(new Uint8Array(input))
+        const reference = layout(doc)
+        let early
+        let submitted = 0
+        const pages = await layoutBatches(doc, {
+          onFirst(page) {
+            early = JSON.stringify(page)
+            submitted++
+          },
+          sliceMs: 2,
+        })
+        results.push({
+          count: pages.length,
+          first: early === JSON.stringify(reference[0]),
+          submitted,
+          same:
+            pages.every((page, i) => JSON.stringify(page) === JSON.stringify(reference[i])) &&
+            pages.length === reference.length,
+        })
+        // 排版任务被取代后，下次让出主线程再恢复时不能提交最终结果。
+        let stopped = false
+        const cancelled = await layoutBatches(doc, {
+          sliceMs: 0,
+          onFirst() {
+            stopped = true
+          },
+          active: () => !stopped,
+        })
+        if (cancelled != null) {
+          throw Error('取消后不应提交完整布局')
         }
       }
       return results
     },
-    { long: [...long], tables: [...tables], wasm: hasWasm },
+    { long: [...long], tables: [...tables] },
   )
   for (const r of results) {
     assert.ok(r.count > 20)
     assert.equal(r.submitted, 1)
     assert.ok(r.first && r.same, '分批排版应与同步排版逐页相同')
   }
-  if (results.length === 4) {
-    assert.deepEqual(results.slice(0, 2), results.slice(2))
-  }
+  assert.equal(results.length, 2)
   // 后续页面仍在度量时，临时首页应已可见。按 Escape 或打开另一份文件后，预览器都应恢复可用。
   const viewer = await page.evaluate(
     async bytes => {

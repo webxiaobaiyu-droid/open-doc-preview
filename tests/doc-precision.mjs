@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { strToU8, zipSync } from 'fflate'
 import { docLayoutSample } from './doc-layout.mjs'
-import { hasWasm } from './server.mjs'
 
 // 同一目录行同时包含左缩进、右对齐制表位和点引导符，西文数字用自己的字体槽。
 function docx() {
@@ -84,158 +83,140 @@ export async function checkDocPrecision(page) {
     return [...new Uint8Array(await blob.arrayBuffer())]
   })
   const bytes = docLayoutSample(Buffer.from(png), true)
-  const [js, wasm] = await page.evaluate(
-    async ({ bytes, modern, wasm }) => {
+  const snapshot = await page.evaluate(
+    async ({ bytes, modern }) => {
       const { parseDoc } = await import('/doc.js')
       const { parseDocx } = await import('/docx.js')
       const { pictureStore } = await import('/docx-images.js')
-      const { layout, fallback, paint } = await import('/layout.js')
+      const { layout, paint } = await import('/layout.js')
       const { measureParagraph } = await import('/text.js')
-      const engines = [fallback()]
-      if (wasm) {
-        engines.push(
-          (await WebAssembly.instantiateStreaming(fetch('/layout.wasm'))).instance.exports,
-        )
-      }
-      const results = []
-      for (const engine of engines) {
-        const doc = parseDoc(new Uint8Array(bytes))
-        const pages = layout(doc, engine)
-        const [
-          {
-            rows: [toc, mixed],
-          },
-        ] = layout(parseDocx(new Uint8Array(modern)), engine)
-        const heading = row => {
-          const end = row.items.at(-1)
-          return [
-            row.items.map(i => i.text).join(''),
-            end.x + end.width,
-            /^\.+$/.test(row.items.find(i => i.leader)?.leader),
-          ]
-        }
-        function lines(text, width) {
-          const markStyle = { font: 'SimSun', size: 16 }
-          const p = { docFormat: true, align: 'both', markStyle, runs: [{ ...markStyle, text }] }
-          const { parts } = measureParagraph(p, width, engine, { glyphs: 0 })
-          return parts[0].map(row => [row.items.map(i => i.text).join(''), row.end])
-        }
-        const canvas = document.createElement('canvas')
-        const ctx = canvas.getContext('2d')
-        const pixel = (x, y) => [
-          ...ctx.getImageData(Math.floor(2 * x), Math.floor(2 * y), 1, 1).data,
+      const { createLayoutEngine } = await import('/flow.js')
+      const engine = createLayoutEngine()
+      const doc = parseDoc(new Uint8Array(bytes))
+      const pages = layout(doc)
+      const [
+        {
+          rows: [toc, mixed],
+        },
+      ] = layout(parseDocx(new Uint8Array(modern)))
+      const heading = row => {
+        const end = row.items.at(-1)
+        return [
+          row.items.map(i => i.text).join(''),
+          end.x + end.width,
+          /^\.+$/.test(row.items.find(i => i.leader)?.leader),
         ]
-        const merge = pages.slice(0, 2).map(page => {
-          paint(canvas, page, 2)
-          const c = page.cells[0]
-          return [
-            c.x,
-            c.width,
-            c.height,
-            pixel(c.x + 30, c.y),
-            pixel(c.x + 30, c.y + c.height),
-            pixel(c.x, c.y + 10),
-          ]
-        })
-        const last = pages.at(-1)
-        // 模拟其余扫描页占用的纸面面积，使按整份文档均分的分辨率不足 1.1 倍。
-        const source = doc.images[0]
-        const images = [
-          source,
-          ...Array.from({ length: 48 }, () => ({
-            bytes: source.bytes,
-            display: { width: 700, height: 950 },
-          })),
-        ]
-        const store = pictureStore({ images, warnings: doc.warnings }, true)
-        await store.prepare(pages[0])
-        store.watch(null, pages[0], () => {})
-        const thumb = document.createElement('canvas')
-        await new Promise(resolve =>
-          store.watch(thumb, last, () => {
-            paint(thumb, last, 0.15)
-            resolve()
-          }),
-        )
-        store.hide(thumb)
-        await new Promise(resolve =>
-          store.watch(null, last, () => {
-            paint(canvas, last, 2)
-            resolve()
-          }),
-        )
-        const row = last.rows.find(r => r.items.some(i => i.image))
-        const image = row.items.find(i => i.image?.bitmap)
-        const stripe = ctx.getImageData(
-          image.x * 2 + 8,
-          Math.floor(row.baseline * 2) - 4,
-          12,
-          1,
-        ).data
-        const result = {
-          count: pages.length,
-          toc: [heading(pages[0].rows[0]), heading(toc)],
-          font: mixed.items[0].font,
-          spacing: mixed.items
-            .slice(1)
-            .map((item, i) => item.x - mixed.items[i].x - mixed.items[i].width),
-          punct: lines('甲，乙。丙', 50),
-          decimals: lines('甲乙3.14米', 46),
-          merge,
-          labels: pages.map(p =>
-            p.rows
-              .filter(r => !r.region)
-              .flatMap(r => r.items.map(i => i.text))
-              .join(''),
-          ),
-          picture: [
-            image.x,
-            image.width,
-            image.height,
-            image.image.bitmap.width,
-            image.image.bitmap.height,
-          ],
-          stripe: [...stripe].filter((_, i) => i % 4 === 0),
-          warnings: doc.warnings,
-        }
-        store.close()
-        results.push(result)
       }
-      return results
+      function lines(text, width) {
+        const markStyle = { font: 'SimSun', size: 16 }
+        const p = { docFormat: true, align: 'both', markStyle, runs: [{ ...markStyle, text }] }
+        const { parts } = measureParagraph(p, width, engine, { glyphs: 0 })
+        return parts[0].map(row => [row.items.map(i => i.text).join(''), row.end])
+      }
+      const canvas = document.createElement('canvas')
+      const ctx = canvas.getContext('2d')
+      const pixel = (x, y) => [...ctx.getImageData(Math.floor(2 * x), Math.floor(2 * y), 1, 1).data]
+      const merge = pages.slice(0, 2).map(page => {
+        paint(canvas, page, 2)
+        const c = page.cells[0]
+        return [
+          c.x,
+          c.width,
+          c.height,
+          pixel(c.x + 30, c.y),
+          pixel(c.x + 30, c.y + c.height),
+          pixel(c.x, c.y + 10),
+        ]
+      })
+      const last = pages.at(-1)
+      // 模拟其余扫描页占用的纸面面积，使按整份文档均分的分辨率不足 1.1 倍。
+      const source = doc.images[0]
+      const images = [
+        source,
+        ...Array.from({ length: 48 }, () => ({
+          bytes: source.bytes,
+          display: { width: 700, height: 950 },
+        })),
+      ]
+      const store = pictureStore({ images, warnings: doc.warnings }, true)
+      await store.prepare(pages[0])
+      store.watch(null, pages[0], () => {})
+      const thumb = document.createElement('canvas')
+      await new Promise(resolve =>
+        store.watch(thumb, last, () => {
+          paint(thumb, last, 0.15)
+          resolve()
+        }),
+      )
+      store.hide(thumb)
+      await new Promise(resolve =>
+        store.watch(null, last, () => {
+          paint(canvas, last, 2)
+          resolve()
+        }),
+      )
+      const row = last.rows.find(r => r.items.some(i => i.image))
+      const image = row.items.find(i => i.image?.bitmap)
+      const stripe = ctx.getImageData(image.x * 2 + 8, Math.floor(row.baseline * 2) - 4, 12, 1).data
+      const result = {
+        count: pages.length,
+        toc: [heading(pages[0].rows[0]), heading(toc)],
+        font: mixed.items[0].font,
+        spacing: mixed.items
+          .slice(1)
+          .map((item, i) => item.x - mixed.items[i].x - mixed.items[i].width),
+        punct: lines('甲，乙。丙', 50),
+        decimals: lines('甲乙3.14米', 46),
+        merge,
+        labels: pages.map(p =>
+          p.rows
+            .filter(r => !r.region)
+            .flatMap(r => r.items.map(i => i.text))
+            .join(''),
+        ),
+        picture: [
+          image.x,
+          image.width,
+          image.height,
+          image.image.bitmap.width,
+          image.image.bitmap.height,
+        ],
+        stripe: [...stripe].filter((_, i) => i % 4 === 0),
+        warnings: doc.warnings,
+      }
+      store.close()
+      return result
     },
-    { bytes: [...bytes], modern: docx(), wasm: hasWasm },
+    { bytes: [...bytes], modern: docx() },
   )
-  if (wasm) {
-    assert.deepEqual(wasm, js)
-  }
-  assert.equal(js.count, 3)
-  assert.deepEqual(js.toc, [
+  assert.equal(snapshot.count, 3)
+  assert.deepEqual(snapshot.toc, [
     ['分区统计\t12', 420, true],
     ['分区统计\t12', 448, true],
   ])
-  assert.match(js.font, /楷体.*Kaiti SC/)
-  assert.deepEqual(js.spacing, [4, 4, 0])
-  assert.deepEqual(js.punct, [
+  assert.match(snapshot.font, /楷体.*Kaiti SC/)
+  assert.deepEqual(snapshot.spacing, [4, 4, 0])
+  assert.deepEqual(snapshot.punct, [
     ['甲，乙。', 50],
     ['丙', 16],
   ])
   assert.deepEqual(
-    js.decimals.map(([s]) => s),
+    snapshot.decimals.map(([s]) => s),
     ['甲乙', '3.14', '米'],
   )
   const blue = [0, 0, 255, 255]
   const red = [255, 0, 0, 255]
   const green = [0, 255, 0, 255]
-  assert.deepEqual(js.merge, [
+  assert.deepEqual(snapshot.merge, [
     [60, 120, 360, green, red, red],
     [60, 120, 360, blue, green, blue],
   ])
-  assert.match(js.labels[0], /场地位置次数/)
-  assert.match(js.labels[1], /^日间夜间注记$/)
-  assert.match(js.labels[2], /图例.*说明/)
-  assert.deepEqual(js.picture, [80, 40, 20, 80, 40])
-  assert.deepEqual(js.stripe, Array(6).fill([0, 255]).flat())
-  assert.deepEqual(js.warnings, [])
+  assert.match(snapshot.labels[0], /场地位置次数/)
+  assert.match(snapshot.labels[1], /^日间夜间注记$/)
+  assert.match(snapshot.labels[2], /图例.*说明/)
+  assert.deepEqual(snapshot.picture, [80, 40, 20, 80, 40])
+  assert.deepEqual(snapshot.stripe, Array(6).fill([0, 255]).flat())
+  assert.deepEqual(snapshot.warnings, [])
 
   await page.goto(new URL('/?blank=true', page.url()).href)
   assert.deepEqual(await page.evaluate(scanZoom, png), {

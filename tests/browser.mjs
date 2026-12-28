@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { createWebServer, hasWasm, mime } from './server.mjs'
+import { createWebServer, mime } from './server.mjs'
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { chromium, firefox, webkit } from 'playwright-core'
 import { tableSample } from '../examples/table.mjs'
@@ -175,25 +175,20 @@ function rowHeightSample(mode) {
 
 async function checkDocument(page) {
   const output = await page.evaluate(
-    async ({ bytes, hasWasm }) => {
+    async ({ bytes }) => {
       const { parseDocx } = await import('/docx.js')
-      const { fallback, layout } = await import('/layout.js')
+      const { layout } = await import('/layout.js')
       const doc = parseDocx(new Uint8Array(bytes))
-      const engines = [fallback()]
-      if (hasWasm) {
-        const { instance } = await WebAssembly.instantiateStreaming(fetch('/layout.wasm'))
-        engines.push(instance.exports)
-      }
       const { before, after, runs } = doc.blocks[0]
       const { font, size, bold, color } = runs[0]
       const text = page => page.rows.flatMap(row => row.items.map(item => item.text)).join('')
-      const pages = engines.map(engine => ({
-        manual: layout(doc, engine).map(text),
-        automatic: layout(Array(90).fill(doc.blocks[0]), engine).map(text),
-      }))
+      const pages = {
+        manual: layout(doc).map(text),
+        automatic: layout(Array(90).fill(doc.blocks[0])).map(text),
+      }
       return { pages, style: { before, after, font, size, bold, color } }
     },
-    { bytes: [...fixture], hasWasm },
+    { bytes: [...fixture] },
   )
   assert.deepEqual(output.style, {
     before: 6,
@@ -203,35 +198,23 @@ async function checkDocument(page) {
     bold: false,
     color: '#335577',
   })
-  assert.deepEqual(output.pages[0].manual, [first, second])
-  assert.ok(output.pages[0].automatic.length > 1, 'Long input should trigger automatic pagination')
-  assert.equal(output.pages[0].automatic.join(''), first.repeat(90))
-  if (hasWasm) {
-    assert.deepEqual(
-      output.pages[1],
-      output.pages[0],
-      'WASM and JS should agree on paragraph pagination',
-    )
-  }
+  assert.deepEqual(output.pages.manual, [first, second])
+  assert.ok(output.pages.automatic.length > 1, 'Long input should trigger automatic pagination')
+  assert.equal(output.pages.automatic.join(''), first.repeat(90))
 }
 
 async function checkTableLayout(page) {
-  const [js, wasm] = await page.evaluate(
-    async ({ hasWasm, samples }) => {
+  const geometry = await page.evaluate(
+    async ({ samples }) => {
       const { parseDocx } = await import('/docx.js')
-      const { fallback, layout } = await import('/layout.js')
+      const { layout } = await import('/layout.js')
       const table = parseDocx(new Uint8Array(await (await fetch('/table.docx')).arrayBuffer()))
       const modes = samples.map(sample => parseDocx(new Uint8Array(sample)))
-      const engines = [fallback()]
-      if (hasWasm) {
-        const { instance } = await WebAssembly.instantiateStreaming(fetch('/layout.wasm'))
-        engines.push(instance.exports)
-      }
-      return engines.map(engine => ({
+      return {
         heights: modes.map(sample =>
-          layout(sample, engine).map(page => page.cells.map(cell => cell.height)),
+          layout(sample).map(page => page.cells.map(cell => cell.height)),
         ),
-        table: layout(table, engine).map(({ width, height, rows, cells }) => ({
+        table: layout(table).map(({ width, height, rows, cells }) => ({
           width,
           height,
           cells,
@@ -244,18 +227,15 @@ async function checkTableLayout(page) {
             right: Math.max(...row.items.map(item => item.x + item.width)),
           })),
         })),
-      }))
+      }
     },
-    { hasWasm, samples: [14, 15].map(rowHeightSample) },
+    { samples: [14, 15].map(rowHeightSample) },
   )
-  checkTable(js.table)
+  checkTable(geometry.table)
   // 旧兼容模式下，最小行高需计入上下内边距以及上下边框各一半的宽度。
   // 内容自然高度（60 + 4 + 6 + 2 + 2）和固定行高均不受兼容模式影响。
-  assert.deepEqual(js.heights[0], [[53, 74, 40, 40, 45]], 'Word compatibility mode 14')
-  assert.deepEqual(js.heights[1], [[40, 74, 40, 40, 40]], 'Word compatibility mode 15')
-  if (hasWasm) {
-    assert.deepEqual(wasm, js, 'WASM and JS should agree on pagination and table geometry')
-  }
+  assert.deepEqual(geometry.heights[0], [[53, 74, 40, 40, 45]], 'Word compatibility mode 14')
+  assert.deepEqual(geometry.heights[1], [[40, 74, 40, 40, 40]], 'Word compatibility mode 15')
 }
 
 async function checkViewer(page) {
@@ -412,28 +392,17 @@ async function runGroup(browser, check) {
   page.on('pageerror', error => errors.push(error))
   try {
     page.setDefaultTimeout(8000)
-    // 对照测试必须实际运行目标内核。给共享运行器的首次编译留出时间。
-    const query = hasWasm && process.env.GITHUB_ACTIONS ? '?engineWaitMs=5000' : ''
-    await page.goto('http://127.0.0.1:' + server.address().port + '/' + query)
+    const retired = []
+    page.on('request', request => {
+      if (new URL(request.url()).pathname.endsWith('/layout.wasm')) {
+        retired.push(request.url())
+      }
+    })
+    await page.goto('http://127.0.0.1:' + server.address().port + '/')
     await page.locator('#paper').waitFor({ state: 'visible' })
-    const engine = await page.textContent('#engine')
-    if (hasWasm && engine !== 'Rust / WebAssembly') {
-      const detail = await page.evaluate(async () => {
-        const timings = performance
-          .getEntriesByType('resource')
-          .find(r => r.name.endsWith('/layout.wasm'))
-        const response = await fetch('/layout.wasm')
-        const { instance } = await WebAssembly.instantiate(await response.arrayBuffer())
-        return {
-          status: response.status,
-          elapsed: timings?.duration,
-          exports: Object.keys(instance.exports),
-        }
-      })
-      throw Error('WASM 初始化失败 ' + JSON.stringify(detail))
-    }
-    assert.equal(engine, hasWasm ? 'Rust / WebAssembly' : 'JavaScript')
+    assert.equal(await page.textContent('#engine'), 'JavaScript')
     await check(page)
+    assert.deepEqual(retired, [], '预览器不应请求已停用的排版模块')
   } catch (error) {
     errors.push(error)
   } finally {
@@ -461,7 +430,7 @@ try {
   const channel = process.env.BROWSER_CHANNEL || 'chrome'
   const engine = channel === 'firefox' ? firefox : channel === 'webkit' ? webkit : chromium
   browser = await engine.launch(engine === chromium ? { channel } : {})
-  console.log(channel, browser.version(), hasWasm ? 'WASM' : 'JS')
+  console.log(channel, browser.version(), 'JS')
   let failed = 0
   for (const [name, check] of selected) {
     try {

@@ -1,5 +1,5 @@
 import { PreviewError } from './errors.js'
-import type { Engine, Mark, Page, Workbook, ParsedDocument } from './model.js'
+import type { Mark, Page, Workbook, ParsedDocument } from './model.js'
 import type { PdfDocument } from './pdf.js'
 import type { ImageDocument } from './image.js'
 import type { ArticleDocument } from './extra.js'
@@ -26,7 +26,6 @@ export interface Prepared {
 export async function prepare(
   doc: ParsedDocument | PdfDocument | ArticleDocument | ImageDocument,
   format: Format,
-  engine: Engine,
   signal: AbortSignal,
   first: (page: Page) => void,
   mark?: Mark,
@@ -74,7 +73,7 @@ export async function prepare(
       const pages =
         'pages' in doc
           ? doc.pages
-          : await layoutBatches(doc, engine, {
+          : await layoutBatches(doc, {
               active: () => !signal.aborted,
               limits,
               sliceMs,
@@ -90,7 +89,7 @@ export async function prepare(
       content = { kind: 'pages', pages, word: !('pages' in doc) }
       result = {
         format,
-        engine: engine.memory ? 'wasm' : 'js',
+        engine: 'js',
         pages: pages.length,
         warnings,
       }

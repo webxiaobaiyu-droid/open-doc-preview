@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { checkLargeSdk, serveLarge } from './large-sdk.mjs'
 import { chromium } from 'playwright-core'
-import { createWebServer, hasWasm, mime } from './server.mjs'
+import { createWebServer, mime } from './server.mjs'
 
 const sample = await readFile('web/sample.docx')
 let interrupted = false
@@ -76,9 +76,6 @@ try {
   page.on('request', req => requests.push(req.url()))
   await page.route(host + '/web/**', async route => {
     const path = new URL(route.request().url()).pathname
-    if (!hasWasm && path === '/web/layout.wasm') {
-      return route.fulfill({ status: 404 })
-    }
     if (/^\/web\/(?:pdf-assets\/\w+\/)?[\w-]+(?:\.[\w-]+)+$/.test(path)) {
       await route.fulfill({ path: '.' + path })
     } else {
@@ -308,7 +305,7 @@ try {
     'TIMEOUT',
   ]
   assert.deepEqual(check, {
-    engine: hasWasm ? 'wasm' : 'js',
+    engine: 'js',
     initial: ['docx', 'xlsx', '125%', true, true],
     find: [[2], '待核对点位!A1', true],
     keys: [[2], '3', '120%', '110%'],
@@ -344,7 +341,8 @@ try {
   await (await import('./locations.mjs')).checkLocationSdk(page)
   await (await import('./attachments.mjs')).checkAttachmentSdk(page)
   await checkLargeSdk(page)
-  await checkSlowEngine(page)
+  await checkSlowDocument(page)
+  assert.ok(!requests.some(url => new URL(url).pathname.endsWith('/layout.wasm')))
   await checkPendingReads(page)
   await checkHostScroll(page)
   await page.goto(
@@ -446,16 +444,16 @@ async function checkReading(page) {
   assert.equal(result.title, '速记')
 }
 
-async function checkSlowEngine(page) {
+async function checkSlowDocument(page) {
   // 真实请求至少挂起 1.8 秒，记录 open 结束时响应是否已经放行。
   let requests = 0
   let released = false
-  const path = '**/web/layout.wasm'
+  const path = '**/web/slow.docx'
   await page.route(path, async route => {
     requests++
     await new Promise(resolve => setTimeout(resolve, 1800))
     released = true
-    await route.fulfill(hasWasm ? { path: 'web/layout.wasm' } : { status: 404 })
+    await route.fulfill({ path: 'web/sample.docx' })
   })
   await page.evaluate(async () => {
     const { createViewer } = await import('/sdk/index.js')
@@ -465,13 +463,13 @@ async function checkSlowEngine(page) {
     await Promise.all(viewers.map(v => v.open(sheet, { fileName: 'old.xlsx' })))
     window.slow = { viewers, doc }
   })
-  assert.equal(requests, 0, '本地工作簿不应加载 WASM')
+  assert.equal(requests, 0)
   const result = await page.evaluate(async () => {
-    const { viewers, doc } = window.slow
+    const { viewers } = window.slow
     const start = performance.now()
     const elapsed = () => Math.round(performance.now() - start)
     const opens = viewers.map((v, i) =>
-      v.open(doc, { fileName: 'slow.docx', timeout: i ? 0 : 100 }).then(
+      v.open('/web/slow.docx', { timeout: i ? 0 : 100 }).then(
         r => [r.format, elapsed()],
         e => [e.code, elapsed()],
       ),
@@ -482,7 +480,7 @@ async function checkSlowEngine(page) {
     const files = viewers.map(v => v.element.contentDocument.querySelector('#filename').textContent)
     return { codes, files }
   })
-  console.log('慢内核放行前', !released, result)
+  console.log('慢文档响应前', !released, result)
   assert.deepEqual(
     result.codes.map(([code]) => code),
     ['TIMEOUT', 'ABORTED'],
@@ -490,7 +488,7 @@ async function checkSlowEngine(page) {
   assert.deepEqual(result.files, ['old.xlsx', 'old.xlsx'])
   assert.equal(released, false)
   assert.equal(requests, 2)
-  const fallback = await page.evaluate(async () => {
+  const recovery = await page.evaluate(async () => {
     const {
       viewers: [one, two],
       doc,
@@ -498,12 +496,12 @@ async function checkSlowEngine(page) {
     const stale = two.open(doc, { fileName: 'stale.docx' }).catch(e => e.code)
     const fresh = two.open('/web/guide.md')
     return [
-      (await one.open(doc, { fileName: 'fallback.docx' })).engine,
+      (await one.open(doc, { fileName: 'recovery.docx' })).engine,
       await stale,
       (await fresh).format,
     ]
   })
-  assert.deepEqual(fallback, ['js', 'ABORTED', 'md'])
+  assert.deepEqual(recovery, ['js', 'ABORTED', 'md'])
   assert.equal(released, false)
   await page.waitForTimeout(1850)
   const final = await page.evaluate(async () => {
@@ -521,7 +519,7 @@ async function checkSlowEngine(page) {
     delete window.slow
     return status
   })
-  assert.deepEqual(final, ['JavaScript', 'guide.md', hasWasm ? 'wasm' : 'js'])
+  assert.deepEqual(final, ['JavaScript', 'guide.md', 'js'])
   assert.equal(requests, 2)
   await page.unroute(path)
 }

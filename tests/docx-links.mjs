@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { hasWasm } from './server.mjs'
 
 export async function checkDocxLinks(page) {
   const requests = []
@@ -7,10 +6,10 @@ export async function checkDocxLinks(page) {
     requests.push(route.request().url())
     return route.abort()
   })
-  const [js, wasm] = await page.evaluate(async wasm => {
+  const pages = await page.evaluate(async () => {
     const { zipSync, strToU8 } = await import('/fflate.js')
     const { parseDocx } = await import('/docx.js')
-    const { layout, fallback } = await import('/layout.js')
+    const { layout } = await import('/layout.js')
     const run = text => '<w:r><w:t>' + text + '</w:t></w:r>'
     const para = content => '<w:p>' + content + '</w:p>'
     const mark = (id, name) => '<w:bookmarkStart w:id="' + id + '" w:name="' + name + '"/>'
@@ -73,28 +72,19 @@ export async function checkDocxLinks(page) {
         'word/media/diagram.png': new Uint8Array(1),
       }),
     )
-    const engines = [fallback()]
-    if (wasm) {
-      engines.push((await WebAssembly.instantiateStreaming(fetch('/layout.wasm'))).instance.exports)
-    }
-    return engines.map(engine =>
-      layout(doc, engine).map(p => {
-        const items = p.rows.flatMap(r => r.items)
-        const text = item => (item.image ? '图' : item.text)
-        return {
-          text: items.map(text).join(''),
-          links: items.filter(i => i.link).map(i => text(i) + '=' + i.link),
-          anchors: items.filter(i => i.bookmarks).map(i => [text(i), i.bookmarks]),
-        }
-      }),
-    )
-  }, hasWasm)
-  if (wasm) {
-    assert.deepEqual(wasm, js)
-  }
-  assert.equal(js.length, 3)
-  assert.equal(js[0].text, '前序章    2次章3后首页跳转此处失效外链网址路径')
-  assert.deepEqual(js[0].links, [
+    return layout(doc).map(p => {
+      const items = p.rows.flatMap(r => r.items)
+      const text = item => (item.image ? '图' : item.text)
+      return {
+        text: items.map(text).join(''),
+        links: items.filter(i => i.link).map(i => text(i) + '=' + i.link),
+        anchors: items.filter(i => i.bookmarks).map(i => [text(i), i.bookmarks]),
+      }
+    })
+  })
+  assert.equal(pages.length, 3)
+  assert.equal(pages[0].text, '前序章    2次章3后首页跳转此处失效外链网址路径')
+  assert.deepEqual(pages[0].links, [
     ...'序章    2'.split('').map(ch => ch + '=_A'),
     '次=中文2',
     '章=中文2',
@@ -108,12 +98,12 @@ export async function checkDocxLinks(page) {
     '失=不存在',
     '效=不存在',
   ])
-  assert.deepEqual(js[1].anchors, [
+  assert.deepEqual(pages[1].anchors, [
     ['首', ['_A', '_B']],
     ['e\u0301', ['_C']],
     ['图', ['_Pic']],
   ])
-  assert.deepEqual(js[1].links, ['图=_A'])
-  assert.deepEqual(js[2].anchors, [['次', ['中文2']]])
+  assert.deepEqual(pages[1].links, ['图=_A'])
+  assert.deepEqual(pages[2].anchors, [['次', ['中文2']]])
   assert.deepEqual(requests, [])
 }

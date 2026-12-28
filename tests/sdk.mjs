@@ -120,51 +120,37 @@ try {
     standalone = createWebServer(join(dist, 'preview'))
     standalone.listen(0, '127.0.0.1')
     await once(standalone, 'listening')
-    const wasm = join(dist, 'preview/layout.wasm')
-    for (const engine of process.env.ODP_JS_ONLY !== '1' && existsSync(wasm)
-      ? ['wasm', 'js']
-      : ['js']) {
-      if (engine === 'js') {
-        rmSync(wasm, { force: true })
+    assert.ok(!existsSync(join(dist, 'preview/layout.wasm')))
+    assert.ok(existsSync(join(dist, 'preview/pdf-assets/wasm/openjpeg.wasm')))
+    await page.goto('http://127.0.0.1:' + standalone.address().port + '/')
+    await page.locator('#paper').waitFor()
+    assert.equal(await page.textContent('#engine'), 'JavaScript')
+    await checkDemos(page, origin)
+    for (const mode of ['basic', 'react', 'vue', 'iframe', 'android', 'ios']) {
+      const native = mode === 'android' || mode === 'ios'
+      if (native) {
+        const mobile = await browser.newPage({
+          viewport: { width: 390, height: 800 },
+          hasTouch: true,
+        })
+        mobile.on('pageerror', error => errors.push(error.message))
+        await mobile.addInitScript(channel => {
+          window.messages = []
+          const host = { postMessage: data => window.messages.push(JSON.parse(data)) }
+          if (channel === 'android') {
+            window.OdpHost = host
+          } else {
+            window.webkit = { messageHandlers: { OdpHost: host } }
+          }
+        }, mode)
+        await mobile.goto(origin + '/preview/index.html?native=true&blank=true')
+        await mobile.evaluate(testConsumer, { mode, fixtures })
+        await mobile.close()
+      } else {
+        await page.goto(origin + '/iframe.html')
+        await page.evaluate(testConsumer, { mode, fixtures })
       }
-      await page.goto('http://127.0.0.1:' + standalone.address().port + '/')
-      await page.locator('#paper').waitFor()
-      assert.equal(
-        await page.textContent('#engine'),
-        engine === 'wasm' ? 'Rust / WebAssembly' : 'JavaScript',
-      )
-      await checkDemos(page, origin, engine)
-      for (const mode of ['basic', 'react', 'vue', 'iframe', 'android', 'ios']) {
-        const native = mode === 'android' || mode === 'ios'
-        if (native) {
-          const mobile = await browser.newPage({
-            viewport: { width: 390, height: 800 },
-            hasTouch: true,
-          })
-          mobile.on('pageerror', error => errors.push(error.message))
-          await mobile.addInitScript(channel => {
-            window.messages = []
-            const host = { postMessage: data => window.messages.push(JSON.parse(data)) }
-            if (channel === 'android') {
-              window.OdpHost = host
-            } else {
-              window.webkit = { messageHandlers: { OdpHost: host } }
-            }
-          }, mode)
-          await mobile.goto(origin + '/preview/index.html?native=true&blank=true')
-          await mobile.evaluate(testConsumer, { mode, fixtures, engine })
-          await mobile.close()
-        } else {
-          await page.goto(origin + '/iframe.html')
-          await page.evaluate(testConsumer, { mode, fixtures, engine })
-        }
-        console.log(
-          '[通过]',
-          native ? mode + ' 模拟通道' : mode,
-          engine,
-          '八格式内容、绘制、导航及异常恢复',
-        )
-      }
+      console.log('[通过]', native ? mode + ' 模拟通道' : mode, '八格式内容、绘制、导航及异常恢复')
     }
     assert.deepEqual(errors, [])
   }
@@ -178,7 +164,7 @@ try {
 }
 
 // 从本地安装包复制的子路径直接打开，避免在开发服务器上遗漏相对引用或样例文件。
-async function checkDemos(page, origin, engine) {
+async function checkDemos(page, origin) {
   const base = origin + '/preview/'
   const unexpected = []
   const inspect = request => {
@@ -223,21 +209,18 @@ async function checkDemos(page, origin, engine) {
     )
     assert.equal(await page.isVisible('#error'), false)
     if (name === 'doc') {
-      assert.equal(
-        await page.textContent('#engine'),
-        engine === 'wasm' ? 'Rust / WebAssembly' : 'JavaScript',
-      )
+      assert.equal(await page.textContent('#engine'), 'JavaScript')
     }
   }
   page.off('request', inspect)
   assert.deepEqual(unexpected, [])
-  console.log('[通过] 子路径 ' + engine + ' 内置样例 ' + demos.length + ' 份')
+  console.log('[通过] 子路径内置样例 ' + demos.length + ' 份')
 }
 
-async function testConsumer({ mode, fixtures, engine }) {
+async function testConsumer({ mode, fixtures }) {
   const check = (condition, reason) => {
     if (!condition) {
-      throw Error(mode + ' ' + engine + ' ' + reason)
+      throw Error(mode + ' ' + reason)
     }
   }
   const wait = async (predicate, label) => {
@@ -340,8 +323,7 @@ async function testConsumer({ mode, fixtures, engine }) {
   for (const [format, [name, title, count]] of Object.entries(fixtures)) {
     const result = await open(name)
     const sheet = format.startsWith('xls')
-    const js = sheet || format === 'pdf' || format === 'md'
-    check(result.format === format && result.engine === (js ? 'js' : engine), '内核 ' + format)
+    check(result.format === format && result.engine === 'js', '内核 ' + format)
     if (format === 'md') {
       check(result.pages === undefined && result.sheets === undefined, 'Markdown 不分页')
       check(query('#markdown h1')?.textContent === title, 'Markdown 标题')

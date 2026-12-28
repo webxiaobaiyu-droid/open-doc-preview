@@ -5,7 +5,7 @@ import { once } from 'node:events'
 import { resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright-core'
-import { createWebServer, hasWasm } from './server.mjs'
+import { createWebServer } from './server.mjs'
 
 const server = createWebServer()
 server.listen(0, '127.0.0.1')
@@ -23,12 +23,8 @@ try {
   if (process.argv.includes('--screenshot')) {
     await page.locator('#audit-grid').screenshot({ path: 'grid-comparison.png' })
   }
-  const paragraphs = await page.evaluate(async wasm => {
-    const { layout, fallback } = await import('/layout.js')
-    const engines = [fallback()]
-    if (wasm) {
-      engines.push((await WebAssembly.instantiateStreaming(fetch('/layout.wasm'))).instance.exports)
-    }
+  const paragraphs = await page.evaluate(async () => {
+    const { layout } = await import('/layout.js')
     const paper = { width: 500, height: 300, left: 50, right: 50, top: 100, bottom: 100 }
     const blocks = ['1', '2', '3', '大标题', '副标题', '正文'].map((text, i) => ({
       type: 'paragraph',
@@ -37,12 +33,10 @@ try {
       keepNext: i === 3 || i === 4,
       runs: [{ text, size: 16 }],
     }))
-    return engines.map(engine =>
-      layout({ blocks, page: paper }, engine).map(page =>
-        page.rows.map(row => row.items.map(item => item.text).join('')).join('、'),
-      ),
+    return layout({ blocks, page: paper }).map(page =>
+      page.rows.map(row => row.items.map(item => item.text).join('')).join('、'),
     )
-  }, hasWasm)
+  })
   console.log('一页五行，两个标题均勾选与下段同页', paragraphs)
   await page.goto(origin + '/?zoom=200')
   await page.locator('#wordPages canvas').first().waitFor()
@@ -57,21 +51,21 @@ try {
   await page.keyboard.press('ArrowRight')
   await delay(350)
   console.log('末页按右键前后的水平位置、纵向位置和页码', before, await position())
-  // 仅在此浏览器页中延迟可选内核的响应。两个独立的本地工作簿打开请求同时发出。
+  // 两个独立的工作簿读取请求同时发出。
   await page.route('**/sdk/index.js', route =>
     route.fulfill({ path: resolve('sdk/index.js'), contentType: 'text/javascript' }),
   )
   await page.route('**/host.html', route =>
     route.fulfill({ contentType: 'text/html', body: '<body></body>' }),
   )
-  await page.route('**/layout.wasm', async route => {
+  await page.route('**/delayed.xlsx', async route => {
     await delay(1800)
     await route.fulfill({ status: 404, body: 'missing' })
   })
   await page.goto(origin + '/host.html')
   const wait = await page.evaluate(async () => {
     const { createViewer } = await import('/sdk/index.js')
-    const data = await (await fetch('/sheet.xlsx')).arrayBuffer()
+    const data = '/delayed.xlsx'
     const viewers = [0, 1].map(() => createViewer(document.body, { baseUrl: '/index.html' }))
     await Promise.all(viewers.map(viewer => viewer.ready))
     const start = performance.now()
@@ -89,8 +83,8 @@ try {
     viewers.forEach(viewer => viewer.destroy())
     return { cancelConfirmed, timeout, cancelled }
   })
-  console.log('可选 WASM 延迟 1800 ms，读取超时 100 ms，第二个实例 150 ms 时取消', wait)
-  await page.unroute('**/layout.wasm')
+  console.log('工作簿响应延迟 1800 ms，读取超时 100 ms，第二个实例 150 ms 时取消', wait)
+  await page.unroute('**/delayed.xlsx')
   const positions = await page.evaluate(async () => {
     const { createViewer } = await import('/sdk/index.js')
     const host = document.createElement('div')

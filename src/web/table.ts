@@ -242,7 +242,7 @@ export function placeTable(table: MeasuredTable, flow: Flow, engine: Engine) {
 
     for (const row of group.rows) {
       const remaining = flow.remaining - (rowTop - start)
-      const fits = engine.fit_rows(remaining, height, row.bottom - rowTop, headerHeight)
+      const fits = engine.fitRows(remaining, height, row.bottom - rowTop, headerHeight)
       if (fits === 0 || (fits === 2 && remaining + EPS < Math.min(32, height - headerHeight))) {
         breakAt(rowTop)
       }

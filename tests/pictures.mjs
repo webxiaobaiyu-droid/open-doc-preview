@@ -253,11 +253,6 @@ async function pictureSamples(external) {
       page.rows.map(row => row.items.map(i => (i.image ? '图' : i.text)).join('')),
     ),
   }
-  const wasm = await fetch('/layout.wasm')
-  if (wasm.ok) {
-    const { instance } = await WebAssembly.instantiateStreaming(wasm)
-    anchors.wasm = inspect(layout(topBottom, instance.exports))
-  }
   return {
     bytes: [...bytes],
     boxes,
@@ -315,9 +310,6 @@ async function checkPictureViewer(page) {
     assert.deepEqual(anchors.warnings, [])
     assert.deepEqual(anchors.large, [[[20, 40, 260, 130, 1]]])
     assert.deepEqual(anchors.absolute, [[[30, 40, 120, 60, 1]]])
-    if (anchors.wasm) {
-      assert.deepEqual(anchors.wasm, anchors.boxes)
-    }
     assert.equal(anchors.images, 1)
     const white = [255, 255, 255, 255]
     assert.deepEqual(anchors.pixels, [white, [18, 52, 86, 255], white])

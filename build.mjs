@@ -57,16 +57,7 @@ writeFileSync('web/objects.pptx', pptxObjects({ demo: true }))
 copyFileSync('examples/objects.xls', 'web/objects.xls')
 writeFileSync('web/walk.ppt', pptSample())
 
-// 先清理旧内核，确保缺少编译目标时浏览器使用当前版本的 JS 回退实现。
-rmSync('web/layout.wasm', { force: true })
-const target = 'wasm32-unknown-unknown'
-const targets = spawnSync('rustup', ['target', 'list', '--installed'], { encoding: 'utf8' })
-if (targets.stdout?.includes(target)) {
-  const build = spawnSync('cargo', ['build', '--target', target, '--release'], { stdio: 'inherit' })
-  if (build.status !== 0) {
-    process.exit(1)
-  }
-  copyFileSync('target/' + target + '/release/odp_layout.wasm', 'web/layout.wasm')
-} else {
-  console.warn('Using JS layout. Run rustup target add wasm32-unknown-unknown for Rust layout.')
+// 清理旧版构建留下的排版模块，保留 PDF.js 自带的 WASM 资源。
+for (const name of ['layout.wasm', 'engine.js']) {
+  rmSync('web/' + name, { force: true })
 }

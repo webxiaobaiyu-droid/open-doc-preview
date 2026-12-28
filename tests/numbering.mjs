@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { hasWasm } from './server.mjs'
 import { strToU8 } from 'fflate'
 import { docxSample, word as ns } from './docx-sample.mjs'
 
@@ -72,29 +71,21 @@ function numberingSample(withDefinitions) {
 
 export async function checkNumbering(page) {
   const result = await page.evaluate(
-    async ({ bytes, missing, hasWasm }) => {
+    async ({ bytes, missing }) => {
       const { parseDocx } = await import('/docx.js')
-      const { layout, fallback } = await import('/layout.js')
+      const { layout } = await import('/layout.js')
       const doc = parseDocx(new Uint8Array(bytes))
       const absent = parseDocx(new Uint8Array(missing))
-      const engines = [fallback()]
-      if (hasWasm) {
-        engines.push(
-          (await WebAssembly.instantiateStreaming(fetch('/layout.wasm'))).instance.exports,
-        )
-      }
-      const pages = engines.map(engine =>
-        layout(doc, engine).map(({ rows }) =>
-          rows.map(({ items }) => ({
-            text: items.map(i => i.text).join(''),
-            x: items[0].x,
-            body: items.at(-1).x,
-            color: items[0].color,
-            overlaps: items.some(
-              (item, i) => i && item.x + 1e-6 < items[i - 1].x + items[i - 1].width,
-            ),
-          })),
-        ),
+      const pages = layout(doc).map(({ rows }) =>
+        rows.map(({ items }) => ({
+          text: items.map(i => i.text).join(''),
+          x: items[0].x,
+          body: items.at(-1).x,
+          color: items[0].color,
+          overlaps: items.some(
+            (item, i) => i && item.x + 1e-6 < items[i - 1].x + items[i - 1].width,
+          ),
+        })),
       )
       return {
         pages,
@@ -103,12 +94,12 @@ export async function checkNumbering(page) {
         first: layout(absent)[0].rows[0].items[0].text,
       }
     },
-    { bytes: numberingSample(true), missing: numberingSample(false), hasWasm },
+    { bytes: numberingSample(true), missing: numberingSample(false) },
   )
-  const [js, wasm] = result.pages
+  const pages = result.pages
   assert.deepEqual(result.warnings, [])
   assert.deepEqual(
-    js.map(rows => rows.map(r => r.text)),
+    pages.map(rows => rows.map(r => r.text)),
     [
       ['1.甲', '1.a)乙', '1.b)丙', '•丁', '2.戊'],
       ['2.a)己', '3.手写', '4.庚', '7.辛', '略'],
@@ -116,7 +107,7 @@ export async function checkNumbering(page) {
     ],
   )
   assert.deepEqual(
-    js[0].map(r => [r.x, r.body]),
+    pages[0].map(r => [r.x, r.body]),
     [
       [40, 80],
       [80, 120],
@@ -126,17 +117,14 @@ export async function checkNumbering(page) {
     ],
   )
   assert.deepEqual(
-    js[2].slice(0, 2).map(r => [r.x, r.body]),
+    pages[2].slice(0, 2).map(r => [r.x, r.body]),
     [
       [60, 100],
       [100, 100],
     ],
   )
-  assert.equal(js[0][0].color, '#123456')
-  assert.ok(js.flat().every(r => !r.overlaps))
+  assert.equal(pages[0][0].color, '#123456')
+  assert.ok(pages.flat().every(r => !r.overlaps))
   assert.match(result.missing.join(''), /编号/)
   assert.equal(result.first, '甲')
-  if (hasWasm) {
-    assert.deepEqual(wasm, js)
-  }
 }

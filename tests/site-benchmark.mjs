@@ -33,7 +33,7 @@ try {
     for (let i = 0; i < report.repeat; i++) {
       await page.goto(url)
       await page.locator('#paper').waitFor()
-      assert.equal(await page.textContent('#engine'), 'Rust / WebAssembly')
+      assert.equal(await page.textContent('#engine'), 'JavaScript')
       await page.setInputFiles('#file', path)
       await page
         .locator('#filename')
@@ -94,10 +94,10 @@ try {
   })
   await page.goto(url)
   await page.locator('#paper').waitFor()
-  assert.equal(await page.textContent('#engine'), 'Rust / WebAssembly')
+  assert.equal(await page.textContent('#engine'), 'JavaScript')
   await page.waitForLoadState('networkidle')
   report.startup = [...assets].sort()
-  assert.ok(assets.has('layout.wasm') && assets.has('docx.js'))
+  assert.ok(assets.has('flow.js') && assets.has('docx.js') && !assets.has('layout.wasm'))
   await writeFile('site/benchmark.json', JSON.stringify(report, null, 2) + '\n')
 } finally {
   await browser.close()

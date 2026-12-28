@@ -177,16 +177,16 @@
               <h3>首屏与全文排版耗时</h3>
               <span>单位 ms</span>
             </div>
-            <div class="scroll" tabindex="0" role="region" aria-label="DOCX 双内核加载耗时">
+            <div class="scroll" tabindex="0" role="region" aria-label="DOCX 加载与排版耗时">
               <table>
                 <thead>
                   <tr>
                     <th>DOCX 样本</th>
                     <th>页数</th>
-                    <th>首屏 · WASM</th>
-                    <th>首屏 · JS</th>
-                    <th>全文 · WASM</th>
-                    <th>全文 · JS</th>
+                    <th>首屏</th>
+                    <th>全文</th>
+                    <th>解析阶段</th>
+                    <th>排版阶段</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -195,13 +195,13 @@
               </table>
             </div>
             <p class="note">
-              从打开本地文件开始计时。首屏取首次预览提交或绘制后第二个动画帧的估计值，全文取所有页面排版完成的时刻。分批排版时可先看到首页。
+              从打开本地文件开始计时。首屏取首次预览提交或绘制后第二个动画帧的估计值，全文取所有页面排版完成的时刻。解析和排版两列分别记录该阶段的耗时。分批排版时可先看到首页。
             </p>
           </div>
           <div class="measure" id="memory" hidden>
             <div class="charthead">
               <h3>交互耗时与内存占用</h3>
-              <span>DOCX · WASM</span>
+              <span>DOCX · JavaScript</span>
             </div>
             <div class="scroll" tabindex="0" role="region" aria-label="交互与内存基准">
               <table>
@@ -236,7 +236,7 @@
               写入预览引擎状态并显示画布。长文本样本由重复段落生成，图片、表格和大文件均为合成样本。大文件测试每轮先打开同一文件预热，切回默认文档后再测量。
             </p>
             <p>
-              安装项目依赖、Chromium 和 Rust 的 wasm32-unknown-unknown 目标后，在仓库根目录运行
+              安装项目依赖和 Chromium 后，在仓库根目录运行
               <code>BROWSER_CHANNEL=chromium ODP_RUNS={{repeat}} npm run bench:site</code>。<a
                 href="https://github.com/webxiaobaiyu-droid/open-doc-preview/blob/main/tests/site-benchmark.mjs"
                 >查看测试脚本 ↗</a
@@ -418,10 +418,10 @@
               </p>
             </details>
             <details>
-              <summary>Rust 和 WebAssembly 用在哪些地方？</summary>
+              <summary>哪些功能需要 WebAssembly？</summary>
               <p>
-                Word 和幻灯片文字用 Rust 编译的 WebAssembly 模块断行。模块不可用时自动回退到
-                JavaScript。工作表由独立网格绘制，PDF 使用 PDF.js，Markdown 在 Worker 内解析。
+                Word 和 PowerPoint 共用 TypeScript 编写的排版模块，浏览器直接执行编译后的
+                JavaScript。PDF.js 会按需加载图像解码和色彩转换等 WASM 资源，请完整部署 web 目录。
               </p>
             </details>
             <details>

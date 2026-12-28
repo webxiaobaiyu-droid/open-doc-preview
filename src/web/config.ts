@@ -26,7 +26,7 @@ const ranges = {
   pageGap: [0, 512],
   preloadPx: [0, 2048],
   timeout: [0, 2147483647],
-  engineWaitMs: [0, 15000],
+  engineWaitMs: [0, 15000], // 允许旧版部署配置，排版时忽略。
   layoutSliceMs: [1, 1000],
 } as const
 const numeric = Object.keys(ranges) as (keyof typeof ranges)[]

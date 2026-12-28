@@ -26,10 +26,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: rustup target add wasm32-unknown-unknown
       - run: npm ci
       - run: npm run build:site
-      - run: test -s target/site/preview/layout.wasm
+      - run: test -s target/site/preview/flow.js && test -s target/site/preview/pdf-assets/wasm/openjpeg.wasm
       - uses: actions/upload-pages-artifact@v3
         with:
           path: target/site

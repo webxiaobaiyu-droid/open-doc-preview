@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { setTimeout as delay } from 'node:timers/promises'
 import { gzipSync } from 'node:zlib'
 import { largeSample, limit } from './large-samples.mjs'
-import { hasWasm } from './server.mjs'
 
 // 同一个真实文件分别走 SDK 文件/字节、已知长度下载和分块下载。超限响应故意不结束。
 const closed = new Set()
@@ -93,12 +92,8 @@ export async function checkLargeSdk(page) {
       },
       { base, format, limit },
     )
-    const engine = hasWasm ? 'wasm' : 'js'
     assert.deepEqual(result, {
-      loaded: [
-        ...Array(3).fill([format, 3, format === 'pdf' ? 'js' : engine]),
-        ['docx', 3, engine],
-      ],
+      loaded: [...Array(3).fill([format, 3, 'js']), ['docx', 3, 'js']],
       errors: Array(4).fill('FILE_TOO_LARGE'),
       codes: Array(3).fill('FILE_TOO_LARGE'),
       kept: ['图文.' + format.toUpperCase(), '2'],

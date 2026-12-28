@@ -32,6 +32,38 @@ export async function checkPdf(page) {
     )
     return page.evaluate(async name => (await import('/app.js')).openDocument('/' + name), name)
   }
+  // 16 × 16 纯绿色 PNG 经 sips 转为 JPEG 2000，取 jp2c 码流嵌入 PDF。
+  const jpx =
+    'ff4fff51002f00000000001000000010000000000000000000000010000000100000000000000000' +
+    '0003070101070101070101ff52000c00000001010504040000ff5c002322771e76ea76ea76bc6f00' +
+    '6f006ee2674c674c676450035003504557d257d25761ff64001100014b616b6164752d76352e322e' +
+    '31ff90000a00000000002c0001ff93c3ec02099bc3f5020751c7d208096980808080808080808080' +
+    '8080808080ffd9'
+  const image = encodePdf([
+    'q 600 0 0 780 0 0 cm BI /W 16 /H 16 /CS /RGB /BPC 8 /F [/ASCIIHexDecode /JPXDecode] ID\n' +
+      jpx +
+      '>\nEI Q\n',
+  ])
+  const decoders = []
+  page.context().on('response', response => {
+    if (response.url().includes('/pdf-assets/wasm/')) {
+      decoders.push([new URL(response.url()).pathname, response.status()])
+    }
+  })
+  const decoded = await open('green.pdf', image)
+  assert.equal(decoded.pages, 1, JSON.stringify(decoded))
+  assert.deepEqual(decoders, [['/pdf-assets/wasm/openjpeg.wasm', 200]])
+  const rgb = await page
+    .locator('#paper')
+    .evaluate(canvas =>
+      Array.from(
+        canvas.getContext('2d').getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data,
+      ).slice(0, 3),
+    )
+  assert.ok(
+    rgb.every((v, i) => Math.abs(v - [24, 144, 72][i]) <= 3),
+    JSON.stringify(rgb),
+  )
   // 固定 Chromium 导出的三页样本，避免测试机字体改变 PDF 的字形映射和旋转坐标。
   // 前两页分别为横排和顺时针旋转 90° 的中文，末页只含“扫描图像”的位图。
   const mixed = await readFile('tests/fixtures/mixed.pdf')

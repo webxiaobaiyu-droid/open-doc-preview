@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { hasWasm } from './server.mjs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 
 // 期望值独立于样例生成器。以 100% 缩放下的纸张左上角为原点，坐标单位为 CSS 像素。
@@ -19,29 +18,23 @@ const columns = [60, 240, 380, 520, 660]
 const headings = ['时段', '往轮渡站', '往石桥', '合计（人次）']
 const hour = n => String(n).padStart(2, '0') + ':00'
 
-async function measure(hasWasm) {
+async function measure() {
   const { parseDocx } = await import('/docx.js')
   const { decodePictures } = await import('/docx-images.js')
-  const { fallback, layout } = await import('/layout.js')
+  const { layout } = await import('/layout.js')
   const bytes = new Uint8Array(await (await fetch('/illustrated.docx')).arrayBuffer())
   const doc = parseDocx(bytes)
   await decodePictures(doc)
-  const engines = [fallback()]
-  if (hasWasm) {
-    engines.push((await WebAssembly.instantiateStreaming(fetch('/layout.wasm'))).instance.exports)
-  }
-  const pages = engines.map(engine =>
-    layout(doc, engine).map(({ width, height, rows, cells }) => ({
-      width,
-      height,
-      images: rows.flatMap(row =>
-        row.items.filter(i => i.image).map(i => [i.x, row.baseline - i.height, i.width, i.height]),
-      ),
-      text: rows.filter(row => !row.clip).map(row => [row.items.map(i => i.text).join(''), row.y]),
-      table: rows.filter(row => row.clip).map(row => row.items.map(i => i.text).join('')),
-      cells: cells.map(c => [c.x, c.y, c.width, c.height]),
-    })),
-  )
+  const pages = layout(doc).map(({ width, height, rows, cells }) => ({
+    width,
+    height,
+    images: rows.flatMap(row =>
+      row.items.filter(i => i.image).map(i => [i.x, row.baseline - i.height, i.width, i.height]),
+    ),
+    text: rows.filter(row => !row.clip).map(row => [row.items.map(i => i.text).join(''), row.y]),
+    table: rows.filter(row => row.clip).map(row => row.items.map(i => i.text).join('')),
+    cells: cells.map(c => [c.x, c.y, c.width, c.height]),
+  }))
   return {
     warnings: doc.warnings,
     bitmaps: doc.images.map(i => [i.bitmap.width, i.bitmap.height]),
@@ -98,31 +91,24 @@ async function checkSnapshot(canvas, number, mode) {
 }
 
 export async function checkIllustrated(page) {
-  const {
-    pages: [js, wasm],
-    warnings,
-    bitmaps,
-  } = await page.evaluate(measure, hasWasm)
+  const { pages, warnings, bitmaps } = await page.evaluate(measure)
   assert.deepEqual(warnings, [])
   assert.deepEqual(bitmaps, [
     [1200, 224],
     [1200, 224],
     [1200, 472],
   ])
-  assert.equal(js.length, 2)
-  assert.deepEqual(js[0].text[0], ['滨河步道客流观察', 56])
-  assert.ok(js[0].text.some(([text]) => text.includes('模拟数据')))
-  assert.ok(js[1].text.some(([text]) => text.includes('828 人次') && text.includes('126 人次')))
-  js.forEach(checkPage)
-  if (hasWasm) {
-    assert.deepEqual(wasm, js, 'JS and WASM should agree on the illustrated sample')
-  }
+  assert.equal(pages.length, 2)
+  assert.deepEqual(pages[0].text[0], ['滨河步道客流观察', 56])
+  assert.ok(pages[0].text.some(([text]) => text.includes('模拟数据')))
+  assert.ok(pages[1].text.some(([text]) => text.includes('828 人次') && text.includes('126 人次')))
+  pages.forEach(checkPage)
 
   await page.click('#illustratedDemo')
   await page.locator('#filename').filter({ hasText: '滨河步道客流观察' }).waitFor()
   assert.equal(new URL(page.url()).searchParams.get('demo'), 'illustrated')
   assert.equal(await page.textContent('#total'), '2')
-  assert.equal(await page.textContent('#engine'), hasWasm ? 'Rust / WebAssembly' : 'JavaScript')
+  assert.equal(await page.textContent('#engine'), 'JavaScript')
   await page.click('#zoom')
   const canvas = page.locator('#paper')
   // 在路线首站、流程末节点和 15:00 峰值的内部取不透明像素，检查插图是否缺失或位置互换。

@@ -5,7 +5,7 @@ import type { Page, Section, Paper, Block, WordDocument, Engine, Budget } from '
 import type { MeasuredParagraph } from './text.js'
 import type { MeasuredTable } from './table.js'
 import { addHeaders } from './docx-headers.js'
-import { fallback } from './flow.js'
+import { createLayoutEngine, KEEP_LINES, WIDOW_CONTROL, KEEP_NEXT } from './flow.js'
 import { addLine, measureParagraph } from './text.js'
 import { measureTable, placeTable, tableStartHeight } from './table.js'
 
@@ -21,7 +21,6 @@ interface BatchOptions {
   limits?: Limits
 }
 
-export { fallback }
 export { paint } from './paint.js'
 
 const defaultPage = { width: 794, height: 1123, left: 88, right: 88, top: 88, bottom: 88 }
@@ -149,7 +148,10 @@ function placeParagraph(block: MeasuredParagraph, reserved: number, flow: Flow, 
       gap = 0
     }
     const next = index === block.parts.length - 1 ? reserved : 0
-    const flags = (block.keepLines ? 1 : 0) | (block.widowControl ? 2 : 0) | (next ? 4 : 0)
+    const flags =
+      (block.keepLines ? KEEP_LINES : 0) |
+      (block.widowControl ? WIDOW_CONTROL : 0) |
+      (next ? KEEP_NEXT : 0)
     // 行内图片可能只撑高一行。混排行高按实测值累计，两种路径都在手动分页符之间应用段落约束。
     const first = lines[0]
     const last = lines.at(-1)
@@ -164,7 +166,7 @@ function placeParagraph(block: MeasuredParagraph, reserved: number, flow: Flow, 
       const left = lines.length - offset
       let count
       if (uniform) {
-        count = engine.fit_lines(remaining, flow.height, first.height, left, flags, next)
+        count = engine.fitLines(remaining, flow.height, first.height, left, flags, next)
       } else {
         let used = 0
         let end = offset
@@ -176,7 +178,7 @@ function placeParagraph(block: MeasuredParagraph, reserved: number, flow: Flow, 
           used += line.height
           end++
         }
-        count = engine.fit_measured(
+        count = engine.fitMeasured(
           remaining,
           flow.height,
           contentHeight,
@@ -283,7 +285,8 @@ function* keepGroups(
   }
 }
 
-function* paginate(doc: LayoutInput, engine: Engine, limits = defaults) {
+function* paginate(doc: LayoutInput, limits = defaults) {
+  const engine = createLayoutEngine()
   resetTextMetrics()
   const flow = new Flow(limits.maxPages)
   const budget: Budget = { glyphs: 0, maxCharacters: limits.maxCharacters }
@@ -326,8 +329,8 @@ function* paginate(doc: LayoutInput, engine: Engine, limits = defaults) {
   return flow.pages
 }
 
-export function layout(doc: LayoutInput, engine: Engine = fallback()) {
-  const job = paginate(doc, engine)
+export function layout(doc: LayoutInput) {
+  const job = paginate(doc)
   let step = job.next()
   while (!step.done) {
     step = job.next()
@@ -350,10 +353,9 @@ function yieldControl(): Promise<void> {
 
 export async function layoutBatches(
   doc: LayoutInput,
-  engine: Engine,
   { onFirst, active, sliceMs = 8, limits }: BatchOptions = {},
 ) {
-  const job = paginate(doc, engine, limits)
+  const job = paginate(doc, limits)
   let deadline = performance.now() + sliceMs
   // 页眉页脚可能引用总页数，图片也可能尚未解码。这两类文档跳过临时首屏。
   let preview = !doc.images?.length && !doc.sections?.some(s => s.refs) && onFirst

@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { hasWasm } from './server.mjs'
 import { strToU8 } from 'fflate'
 import { docxSample, word as ns } from './docx-sample.mjs'
 
@@ -86,72 +85,61 @@ async function checkFontChange(page) {
 
 export async function checkTypography(page) {
   await checkFontChange(page)
-  const [js, wasm] = await page.evaluate(
-    async ({ bytes, hasWasm }) => {
+  const measured = await page.evaluate(
+    async ({ bytes }) => {
       const { parseDocx } = await import('/docx.js')
-      const { layout, fallback } = await import('/layout.js')
+      const { layout } = await import('/layout.js')
       const doc = parseDocx(new Uint8Array(bytes))
-      const engines = [fallback()]
-      if (hasWasm) {
-        engines.push(
-          (await WebAssembly.instantiateStreaming(fetch('/layout.wasm'))).instance.exports,
+      const ctx = document.createElement('canvas').getContext('2d')
+      const [{ rows }] = layout(doc)
+      const letters = rows[0].items
+      ctx.font = '20px Arial'
+      const expected = ctx.measureText('A').width + ctx.measureText('7').width
+
+      // 按本机字体实测宽度，让断行边界恰好落在两个不同格式的文本片段之间。
+      function wrap(a, b) {
+        const paragraph = {
+          type: 'paragraph',
+          runs: [{ text: a }, { text: b, color: '#445566' }],
+        }
+        const line = layout([paragraph])[0].rows[0]
+        const width = line.items.slice(0, 3).reduce((sum, item) => sum + item.width, 0.1)
+        return layout({ page: { width: 176 + width }, blocks: [paragraph] })[0].rows.map(row =>
+          row.items.map(item => item.text).join(''),
         )
       }
-      const ctx = document.createElement('canvas').getContext('2d')
-      return engines.map(engine => {
-        const [{ rows }] = layout(doc, engine)
-        const letters = rows[0].items
-        ctx.font = '20px Arial'
-        const expected = ctx.measureText('A').width + ctx.measureText('7').width
 
-        // 按本机字体实测宽度，让断行边界恰好落在两个不同格式的文本片段之间。
-        function wrap(a, b) {
-          const paragraph = {
-            type: 'paragraph',
-            runs: [{ text: a }, { text: b, color: '#445566' }],
-          }
-          const line = layout([paragraph], engine)[0].rows[0]
-          const width = line.items.slice(0, 3).reduce((sum, item) => sum + item.width, 0.1)
-          return layout({ page: { width: 176 + width }, blocks: [paragraph] }, engine)[0].rows.map(
-            row => row.items.map(item => item.text).join(''),
-          )
-        }
-
-        return {
-          fonts: rows.map(row => row.items.map(i => i.font)),
-          expected,
-          actual: letters[3].x - letters[1].x,
-          positions: rows.map(row => [row.items[0].x, row.y]),
-          open: wrap('甲乙［', '丙丁'),
-          close: wrap('甲乙丙', '］丁'),
-          pair: wrap('甲乙—', '—丁'),
-        }
-      })
+      return {
+        fonts: rows.map(row => row.items.map(i => i.font)),
+        expected,
+        actual: letters[3].x - letters[1].x,
+        positions: rows.map(row => [row.items[0].x, row.y]),
+        open: wrap('甲乙［', '丙丁'),
+        close: wrap('甲乙丙', '］丁'),
+        pair: wrap('甲乙—', '—丁'),
+      }
     },
-    { hasWasm, bytes: typographySample() },
+    { bytes: typographySample() },
   )
-  const [mixed, override, , sans] = js.fonts
+  const [mixed, override, , sans] = measured.fonts
   assert.match(mixed[0], /"SimSun".*"Songti SC"/)
   assert.match(mixed[1], /20px "Arial"/)
   assert.equal(mixed[2], mixed[1])
   assert.match(mixed[3], /20px "Georgia"/)
   assert.equal(mixed[4], mixed[0])
-  assert.ok(Math.abs(js.expected - js.actual) < 1e-6, '测量和绘制须使用相同的西文字体')
+  assert.ok(Math.abs(measured.expected - measured.actual) < 1e-6, '测量和绘制须使用相同的西文字体')
   assert.equal(override[0], mixed[0])
   assert.match(override[1], /20px "Courier New"/)
   assert.match(sans[0], /"微软雅黑".*"PingFang SC".*sans-serif/)
   // 字号为 20 px，首行缩进两字符。同样式段落仅取消启用 contextualSpacing 一侧的间距。
   // 段落直接设置的绝对缩进应覆盖样式中的字符缩进。
-  assert.deepEqual(js.positions, [
+  assert.deepEqual(measured.positions, [
     [128, 94],
     [128, 118],
     [108, 154],
     [88, 188],
   ])
-  assert.deepEqual(js.open, ['甲乙', '［丙丁'])
-  assert.deepEqual(js.close, ['甲乙', '丙］丁'])
-  assert.deepEqual(js.pair, ['甲乙', '——丁'])
-  if (hasWasm) {
-    assert.deepEqual(wasm, js)
-  }
+  assert.deepEqual(measured.open, ['甲乙', '［丙丁'])
+  assert.deepEqual(measured.close, ['甲乙', '丙］丁'])
+  assert.deepEqual(measured.pair, ['甲乙', '——丁'])
 }

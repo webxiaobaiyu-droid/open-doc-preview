@@ -33,7 +33,7 @@ async function workerMain(url) {
 async function measure({ name, mode, source }) {
   const { readParts } = await import('/docx-parts.js')
   const { parseParts } = await import('/docx.js')
-  const { layout, fallback } = await import('/layout.js')
+  const { layout } = await import('/layout.js')
   if (!PerformanceObserver.supportedEntryTypes.includes('longtask')) {
     throw Error('浏览器不能记录主线程长任务')
   }
@@ -107,7 +107,7 @@ async function measure({ name, mode, source }) {
     const beforeXml = now()
     const doc = parseParts(parts)
     const beforeLayout = now()
-    const pages = layout(doc, fallback())
+    const pages = layout(doc)
     const end = now()
     const [keyAtStart, keyAtXml] = await Promise.all([firstKey, secondKey])
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
