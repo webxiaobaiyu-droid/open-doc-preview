@@ -400,7 +400,7 @@ async function runGroup(browser, check) {
   const errors = []
   page.on('pageerror', error => errors.push(error))
   try {
-    page.setDefaultTimeout(8000)
+    page.setDefaultTimeout(process.env.GITHUB_ACTIONS ? 20000 : 8000)
     await page.goto('http://127.0.0.1:' + server.address().port + '/')
     await page.locator('#paper').waitFor({ state: 'visible' })
     assert.equal(await page.textContent('#engine'), hasWasm ? 'Rust / WebAssembly' : 'JavaScript')
@@ -441,6 +441,18 @@ try {
     } catch (error) {
       failed++
       console.error('[失败]', name, error)
+      if (process.env.GITHUB_ACTIONS) {
+        const causes = error instanceof AggregateError ? error.errors : [error]
+        const detail = causes
+          .map(e => e.stack || String(e))
+          .join('\n')
+          .slice(0, 2000)
+        const message = detail
+          .replaceAll('%', '%25')
+          .replaceAll('\r', '%0D')
+          .replaceAll('\n', '%0A')
+        console.error('::error title=' + channel + ' · ' + name + '::' + message)
+      }
     }
   }
   console.log(
