@@ -1,0 +1,116 @@
+{
+  "name": "@open-doc-preview/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "odp-source": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./cfb": {
+      "odp-source": "./src/shared/cfb.ts",
+      "default": "./dist/shared/cfb.js"
+    },
+    "./chart-data": {
+      "odp-source": "./src/shared/chart-data.ts",
+      "default": "./dist/shared/chart-data.js"
+    },
+    "./csv": {
+      "odp-source": "./src/formats/csv/csv.ts",
+      "default": "./dist/formats/csv/csv.js"
+    },
+    "./doc": {
+      "odp-source": "./src/formats/doc/doc.ts",
+      "default": "./dist/formats/doc/doc.js"
+    },
+    "./docx": {
+      "odp-source": "./src/formats/docx/docx.ts",
+      "default": "./dist/formats/docx/docx.js"
+    },
+    "./docx-fields": {
+      "odp-source": "./src/formats/docx/docx-fields.ts",
+      "default": "./dist/formats/docx/docx-fields.js"
+    },
+    "./docx-pictures": {
+      "odp-source": "./src/formats/docx/docx-pictures.ts",
+      "default": "./dist/formats/docx/docx-pictures.js"
+    },
+    "./errors": {
+      "odp-source": "./src/shared/errors.ts",
+      "default": "./dist/shared/errors.js"
+    },
+    "./file-limits": {
+      "odp-source": "./src/shared/file-limits.ts",
+      "default": "./dist/shared/file-limits.js"
+    },
+    "./flow": {
+      "odp-source": "./src/layout/flow.ts",
+      "default": "./dist/layout/flow.js"
+    },
+    "./image-info": {
+      "odp-source": "./src/formats/image/image-info.ts",
+      "default": "./dist/formats/image/image-info.js"
+    },
+    "./jpeg": {
+      "odp-source": "./src/formats/image/jpeg.ts",
+      "default": "./dist/formats/image/jpeg.js"
+    },
+    "./markdown-parser": {
+      "odp-source": "./src/formats/markdown/markdown-parser.ts",
+      "default": "./dist/formats/markdown/markdown-parser.js"
+    },
+    "./model": {
+      "odp-source": "./src/model/model.ts",
+      "default": "./dist/model/model.js"
+    },
+    "./officeart": {
+      "odp-source": "./src/shared/officeart.ts",
+      "default": "./dist/shared/officeart.js"
+    },
+    "./ppt-records": {
+      "odp-source": "./src/formats/ppt/ppt-records.ts",
+      "default": "./dist/formats/ppt/ppt-records.js"
+    },
+    "./pptx-parts": {
+      "odp-source": "./src/formats/pptx/pptx-parts.ts",
+      "default": "./dist/formats/pptx/pptx-parts.js"
+    },
+    "./pptx-theme": {
+      "odp-source": "./src/formats/pptx/pptx-theme.ts",
+      "default": "./dist/formats/pptx/pptx-theme.js"
+    },
+    "./sheet": {
+      "odp-source": "./src/model/sheet.ts",
+      "default": "./dist/model/sheet.js"
+    },
+    "./text-encoding": {
+      "odp-source": "./src/formats/text/text-encoding.ts",
+      "default": "./dist/formats/text/text-encoding.js"
+    },
+    "./xls": {
+      "odp-source": "./src/formats/xls/xls.ts",
+      "default": "./dist/formats/xls/xls.js"
+    },
+    "./xlsx": {
+      "odp-source": "./src/formats/xlsx/xlsx.ts",
+      "default": "./dist/formats/xlsx/xlsx.js"
+    },
+    "./xlsx-xml": {
+      "odp-source": "./src/formats/xlsx/xlsx-xml.ts",
+      "default": "./dist/formats/xlsx/xlsx-xml.js"
+    }
+  },
+  "files": [
+    "dist/**/*.js",
+    "dist/**/*.d.ts"
+  ],
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "fflate": "0.8.2",
+    "marked": "18.4.4"
+  }
+}

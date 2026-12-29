@@ -1,11 +1,23 @@
 {
-  "extends": "./tsconfig.json",
-  "compilerOptions": {
-    "noEmit": false,
-    "rootDir": "src",
-    "outDir": ".",
-    "declaration": true,
-    "declarationDir": "target/types"
-  },
-  "include": ["src/**/*.ts"]
+  "files": [],
+  "references": [
+    {
+      "path": "./packages/core"
+    },
+    {
+      "path": "./packages/sdk"
+    },
+    {
+      "path": "./packages/viewer"
+    },
+    {
+      "path": "./packages/react"
+    },
+    {
+      "path": "./packages/vue"
+    },
+    {
+      "path": "./apps/website"
+    }
+  ]
 }

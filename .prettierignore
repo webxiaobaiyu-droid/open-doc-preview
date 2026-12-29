@@ -1,10 +1,7 @@
 *.md
 package-lock.json
 /target/
-/web/*.js
-/web/pdf-assets/
-/site/*.js
-/sdk/*.js
-/sdk/*.d.ts
-/packages/**/*.js
-/packages/**/*.d.ts
+/dist/
+/packages/*/dist/
+/apps/website/dist/
+/examples/dist/

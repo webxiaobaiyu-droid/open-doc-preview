@@ -1,0 +1,325 @@
+#review {
+  gap: 5px;
+  flex: none;
+}
+#review[aria-expanded='true'] {
+  color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 12%, transparent);
+}
+nav:not(.spreadsheet nav) #find[hidden] + #review {
+  margin-left: auto;
+}
+#preview::after,
+.diffBody::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  background-image: var(--watermark, none);
+  background-size: 280px 200px;
+  pointer-events: none;
+}
+#reviewPanel,
+#comparison {
+  --muted: #596c84;
+  --subtle: #f4f7fb;
+  background: white;
+  border: 1px solid var(--edge);
+  color: inherit;
+  padding: 0;
+  font-size: 13px;
+  box-shadow: 0 6px 30px #10234722;
+}
+.dark :is(#reviewPanel, #comparison) {
+  background: #192334;
+  --muted: #b5c4db;
+  --subtle: #101b2c;
+}
+#reviewPanel {
+  display: flex;
+  flex-direction: column;
+  position: absolute;
+  z-index: 5;
+  inset: 0 0 0 auto;
+  width: min(348px, 100%);
+  border-width: 0 0 0 1px;
+}
+@media (min-width: 981px) {
+  #reviewPanel {
+    position: relative;
+    flex: 0 0 min(32vw, 348px);
+    box-shadow: none;
+  }
+}
+.reviewBody {
+  padding: 12px 18px 24px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.reviewBar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.reviewBar > :first-child {
+  margin-right: auto;
+}
+#comparison > .reviewBar,
+#reviewPanel > .reviewBar {
+  padding: 10px 14px 10px 18px;
+  border-bottom: 1px solid var(--edge);
+}
+#comparison > .reviewBar:last-child {
+  border-block: 1px solid var(--edge) 0;
+}
+.reviewBar h2 {
+  font-size: 16px;
+  margin-block: 0;
+}
+#reviewPanel :is(h3, summary) {
+  font-size: 14px;
+  margin-block: 0;
+  font-weight: 600;
+}
+#reviewPanel summary {
+  cursor: pointer;
+}
+#noteCount,
+#noteAnchor,
+#noteList b {
+  color: var(--blue);
+}
+#closeReview,
+#closeCompare {
+  font-size: 22px;
+}
+#noteForm {
+  margin-top: 8px;
+  padding: 6px 12px 10px;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--subtle);
+}
+#noteAnchor {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#reviewPanel :is(p, small),
+#comparison small {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+#reviewPanel :is(p:empty, details:not([open]) form) {
+  display: none;
+}
+#reviewPanel :is(button, label),
+#comparison button {
+  flex: none;
+}
+#noteText {
+  width: 100%;
+  margin: 4px 0 8px;
+  resize: vertical;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: 14px/1.6 system-ui;
+}
+#reviewPanel .primary:not(:disabled) {
+  background: #295cdd;
+  color: white;
+  padding-inline: 14px;
+}
+#noteList > div {
+  display: flex;
+  align-items: start;
+  gap: 4px;
+  border-top: 1px solid var(--edge);
+  padding-block: 8px;
+}
+#noteList button:first-child {
+  display: block;
+  flex: 1;
+  padding: 6px;
+  height: auto;
+  min-width: 0;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+#noteList b {
+  display: block;
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+#reviewPanel blockquote {
+  padding-left: 10px;
+  margin: 6px 0;
+  border-left: 2px solid var(--blue);
+  overflow: auto;
+  max-height: 74px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+#watermarkTools,
+#compareTools {
+  margin-top: 16px;
+  border-top: 1px solid var(--edge);
+  padding-top: 16px;
+}
+#watermarkForm label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 12px 0;
+}
+#watermarkForm input:not([type='checkbox']) {
+  width: 54%;
+  margin-left: auto;
+  padding: 6px;
+  background: var(--subtle);
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+}
+#chooseRevision {
+  color: var(--blue);
+  border: 1px solid var(--edge);
+  width: 100%;
+  height: 36px;
+}
+#comparison[open] {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  width: min(1280px, 96vw);
+  height: 92dvh;
+  max-width: 100vw;
+  border-radius: 12px;
+}
+#comparison::backdrop {
+  background: #0a193764;
+}
+#diffCount {
+  font-variant-numeric: tabular-nums;
+  color: var(--blue);
+}
+.diffNames,
+#diffRows > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-bottom: 1px solid var(--edge);
+}
+.diffNames {
+  background: var(--subtle);
+}
+.diffNames b {
+  padding: 12px 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.diffBody {
+  position: relative;
+  min-height: 0;
+}
+#diffRows {
+  height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  outline-offset: -3px;
+}
+#diffRows > div > div {
+  padding: 10px 18px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.65;
+}
+#diffRows small {
+  display: block;
+  margin-bottom: 3px;
+}
+.diffNames b + b,
+#diffRows > div > div + div {
+  border-left: 1px solid var(--edge);
+}
+#diffRows .changed:first-child {
+  background: #ed565618;
+}
+#diffRows .changed:last-child {
+  background: #139a6818;
+}
+#diffRows mark {
+  background: #ffbcb7;
+  color: #64151b;
+}
+#diffRows .changed:last-child mark {
+  background: #abefc7;
+  color: #073d2b;
+}
+#diffRows [aria-current] {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
+@media (max-width: 890px) {
+  #review span {
+    display: none;
+  }
+}
+@media (max-width: 650px) {
+  #comparison[open] {
+    width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+  #comparison > .reviewBar {
+    padding: 6px;
+    gap: 1px;
+    flex-wrap: wrap;
+  }
+  #comparison .reviewBar h2 {
+    font-size: 14px;
+  }
+  #comparison .reviewBar small {
+    width: 100%;
+  }
+  #diffRows > div > div,
+  .diffNames b {
+    padding: 8px;
+  }
+}
+@media (max-width: 480px) {
+  nav {
+    gap: 0;
+    padding-inline: 4px;
+  }
+  nav button {
+    padding-inline: 3px;
+  }
+  #pagination {
+    gap: 0;
+  }
+  #find {
+    margin-left: 0;
+  }
+}
+@media (max-width: 357px) {
+  nav button {
+    padding-inline: 2px;
+  }
+  #zoom {
+    min-width: 38px;
+  }
+  #page {
+    width: 28px;
+  }
+}
+@media print {
+  #reviewPanel,
+  #comparison {
+    display: none !important;
+  }
+}

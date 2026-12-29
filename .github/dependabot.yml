@@ -8,7 +8,7 @@ updates:
       npm-tooling:
         patterns: ['*']
   - package-ecosystem: npm
-    directory: /examples/integration
+    directory: /examples
     schedule:
       interval: monthly
     groups:

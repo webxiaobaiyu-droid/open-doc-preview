@@ -1,0 +1,26 @@
+{
+  "name": "@open-doc-preview/viewer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "types": "./dist/app.d.ts",
+  "exports": {
+    ".": {
+      "odp-source": "./src/app.ts",
+      "default": "./dist/app.js"
+    }
+  },
+  "files": [
+    "dist/**/*.js",
+    "dist/**/*.d.ts"
+  ],
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@open-doc-preview/core": "0.1.0",
+    "@open-doc-preview/sdk": "0.1.0",
+    "fflate": "0.8.2",
+    "pdfjs-dist": "6.5.438"
+  }
+}

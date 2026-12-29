@@ -1,0 +1,28 @@
+{
+  "name": "@open-doc-preview/sdk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "odp-source": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./protocol": {
+      "odp-source": "./src/protocol.ts",
+      "default": "./dist/protocol.js"
+    },
+    "./binding": {
+      "odp-source": "./src/binding.ts",
+      "default": "./dist/binding.js"
+    }
+  },
+  "files": [
+    "dist/**/*.js",
+    "dist/**/*.d.ts"
+  ],
+  "scripts": {
+    "build": "tsc -b"
+  }
+}

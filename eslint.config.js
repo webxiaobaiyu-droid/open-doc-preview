@@ -4,7 +4,7 @@ import { defineConfig, globalIgnores } from 'eslint/config'
 import globals from 'globals'
 
 export default defineConfig([
-  globalIgnores(['target/', 'web/*.js', 'web/pdf-assets/', 'site/*.js', 'sdk/', 'packages/']),
+  globalIgnores(['target/', 'dist/', 'apps/website/dist/', 'packages/*/dist/', 'examples/dist/']),
   js.configs.recommended,
   {
     rules: {
@@ -16,19 +16,26 @@ export default defineConfig([
     },
   },
   {
-    files: ['src/**/*.ts', 'tests/types/**/*.ts'],
+    files: ['packages/*/src/**/*.ts', 'apps/website/main.ts', 'tests/types/**/*.ts'],
     extends: [tseslint.configs.recommendedTypeChecked],
     languageOptions: {
       globals: globals.browser,
-      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
+      parserOptions: { project: './tsconfig.json', tsconfigRootDir: import.meta.dirname },
     },
   },
   {
-    files: ['*.mjs', 'eslint.config.js', 'examples/**/*.mjs', 'tests/**/*.mjs'],
+    files: [
+      'scripts/*.mjs',
+      'apps/**/*.mjs',
+      'fixtures/**/*.mjs',
+      'eslint.config.js',
+      'examples/**/*.mjs',
+      'tests/**/*.mjs',
+    ],
     languageOptions: { globals: globals.nodeBuiltin },
   },
   {
-    files: ['tests/**/*.mjs', 'examples/draw-art.mjs'],
+    files: ['tests/**/*.mjs', 'fixtures/art/draw-art.mjs'],
     languageOptions: { globals: globals.browser },
   },
 ])

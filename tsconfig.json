@@ -1,19 +1,8 @@
 {
+  "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "target": "ES2022",
-    "module": "NodeNext",
-    "lib": ["ES2023", "DOM", "DOM.Iterable"],
-    "types": [],
-    "strict": true,
-    "noUncheckedIndexedAccess": true,
-    "exactOptionalPropertyTypes": true,
-    "noEmitOnError": true,
-    "verbatimModuleSyntax": true,
-    "noUnusedLocals": true,
-    "noUnusedParameters": true,
-    "noFallthroughCasesInSwitch": true,
-    "noEmit": true
+    "noEmit": true,
+    "customConditions": ["odp-source"]
   },
-  "include": ["src/**/*.ts", "tests/types/**/*.ts"],
-  "exclude": ["node_modules"]
+  "include": ["packages/*/src/**/*.ts", "apps/website/main.ts", "tests/types/**/*.ts"]
 }

@@ -2,7 +2,7 @@
 
 Open Doc Preview 在浏览器中只读预览 **Word（DOCX、DOC）、Excel（XLSX、XLS）、PowerPoint（PPTX、PPT）、PDF、Markdown（MD、MARKDOWN）、TXT、CSV 和常用图片**。本地文件不会上传，无需安装 Office 或 WPS。默认情况下，PowerPoint 和 PDF 单文件最大 **100 MiB**，Word 为 **50 MiB**，Excel、CSV 和图片为 **16 MiB**，Markdown 和 TXT 为 **2 MiB**。
 
-[官方网站](https://webxiaobaiyu-droid.github.io/open-doc-preview/) · [在线预览](https://webxiaobaiyu-droid.github.io/open-doc-preview/preview/) · [API 0.1.0](api/0.1.0.md) · [产品路线图](ROADMAP.md)
+[官方网站](https://webxiaobaiyu-droid.github.io/open-doc-preview/) · [在线预览](https://webxiaobaiyu-droid.github.io/open-doc-preview/preview/) · [API 0.1.0](docs/api/0.1.0.md) · [产品路线图](ROADMAP.md)
 
 ## 本地运行
 
@@ -16,6 +16,30 @@ npm run dev
 访问 [http://127.0.0.1:4173](http://127.0.0.1:4173)，点击「打开文件」或直接把文件拖入页面。阅读区随窗口高度调整。打开下一份文件时可按 Esc 取消。读取失败会保留上次成功打开的文档。
 
 Word（DOC、DOCX）可用滚轮、触控板或触屏连续跨页阅读。工具栏页码和选中的缩略图会跟随阅读位置。点击缩略图、输入页码、按左右方向键或使用翻页按钮都能跳页。适宽时横竖页分别缩放。PowerPoint 和 PDF 也可连续滚动或切换到单页模式，Excel 可切换工作表、拖动网格并缩放。
+
+### 文档审阅
+
+在独立预览页点工具栏上的「审阅」。手机上使用放大镜旁的批注图标。
+
+- **添加批注**时，在 Word、Markdown 或 TXT 中选中文字，再打开「审阅」并填写批注。面板已打开时可点「更新位置」。点击批注可回到原文，按 Esc 清除高亮。Excel 和 CSV 记录选区起点，PDF、演示文稿和图片记录页内位置。
+- 使用**版本对比**时，点「选择对比文件」，用另一份 Word、PDF、演示文稿、Markdown 或 TXT 对照正文。双栏同步滚动，左侧红色标出原文，右侧绿色标出改动。点「上一处」「下一处」跳转。Excel 和 CSV 只与表格文件比较，按工作表名和单元格地址核对可见显示值。每组最多显示 150 行。
+- 展开**动态水印**，输入文字和可选用户名，设置时间、角度和不透明度，点「应用水印」。水印随当前预览实例生效，覆盖对比视图及 Word 打印，不写回原文件。接入时可用 [SDK 设置水印](docs/deployment/configuration.md#审阅与动态水印)。
+
+**刷新或关闭前请导出批注**。批注仅保存在当前页面内存中，原文不上传。每份文件最多 100 条，每个实例最多 500 条。每条批注最多 1,000 个 UTF-16 码元，引用保留前 512 个码元。导出的 JSON 含原文片段和版本信息，请妥善保管。重新打开同版本文件后可导入，重复条目只保留一份。导入文件最大 2 MiB。
+
+在 HTTPS 或本机回环地址下，独立页首次审阅本地文件时会再次读取文件并计算内容摘要，改名后仍可导入。缺少 Web Crypto 或无法核对文件时，批注仅适用于本次打开。SDK 接入请提供随版本变化的 `documentId`。多人实时同步需由业务系统另行实现。
+
+对比只处理可提取的正文和表格显示值，忽略图形、样式、页眉页脚和扫描图像。分页文档按排版行对齐，换行和大段移动可能产生多处差异。纯图片或无可提取文字的文件会提示无法对比。
+
+### Docker 部署
+
+安装 Docker 和 Compose 后，在仓库根目录执行以下命令。
+
+```sh
+docker compose up --build -d
+```
+
+访问 [本地预览页](http://127.0.0.1:8080/)。默认只绑定本机，使用只读的 [web/config.json](apps/preview/config.json)。可设置 `ODP_PORT`、`ODP_BIND` 和 `ODP_CONFIG` 来更改端口、监听地址和配置文件路径。例如 `ODP_PORT=9000 ODP_CONFIG=./examples/preview.config.json docker compose up --build -d`。配置文件公开可读。容器只提供静态预览资源，文件授权和 HTTPS 由部署方负责。停止时执行 `docker compose down`。
 
 ### 附件预览
 
@@ -64,7 +88,7 @@ Word 正文可跨行、跨页拖选和复制。点击带下划线的目录项或
 
 ### 内置示例
 
-首次打开时，页面会加载由 [示例源码](examples/sample.mjs) 生成的三页中文文档。它与本地选择的 DOCX 使用相同的解析、排版和绘制流程。使用左右方向键可以翻页，点击缩放百分比恢复至 100%。
+首次打开时，页面会加载由 [示例源码](fixtures/word/sample.mjs) 生成的三页中文文档。它与本地选择的 DOCX 使用相同的解析、排版和绘制流程。使用左右方向键可以翻页，点击缩放百分比恢复至 100%。
 
 选择[图文示例](https://webxiaobaiyu-droid.github.io/open-doc-preview/preview/?demo=illustrated)可查看两页的《滨河步道客流观察》。三个插图均为内嵌 PNG，表格自然跨页并重复表头。另有 [Word 表格](https://webxiaobaiyu-droid.github.io/open-doc-preview/preview/?demo=table)和 [Excel 工作表](https://webxiaobaiyu-droid.github.io/open-doc-preview/preview/?demo=sheet)可供切换。
 
@@ -74,16 +98,16 @@ Word 正文可跨行、跨页拖选和复制。点击带下划线的目录项或
 
 在仓库执行 `npm run dev:sdk`，打开[可运行的接入示例](http://127.0.0.1:4174/)。在 JavaScript、React 或 Vue 下调整缩放、工具栏和允许格式，展开“查看当前实例配置”即可取得选项。也可试用宿主下载、本地文件和 iframe。首次运行需联网安装示例依赖或有对应的 npm 缓存。
 
-接入自己的项目时，在仓库执行 `npm run pack:check`，把 `target/package/open-doc-preview-0.1.0.tgz` 复制到业务项目根目录，再执行以下命令。也可继续用 `npm pack` 生成本地包。目前没有发布到 npm。
+接入自己的项目时，在仓库执行 `npm run pack:check`，把 `dist/npm/open-doc-preview-0.1.0.tgz` 复制到业务项目根目录，再执行以下命令。也可继续用 `npm pack` 生成本地包。目前没有发布到 npm。
 
 ```sh
 npm install ./open-doc-preview-0.1.0.tgz
 npm exec --offline -- odp-deploy dist/preview
 ```
 
-假定静态服务以 `dist/` 为根目录。要随业务构建自动部署，在 `package.json` 的 `scripts` 里加入 `"postbuild": "odp-deploy dist/preview"`。重复部署保留现有 `config.json`。若构建会清空输出目录，请用 [`--config` 指定源码中的配置文件](examples/integration/configuration.md#自动部署静态资源)。按原方式完整复制包内 `web/` 也可以。
+假定静态服务以 `dist/` 为根目录。要随业务构建自动部署，在 `package.json` 的 `scripts` 里加入 `"postbuild": "odp-deploy dist/preview"`。重复部署保留现有 `config.json`。若构建会清空输出目录，请用 [`--config` 指定源码中的配置文件](docs/deployment/configuration.md#自动部署静态资源)。按原方式完整复制包内 `web/` 也可以。
 
-为宿主容器设置高度，例如 `<div id="preview" style="height:80vh"></div>`。以下写法适用于站点首页及带末尾斜杠的子目录首页。使用前端路由时请[指定部署前缀](examples/integration/configuration.md#自动部署静态资源)。
+为宿主容器设置高度，例如 `<div id="preview" style="height:80vh"></div>`。以下写法适用于站点首页及带末尾斜杠的子目录首页。使用前端路由时请[指定部署前缀](docs/deployment/configuration.md#自动部署静态资源)。
 
 ```js
 import { createViewer } from 'open-doc-preview'
@@ -95,9 +119,9 @@ await viewer.nextPage()
 // 页面卸载时调用 viewer.destroy()
 ```
 
-TypeScript 项目沿用相同的导入方式。安装包自带类型声明，`viewer.on` 会根据事件名推断回调参数。Excel 和 CSV 返回 `result.sheets`，Word、PowerPoint、PDF 和图片返回 `result.pages`，Markdown 和 TXT 均无页数或表名。旧接入若在兜底分支直接读取页码，请先判断 `result.pages !== undefined`。接口、错误码与升级步骤见 [API 0.1.0](api/0.1.0.md)，私有文件见[鉴权示例](examples/integration/configuration.md#私有文件)。
+TypeScript 项目沿用相同的导入方式。安装包自带类型声明，`viewer.on` 会根据事件名推断回调参数。Excel 和 CSV 返回 `result.sheets`，Word、PowerPoint、PDF 和图片返回 `result.pages`，Markdown 和 TXT 均无页数或表名。旧接入若在兜底分支直接读取页码，请先判断 `result.pages !== undefined`。接口、错误码与升级步骤见 [API 0.1.0](docs/api/0.1.0.md)，私有文件见[鉴权示例](docs/deployment/configuration.md#私有文件)。
 
-每个实例使用独立 iframe。支持 File、Blob、ArrayBuffer、字节视图、HTTP(S) URL、请求头、超时、取消、翻页、切表、缩放和界面配置。框架组件从 `open-doc-preview/vue` 或 `open-doc-preview/react` 按需导入。[移动端示例与真机验收表](examples/integration/mobile/README.md)覆盖 Android、iOS、Flutter 和 uni-app，四端真机均待验证。
+每个实例使用独立 iframe。支持 File、Blob、ArrayBuffer、字节视图、HTTP(S) URL、请求头、超时、取消、翻页、切表、缩放和界面配置。框架组件从 `open-doc-preview/vue` 或 `open-doc-preview/react` 按需导入。[移动端示例与真机验收表](examples/mobile/README.md)覆盖 Android、iOS、Flutter 和 uni-app，四端真机均待验证。
 
 ### 从引用跳到原文
 
@@ -116,21 +140,21 @@ await viewer.open('./preview/illustrated.docx', options)
 await viewer.restorePosition(saved)
 ```
 
-阅读位置可序列化为 JSON。跨次打开需提供相同的 `documentId`，且应在文件修订后更新标识。省略标识时，位置只可恢复到本次已打开的文件。文档版本不一致时返回 `POSITION_MISMATCH`。预览器不会把搜索词或版本标识写进 URL。可以在本地官网「核对原文」体验 Word、PowerPoint 与 Excel 的定位效果。接口边界见[接入指南](examples/integration/configuration.md#查找定位与恢复阅读)。
+阅读位置可序列化为 JSON。跨次打开需提供相同的 `documentId`，且应在文件修订后更新标识。省略标识时，位置只可恢复到本次已打开的文件。文档版本不一致时返回 `POSITION_MISMATCH`。预览器不会把搜索词或版本标识写进 URL。可以在本地官网「核对原文」体验 Word、PowerPoint 与 Excel 的定位效果。接口边界见[接入指南](docs/deployment/configuration.md#查找定位与恢复阅读)。
 
 ### 部署静态网页
 
-运行 `npm run build`，将构建后的整个 `web/` 目录部署到静态 HTTP 服务。目录内包含内置样例、依赖及许可证。可将预览页作为 iframe 嵌入其他网站。基础 iframe 可用 `?demo=sheet` 选择示例，也可用 `?url=%2Ffiles%2Freport.docx&toolbar=false` 打开公开文件。默认只允许同源父窗口控制预览和同源公开 URL 自动打开。跨域部署需分别配置[允许来源](examples/integration/configuration.md)和文件服务的 CORS。私有文件可由业务页下载后传入字节，请勿把令牌放入地址栏。
+运行 `npm run build`，将构建后的整个 `web/` 目录部署到静态 HTTP 服务。目录内包含内置样例、依赖及许可证。可将预览页作为 iframe 嵌入其他网站。基础 iframe 可用 `?demo=sheet` 选择示例，也可用 `?url=%2Ffiles%2Freport.docx&toolbar=false` 打开公开文件。默认只允许同源父窗口控制预览和同源公开 URL 自动打开。跨域部署需分别配置[允许来源](docs/deployment/configuration.md)和文件服务的 CORS。私有文件可由业务页下载后传入字节，请勿把令牌放入地址栏。
 
-Flutter 和 uni-app 的 WebView 接入说明在 `examples/integration/`。Android 与 iOS 真机文件选择、后台恢复、横竖屏及内存表现尚未验收。
+Flutter 和 uni-app 的 WebView 接入说明在 `examples/`。Android 与 iOS 真机文件选择、后台恢复、横竖屏及内存表现尚未验收。
 
-PDF 与 Markdown 的 Worker、字体、字符映射和模块须与预览页一同部署。运行 `npm run dev:site` 可在[本地官网](http://127.0.0.1:4175/)试用文档和附件和下载本地 SDK 压缩包。`npm run build:site` 生成 `target/site/`，支持整目录部署至静态子路径。
+PDF 与 Markdown 的 Worker、字体、字符映射和模块须与预览页一同部署。运行 `npm run dev:site` 可在[本地官网](http://127.0.0.1:4175/)试用文档和附件和下载本地 SDK 压缩包。`npm run build:site` 生成 `dist/website/`，支持整目录部署至静态子路径。
 
 ### 连续阅读与服务器配置
 
 Word、PDF 和 PowerPoint 默认支持向下滚动阅读后续页面，按视口绘制并回收离屏画布。Excel 和 CSV 在表内滚动，Markdown 和 TXT 使用连续长文视图。当前版本仍会读取完整文件。
 
-在部署目录修改 [config.json](web/config.json)，刷新预览页即可调整文件大小、允许格式、页数、文字量、图片预算、界面和超时。SDK、React、Vue、iframe 及原生通道可传入同名选项，内容上限只能在部署范围内进一步收紧。重复部署会保留旧配置，若 `limits.allowedFormats` 已明确列出旧格式，请按需要加入 `txt`、`csv`、`png`、`jpg`、`gif`、`webp`、`bmp`。完整字段、配置优先级和示例见[部署与配置指南](examples/integration/configuration.md)。
+在部署目录修改 [config.json](apps/preview/config.json)，刷新预览页即可调整文件大小、允许格式、页数、文字量、图片预算、界面和超时。SDK、React、Vue、iframe 及原生通道可传入同名选项，内容上限只能在部署范围内进一步收紧。重复部署会保留旧配置，若 `limits.allowedFormats` 已明确列出旧格式，请按需要加入 `txt`、`csv`、`png`、`jpg`、`gif`、`webp`、`bmp`。完整字段、配置优先级和示例见[部署与配置指南](docs/deployment/configuration.md)。
 
 ```js
 const viewer = createViewer('#preview', { continuous: true, pageGap: 16, preloadPx: 160 })
@@ -146,25 +170,25 @@ PDF.js 会按需加载图像解码和色彩转换等 WebAssembly 模块。请完
 
 ## 工作原理
 
-1. [文件入口](src/web/formats.ts)在读取前按扩展名检查大小，按需加载解析器。DOCX、XLSX、PPTX 由 fflate 解压指定部件，DOC、XLS、PPT 由[复合文档读取器](src/web/cfb.ts)提取根目录下的二进制流。解析器复查大小和内容结构。
-2. [文字度量](src/web/text-metrics.ts)使用浏览器字体，Word 正文和幻灯片文字共用 [TypeScript 排版模块](src/web/flow.ts)断行。Word 按纸张和段落分页，幻灯片保留固定画布，工作表使用独立的 [JS 网格](src/web/grid.ts)。
-3. [分页阅读区](src/web/page-view.ts)按各页尺寸计算完整滚动范围，仅为可见页和附近页面分配 Canvas 2D 画布，离屏后回收。全文分页结果保留用于跳页和查找。缩略图按侧栏可见范围绘制。多页文件有四张以上图片或单张图片数据达到 8 MiB 时，优先解码首页，随后按可见区域加载并释放离屏位图。切换文档会中止读取、废弃旧任务并释放旧图。
+1. [文件入口](packages/viewer/src/documents/formats.ts)在读取前按扩展名检查大小，按需加载解析器。DOCX、XLSX、PPTX 由 fflate 解压指定部件，DOC、XLS、PPT 由[复合文档读取器](packages/core/src/shared/cfb.ts)提取根目录下的二进制流。解析器复查大小和内容结构。
+2. [文字度量](packages/viewer/src/layout/text/text-metrics.ts)使用浏览器字体，Word 正文和幻灯片文字共用 [TypeScript 排版模块](packages/core/src/layout/flow.ts)断行。Word 按纸张和段落分页，幻灯片保留固定画布，工作表使用独立的 [JS 网格](packages/viewer/src/renderers/excel/grid.ts)。
+3. [分页阅读区](packages/viewer/src/layout/page-view.ts)按各页尺寸计算完整滚动范围，仅为可见页和附近页面分配 Canvas 2D 画布，离屏后回收。全文分页结果保留用于跳页和查找。缩略图按侧栏可见范围绘制。多页文件有四张以上图片或单张图片数据达到 8 MiB 时，优先解码首页，随后按可见区域加载并释放离屏位图。切换文档会中止读取、废弃旧任务并释放旧图。
 
 ## 当前能力与限制
 
 | 格式 | 可预览内容 | 兼容边界 |
 | --- | --- | --- |
-| [DOCX](src/web/docx.ts) | 中英文样式、编号、表格、分节、页眉页脚、书签与内部链接、行内和上下环绕 PNG/JPEG、基础折线图 | 字体替代和复杂环绕、分节、表格或图表可能改变版式和页数 |
-| [DOC](src/web/doc.ts) | Word 97–2003 的正文与段落样式、列表、分节分页、页眉页脚、页码、目录缓存和文内书签跳转、跨页合并表格、内嵌 PNG/JPEG 与部分 WMF 公式预览 | 只绘制嵌入对象保存的静态预览，复杂浮动对象、公式字形、字体替换与分页仍可能有差异 |
-| [XLSX](src/web/xlsx.ts) | 可见工作表、日期和数值、合并、冻结、跨表查找、图片、部分条件格式及折线图 | 公式只显示保存的缓存结果，复杂格式可能简化 |
-| [XLS](src/web/xls.ts) | Excel 97–2003（BIFF8）的可见普通工作表、中文、数值、日期、合并、冻结、跨表查找、PNG/JPEG、缓存普通折线图、常量比较条件格式 | 只读已保存值。图表可回退到同表单行或单列的绝对引用。更早的 BIFF、独立图表页、堆积图、复杂条件与格内富文本样式不支持 |
-| [PPTX](src/web/pptx.ts) | 原页序、文字框、基本形状、组内坐标与旋转、线性渐变、PNG/JPEG、合并表格及缓存普通折线图 | 表格主题、复杂母版和其他渐变会简化，其他图表、媒体与动画不播放。单元格可查找，图表标签不参与查找 |
-| [PPT](src/web/ppt.ts) | PowerPoint 97–2003 的当前保存版本、正文、大纲引用、内嵌 PNG/JPEG、纯图片页、基础图形、组内定位、旋转和叠放 | 按文本框近似排字，省略备注、母版装饰与动画。WMF/EMF 图片和复杂图形可能缺失 |
-| [PDF](src/web/pdf.ts) | 分页、缩略图、缩放、中文和旋转文字查找、扫描图像 | 无 OCR，文字定位依赖字体和字符映射。密码保护文件仅提示，禁用批注、表单、附件及外部链接交互 |
-| [Markdown](src/web/markdown.ts) | UTF-8、标题目录、强调、引用、列表、任务框、表格、代码、文内跳转 | 原始 HTML 显示为文本，图片仅展示替代文字，外链不访问。按正文宽度重排，无固定页码 |
-| [TXT](src/web/plain-text.ts) | 原文、自动折行、选取、查找和续读 | 无标题目录，无固定页码 |
-| [CSV](src/web/csv.ts) | 逗号分隔、引号转义、跨行字段、不等长记录、虚拟滚动、查找与复制 | 不推断类型或分隔符，不计算公式。分号和制表符视为字段内容 |
-| [图片](src/web/image.ts) | PNG、JPEG、GIF、静态 WebP、BMP | 依赖浏览器解码。BMP 支持常见 Windows RGB 和位域格式。不支持 SVG、动画播放或 OCR |
+| [DOCX](packages/core/src/formats/docx/docx.ts) | 中英文样式、编号、表格、分节、页眉页脚、书签与内部链接、行内和上下环绕 PNG/JPEG、基础折线图 | 字体替代和复杂环绕、分节、表格或图表可能改变版式和页数 |
+| [DOC](packages/core/src/formats/doc/doc.ts) | Word 97–2003 的正文与段落样式、列表、分节分页、页眉页脚、页码、目录缓存和文内书签跳转、跨页合并表格、内嵌 PNG/JPEG 与部分 WMF 公式预览 | 只绘制嵌入对象保存的静态预览，复杂浮动对象、公式字形、字体替换与分页仍可能有差异 |
+| [XLSX](packages/core/src/formats/xlsx/xlsx.ts) | 可见工作表、日期和数值、合并、冻结、跨表查找、图片、部分条件格式及折线图 | 公式只显示保存的缓存结果，复杂格式可能简化 |
+| [XLS](packages/core/src/formats/xls/xls.ts) | Excel 97–2003（BIFF8）的可见普通工作表、中文、数值、日期、合并、冻结、跨表查找、PNG/JPEG、缓存普通折线图、常量比较条件格式 | 只读已保存值。图表可回退到同表单行或单列的绝对引用。更早的 BIFF、独立图表页、堆积图、复杂条件与格内富文本样式不支持 |
+| [PPTX](packages/viewer/src/renderers/powerpoint/pptx.ts) | 原页序、文字框、基本形状、组内坐标与旋转、线性渐变、PNG/JPEG、合并表格及缓存普通折线图 | 表格主题、复杂母版和其他渐变会简化，其他图表、媒体与动画不播放。单元格可查找，图表标签不参与查找 |
+| [PPT](packages/viewer/src/renderers/powerpoint/ppt.ts) | PowerPoint 97–2003 的当前保存版本、正文、大纲引用、内嵌 PNG/JPEG、纯图片页、基础图形、组内定位、旋转和叠放 | 按文本框近似排字，省略备注、母版装饰与动画。WMF/EMF 图片和复杂图形可能缺失 |
+| [PDF](packages/viewer/src/renderers/pdf/pdf.ts) | 分页、缩略图、缩放、中文和旋转文字查找、扫描图像 | 无 OCR，文字定位依赖字体和字符映射。密码保护文件仅提示，禁用批注、表单、附件及外部链接交互 |
+| [Markdown](packages/viewer/src/renderers/markdown/markdown.ts) | UTF-8、标题目录、强调、引用、列表、任务框、表格、代码、文内跳转 | 原始 HTML 显示为文本，图片仅展示替代文字，外链不访问。按正文宽度重排，无固定页码 |
+| [TXT](packages/viewer/src/renderers/text/plain-text.ts) | 原文、自动折行、选取、查找和续读 | 无标题目录，无固定页码 |
+| [CSV](packages/core/src/formats/csv/csv.ts) | 逗号分隔、引号转义、跨行字段、不等长记录、虚拟滚动、查找与复制 | 不推断类型或分隔符，不计算公式。分号和制表符视为字段内容 |
+| [图片](packages/viewer/src/renderers/image/image.ts) | PNG、JPEG、GIF、静态 WebP、BMP | 依赖浏览器解码。BMP 支持常见 Windows RGB 和位域格式。不支持 SVG、动画播放或 OCR |
 
 不执行宏、脚本和公式，不访问文档里的外部地址。Office 不支持加密文件、改后缀的 HTML 或旧式 XML。预览用于阅读，复杂文件请用原编辑器核对。
 
@@ -178,9 +202,11 @@ PDF.js 会按需加载图像解码和色彩转换等 WebAssembly 模块。请完
 
 ## 参与开发
 
-SDK、框架组件和预览器的自有代码放在 [src/](src/)。安装依赖后执行 `npm run typecheck` 快速检查类型。`npm run check` 会依次执行格式、ESLint 和严格类型检查。`npm run build` 将源码编译成可直接部署的 ESM，生成 SDK 和组件声明，并准备示例及 PDF.js 解码资源。`npm run dev` 启动前会构建一次，修改 TS 后重新构建并刷新页面。
+仓库使用 npm workspaces。[core](packages/core/src/index.ts) 负责文档模型和可复用解析，[viewer](packages/viewer/src/app.ts) 负责浏览器预览与审阅，[sdk](packages/sdk/src/index.ts) 负责宿主通信，[react](packages/react/src/index.ts) 和 [vue](packages/vue/src/index.ts) 提供框架组件。五个包均供仓库内部使用。接入方继续安装一个 `open-doc-preview` 包，沿用根入口、`/react`、`/vue`、`/style.css` 和 `/web/*` 子路径及 `odp-deploy` 命令。
 
-[贡献指南](CONTRIBUTING.md)列出了源码位置、生成文件、如何添加格式及类型测试，以及如何复测安装包和文档排版。示例和测试仍可直接使用 JavaScript。
+在根目录运行 `npm run check` 检查格式、ESLint 和类型，`npm run test:workspaces` 只编译工作区与官网脚本并检查包边界。`npm run build` 还会生成可部署的 `web/`、SDK、组件声明、内置示例和 PDF.js 资源。`npm run dev` 启动前会构建一次，修改 TypeScript 后重新构建并刷新页面。
+
+[贡献指南](CONTRIBUTING.md#工作区与构建)列出了源码与产物的对应关系、[Node.js 调用示例](CONTRIBUTING.md#在-nodejs-中使用-core)和浏览器依赖，以及如何复测安装包和文档排版。
 
 ## 代码规范
 
@@ -188,7 +214,7 @@ SDK、框架组件和预览器的自有代码放在 [src/](src/)。安装依赖�
 
 - [Prettier](.prettierrc.json) 以 100 列为换行目标。TypeScript 和 JavaScript 优先使用单引号，省略可选的行尾分号。样例中的 XML 字符串可以超过 100 列，避免插入空白改变文档内容。
 - [ESLint](eslint.config.js) 对 TypeScript 启用 `recommendedTypeChecked`，编译器同时开启 `strict` 和 `noUncheckedIndexedAccess`。变量分开声明，优先用 `const`，分支和循环加花括号。通常用严格相等，允许用 `value == null` 同时判断 `null` 和 `undefined`。
-- 关键注释用中文，写在对应逻辑附近，解释单位、约束和特殊处理的原因。例如，[图片解码器](src/web/picture-decoder.ts)需要区分整份文档累计的解码像素与当前驻留的位图。
+- 关键注释用中文，写在对应逻辑附近，解释单位、约束和特殊处理的原因。例如，[图片解码器](packages/viewer/src/renderers/image/picture-decoder.ts)需要区分整份文档累计的解码像素与当前驻留的位图。
 
 | 范围 | 自动整理 | 检查 |
 | --- | --- | --- |
@@ -198,26 +224,26 @@ SDK、框架组件和预览器的自有代码放在 [src/](src/)。安装依赖�
 
 ## 测试
 
-`npm test` 先构建样例和预览器，再运行 [Node 单元测试](tests/parsers.test.mjs)与[浏览器测试](tests/browser.mjs)。Playwright 默认启动本机 Google Chrome。单组失败后继续执行其余组，最终返回非零退出码。测试会自行启动临时服务器。
+`npm test` 先构建样例和预览器，再运行 [Node 单元测试](tests/unit/parsers.test.mjs)与[浏览器测试](tests/browser/browser.mjs)。Playwright 默认启动本机 Google Chrome。单组失败后继续执行其余组，最终返回非零退出码。测试会自行启动临时服务器。
 
-[CI](.github/workflows/ci.yml) 在 PR 和 [Pages 部署](.github/workflows/pages.yml)前运行静态检查、排版单元测试、Chromium 完整回归、SDK 和官网测试。Firefox 与 WebKit 运行跨浏览器用例。安装测试浏览器与本地复测步骤见[贡献指南](CONTRIBUTING.md#提交前验证)。
+[CI](.github/workflows/ci.yml) 在 PR 和 [Pages 部署](.github/workflows/pages.yml)前运行静态检查、工作区边界检查、排版单元测试、Chromium 完整回归、SDK 和官网测试。Firefox 与 WebKit 运行跨浏览器用例。安装测试浏览器与本地复测步骤见[贡献指南](CONTRIBUTING.md#提交前验证)。
 
-[排版单元测试](tests/flow.test.mjs)覆盖行宽边界、跨页缩进、混排行高、孤行控制、超高行和文档间的状态隔离。[PDF 专项](tests/pdf.mjs)用 JPEG 2000 样例检查 WASM 解码资源的加载和绘制结果。
+[排版单元测试](tests/unit/flow.test.mjs)覆盖行宽边界、跨页缩进、混排行高、孤行控制、超高行和文档间的状态隔离。[PDF 专项](tests/browser/pdf/pdf.mjs)用 JPEG 2000 样例检查 WASM 解码资源的加载和绘制结果。
 
-构建后可单独运行新增格式组和大文件性能对照。测试使用自制样例，[DOC](examples/patrol.html)、[XLS](examples/river.fods)和 [PPT](examples/walk.fodp) 均已导出为真实二进制文件，构建和回归无需 LibreOffice。近上限文档在临时目录生成并自动清理。
+构建后可单独运行新增格式组和大文件性能对照。测试使用自制样例，[DOC](fixtures/word/patrol.html)、[XLS](fixtures/excel/river.fods)和 [PPT](fixtures/powerpoint/walk.fodp) 均已导出为真实二进制文件，构建和回归无需 LibreOffice。近上限文档在临时目录生成并自动清理。
 
 ```sh
-node tests/browser.mjs 附件容量 纯文本附件 'CSV 大表' 独立图片
-node tests/browser.mjs '大图文演示与 PDF'
-node tests/browser.mjs 'PDF 专项' 阅读生命周期 阅读容量 'PDF 与 Markdown'
-node tests/reading-bench.mjs
-node tests/reading-bench.mjs --large
+node tests/browser/browser.mjs 附件容量 纯文本附件 'CSV 大表' 独立图片
+node tests/browser/browser.mjs '大图文演示与 PDF'
+node tests/browser/browser.mjs 'PDF 专项' 阅读生命周期 阅读容量 'PDF 与 Markdown'
+node tests/benchmark/reading-bench.mjs
+node tests/benchmark/reading-bench.mjs --large
 npm run test:site
-node tests/browser.mjs 'Word 标题大纲' 多文件标签 暗色阅读与区域复制 工作表 XLS
-node tests/browser.mjs 'Word 导航与打印' 'Word 连续滚动' 分节 按需解码 分批排版
-node tests/browser.mjs 视图集成 DOC精度 跨表查找 PPTX对象 PPT对象 XLS对象 正文查找
-node tests/browser.mjs PPTX PPT DOC XLS 格式切换 容量边界 '大图文 Word'
-node tests/word-bench.mjs
+node tests/browser/browser.mjs 'Word 标题大纲' 多文件标签 暗色阅读与区域复制 工作表 XLS
+node tests/browser/browser.mjs 'Word 导航与打印' 'Word 连续滚动' 分节 按需解码 分批排版
+node tests/browser/browser.mjs 视图集成 DOC精度 跨表查找 PPTX对象 PPT对象 XLS对象 正文查找
+node tests/browser/browser.mjs PPTX PPT DOC XLS 格式切换 容量边界 '大图文 Word'
+node tests/benchmark/word-bench.mjs
 ```
 
 ## SDK 测试

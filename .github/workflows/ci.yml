@@ -26,6 +26,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      - run: npm run test:workspaces
+      - run: docker compose up --build --wait --wait-timeout 90
+      - run: node tests/integration/container.mjs
+      - if: always()
+        run: docker compose down
 
   browser:
     # 与中文字体、分页和打印回归所用的平台一致。浏览器版本由 playwright-core 固定。
@@ -43,7 +48,7 @@ jobs:
           cache: npm
           cache-dependency-path: |
             package-lock.json
-            examples/integration/package-lock.json
+            examples/package-lock.json
       - uses: actions/cache@v4
         with:
           path: ~/Library/Caches/ms-playwright
@@ -51,12 +56,13 @@ jobs:
       - run: npm ci
       - run: npx playwright-core install --no-shell chromium firefox webkit
       - run: npm run build
-      - run: test -s web/flow.js && test ! -e web/layout.wasm
+      - run: test -s dist/web/flow.js && test ! -e dist/web/layout.wasm
       - run: npm run test:unit
-      - run: node tests/browser.mjs
+      - run: node tests/browser/browser.mjs
       - run: npm run test:sdk
       - run: npm run test:consumers
       - run: npm run test:site
-      - run: BROWSER_CHANNEL=webkit node tests/site.mjs
+      - run: cmp dist/npm/open-doc-preview-*.tgz dist/website/open-doc-preview-*.tgz
+      - run: BROWSER_CHANNEL=webkit node tests/integration/site.mjs
       - run: BROWSER_CHANNEL=firefox npm run test:portable
       - run: BROWSER_CHANNEL=webkit npm run test:portable

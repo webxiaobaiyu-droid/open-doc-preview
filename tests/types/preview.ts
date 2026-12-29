@@ -1,14 +1,15 @@
 // 只由 tsc --noEmit 检查，覆盖解析到绘制之间的类型约束。
-import type { Command, Notice, Issue } from '../../src/sdk/protocol.js'
-import type { Block, Run, Page, ParsedDocument, Engine } from '../../src/web/model.js'
-import { parseDocx } from '../../src/web/docx.js'
-import { parsePptx } from '../../src/web/pptx.js'
-import { parseXlsx } from '../../src/web/xlsx.js'
-import { layout, layoutBatches, paint } from '../../src/web/layout.js'
-import { findCells } from '../../src/web/grid.js'
-import { checkFileSize } from '../../src/web/file-limits.js'
-import { openDocument } from '../../src/web/app.js'
-import type { PreviewResult } from '../../src/sdk/index.js'
+import type { Command, Notice, Issue } from '@open-doc-preview/sdk/protocol'
+import type { Block, Run, Page, ParsedDocument, Engine } from '@open-doc-preview/core/model'
+import { parseDocx } from '@open-doc-preview/core/docx'
+import { parsePptx } from '../../packages/viewer/src/renderers/powerpoint/pptx.js'
+import { parseXlsx } from '@open-doc-preview/core/xlsx'
+import { layout, layoutBatches, paint } from '../../packages/viewer/src/layout/layout.js'
+import { findCells } from '../../packages/viewer/src/renderers/excel/grid.js'
+import { checkFileSize, type Format, type LimitOptions } from '@open-doc-preview/core/file-limits'
+import { openDocument } from '../../packages/viewer/src/app.js'
+import type { PreviewResult, PreviewFormat, PreviewLimits } from '@open-doc-preview/sdk'
+import type { PreviewError } from '@open-doc-preview/core/errors'
 
 declare const bytes: Uint8Array
 declare const canvas: HTMLCanvasElement
@@ -94,3 +95,12 @@ void opened
 void openDocument(null, 'md')
 // @ts-expect-error 超时时间必须是毫秒数
 void openDocument(bytes, 'text', undefined, { timeout: '100' })
+
+// 独立的核心类型与对外协议必须双向兼容。新增格式或限制时两个入口都要更新。
+type Same<A, B> = [A, B, keyof A, keyof B] extends [B, A, keyof B, keyof A] ? true : false
+const contracts: [
+  Same<Format, PreviewFormat>,
+  Same<LimitOptions, PreviewLimits>,
+  Same<ReturnType<PreviewError['toIssue']>, Issue>,
+] = [true, true, true]
+void contracts
