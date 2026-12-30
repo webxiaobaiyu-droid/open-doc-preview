@@ -1,3 +1,4 @@
+import { compactScreen } from '../../ui/mobile-tools.js'
 import { byId } from '../../ui/dom.js'
 
 interface Excerpt {
@@ -47,7 +48,7 @@ export function createResults(excerpt: (i: number) => Excerpt, choose: (i: numbe
       text.slice(end, right) + (right < text.length ? '…' : ''),
     )
     button.onclick = () => {
-      if (matchMedia('(max-width:780px)').matches) {
+      if (compactScreen().matches) {
         hide()
         toggle.focus({ preventScroll: true })
       }

@@ -72,8 +72,10 @@ export async function checkReadingLimits(page) {
   })
   await page.locator('#markdown h1').filter({ hasText: '末节' }).waitFor()
   assert.equal(await page.isVisible('#error'), false)
+  await page.click('#toolsToggle')
   await page.click('#find')
   await page.fill('#query', '最后一段')
+  await page.click('#toolsToggle')
   await page.click('#sidebar')
   await page.waitForFunction(() => {
     const sidebar = document.querySelector('aside').getBoundingClientRect()

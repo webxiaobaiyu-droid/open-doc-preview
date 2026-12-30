@@ -535,11 +535,17 @@ async function checkHostScroll(page) {
     await viewer.open('/web/sheet.xlsx')
     const doc = viewer.element.contentDocument
     const tabs = doc.querySelector('#sheetTabs')
+    const tools = doc.querySelector('#toolsToggle')
+    tools.click()
     const position = () => {
       const tab = tabs.querySelector('[aria-selected=true]')
       const a = tabs.getBoundingClientRect()
       const b = tab.getBoundingClientRect()
-      return [window.scrollY, tab.textContent, b.left >= a.left - 1 && b.right <= a.right + 1]
+      return [
+        window.scrollY,
+        tab.textContent,
+        b.width > 0 && b.left >= a.left - 1 && b.right <= a.right + 1,
+      ]
     }
     const result = [position()]
     await viewer.selectSheet(3)
@@ -549,6 +555,7 @@ async function checkHostScroll(page) {
     query.value = '原表序号'
     query.dispatchEvent(new Event('input'))
     await viewer.zoom(110)
+    tools.click()
     result.push(position())
     viewer.destroy()
     host.remove()

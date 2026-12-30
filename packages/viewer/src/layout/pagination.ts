@@ -3,7 +3,7 @@ import type { Notice } from '@open-doc-preview/sdk/protocol'
 import type { Highlights } from '@open-doc-preview/core/model'
 import type { Content, Pictures } from '../documents/prepare.js'
 import { byId } from '../ui/dom.js'
-import { createPageView, measureView, type ZoomMode } from './page-view.js'
+import { createPageView, measureView, type PageAnchor, type ZoomMode } from './page-view.js'
 import { createThumbnails } from '../ui/thumbnails.js'
 import { createWordOutline } from '../renderers/word/word-outline.js'
 
@@ -14,6 +14,7 @@ interface PageHost {
   highlights: (index: number) => Highlights | undefined
   showWarnings: (items: string[]) => void
   notify: (event: Notice) => void
+  indicate: (value: string) => void
   collapse: () => void
 }
 
@@ -65,9 +66,9 @@ export function createPagination(
   })
   byId('total').textContent = String(pages.length)
 
-  function zoom(percent: number, nextMode: ZoomMode, reveal = true) {
+  function zoom(percent: number, nextMode: ZoomMode, reveal = true, anchor?: PageAnchor) {
     mode = nextMode
-    view.resize(measureView(workspace, mode, percent, image), reveal)
+    view.resize(measureView(workspace, mode, percent, image), reveal, anchor)
   }
 
   // 滚动跨页与显式翻页共用状态同步，避免在滚动中再次跳转或改变焦点。
@@ -80,6 +81,9 @@ export function createPagination(
     if (current === next) {
       thumbs.reveal()
       return
+    }
+    if (current >= 0) {
+      host.indicate(next + 1 + ' / ' + pages.length)
     }
     current = next
     thumbs.select(current)
@@ -104,6 +108,11 @@ export function createPagination(
     },
     count: pages.length,
     outline,
+    pinchAt(clientX: number, clientY: number) {
+      const { page, surface, scale, anchor } = view.pinchAt(clientX, clientY)
+      const automatic = measureView(workspace, 'auto', scale, image).scale(page, !word && !pdf)
+      return { surface, scale, anchor, automatic }
+    },
     position: view.position,
     restore: view.restore,
     go,

@@ -1,5 +1,5 @@
 /* 官网外层提供文件选择和样例切换。全屏时恢复预览器原工具栏。 */
-@media screen {
+@media screen and (width > 780px) and ((pointer: fine) or (height > 540px)) {
   :root:not(:fullscreen) body {
     grid-template-rows: auto minmax(0, 1fr) auto;
     --blue: #2465ed;
@@ -32,14 +32,8 @@
     padding: 21px 0;
   }
 }
-@media (max-width: 560px) {
-  :root:not(:fullscreen) #workspace {
-    padding: 9px;
-  }
-  :root:not(:fullscreen) nav {
-    height: 41px;
-  }
-  :root:not(:fullscreen) footer:not(:has(.warning)) {
+@media screen and (max-width: 780px), screen and (pointer: coarse) and (max-height: 540px) {
+  :root:not(:fullscreen) #readerTools :is(.demos, #open) {
     display: none;
   }
 }

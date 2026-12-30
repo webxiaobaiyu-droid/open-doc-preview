@@ -18,6 +18,9 @@ async function select(page, selector, term) {
     }, term)
 }
 async function review(page) {
+  if (await page.isVisible('#toolsToggle')) {
+    await page.click('#toolsToggle')
+  }
   await page.click('#review')
   await page.waitForSelector('#addNote:enabled')
 }
@@ -228,7 +231,7 @@ export async function checkComparison(page) {
   ])
   await page.click('#closeCompare')
   await page.setInputFiles('#file', 'dist/web/route.png')
-  await page.locator('#filename').filter({ hasText: 'route.png' }).waitFor()
+  await page.locator('#filename').filter({ hasText: 'route.png' }).waitFor({ state: 'attached' })
   await review(page)
   await page.setInputFiles('#revisionFile', 'dist/web/sample.docx')
   await page.locator('#compareStatus').filter({ hasText: '没有可对比' }).waitFor()

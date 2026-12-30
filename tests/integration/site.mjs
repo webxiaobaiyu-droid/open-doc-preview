@@ -82,7 +82,7 @@ try {
     await paper.waitFor()
     assert.equal(await page.locator('.drop').isVisible(), false)
     assert.ok(await frame.locator('header').isHidden())
-    assert.ok(await frame.locator('nav').isVisible())
+    assert.equal(await frame.locator('nav').isVisible(), width >= 500)
     assert.equal(await frame.locator('#total').textContent(), '3')
     assert.match(await frame.locator('#pageText').textContent(), /阿尔卑斯山/)
     if (width < 500) {
@@ -93,6 +93,10 @@ try {
       await page.click('#toggle')
     }
     await page.click('#menu a[href="#demo"]')
+    if (width < 500) {
+      await frame.locator('#toolsToggle').click()
+      assert.ok(await frame.locator('#open').isHidden())
+    }
     await frame.locator('#next').click()
     await frame
       .locator('#pageText')

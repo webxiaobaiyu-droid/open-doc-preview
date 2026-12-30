@@ -66,6 +66,7 @@ export async function checkWordActions(page) {
   assert.deepEqual(await scroll(), before)
   assert.ok(await back.isHidden())
   assert.deepEqual(requests, [])
+  await page.click('#toolsToggle')
   await page.click('#zoom')
   await page.locator('#workspace').evaluate(el => el.scrollTo(0, 630))
   await page.waitForFunction(() => document.querySelectorAll('.wordText').length === 2)

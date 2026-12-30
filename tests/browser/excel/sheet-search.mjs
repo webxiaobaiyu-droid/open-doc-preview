@@ -158,6 +158,7 @@ export async function checkSheetSearch(page) {
   })
   const other = page.frameLocator('iframe')
   await other.locator('#grid canvas').waitFor()
+  await other.locator('#toolsToggle').click()
   await other.locator('#find').click()
   await other.locator('#query').fill('8,482')
   assert.equal(await other.locator('#matchAddress').textContent(), '客流记录!E11')

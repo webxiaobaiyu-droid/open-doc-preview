@@ -5,7 +5,9 @@ import { acceptFormats } from '@open-doc-preview/core/file-limits'
 import { failure } from '@open-doc-preview/core/errors'
 import type { Notice } from '@open-doc-preview/sdk/protocol'
 import type { Prepared } from './documents/prepare.js'
-import type { ZoomMode } from './layout/page-view.js'
+import { bindMobileTools, compactScreen } from './ui/mobile-tools.js'
+import { bindPinch, articleAnchor } from './ui/pinch.js'
+import type { PageAnchor, ZoomMode } from './layout/page-view.js'
 import type { ArticleDocument } from './renderers/text/extra.js'
 import type { Position } from '@open-doc-preview/core/sheet'
 import { byId } from './ui/dom.js'
@@ -42,7 +44,7 @@ export function createView(
   }
   const paper = byId('paper', 'canvas')
   const workspace = byId('workspace')
-  const compact = matchMedia('(max-width:780px)')
+  const compact = compactScreen()
   const side = document.querySelector('aside')!
   const toggle = byId('sidebar')
   let sidebar: boolean | undefined
@@ -68,6 +70,43 @@ export function createView(
     hit => sheets()?.highlight(hit),
   )
 
+  const mobile = bindMobileTools(compact, signal, collapse)
+  const cancelPinch = bindPinch(
+    workspace,
+    compact,
+    signal,
+    (x, y) => {
+      if (mounted?.kind === 'pages') {
+        const { surface, scale, anchor, automatic } = mounted.pinchAt(x, y)
+        return {
+          surface,
+          scale,
+          minimum: Math.min(automatic, scale),
+          apply(percent, clientX, clientY) {
+            zoom(percent, percent === automatic ? 'auto' : 'manual', {
+              ...anchor,
+              clientX,
+              clientY,
+            })
+          },
+        }
+      }
+      if (mounted?.kind === 'article') {
+        const surface = workspace.querySelector('article')!
+        const restore = articleAnchor(surface, workspace, x, y)
+        return {
+          surface,
+          scale,
+          minimum: Math.min(75, scale),
+          apply(percent, _clientX, clientY) {
+            zoom(percent)
+            restore(clientY)
+          },
+        }
+      }
+    },
+    mobile.indicate,
+  )
   const review = createReview(settings, standalone, signal, getPosition, restorePosition, search)
 
   function setSidebar(visible = sidebar ?? !compact.matches) {
@@ -77,7 +116,7 @@ export function createView(
     pages()?.reveal()
   }
   function collapse() {
-    if (compact.matches) {
+    if (compact.matches && !side.hidden) {
       setSidebar(false)
     }
   }
@@ -98,7 +137,8 @@ export function createView(
       notify({ type: 'zoomChange', detail: { zoom: scale } })
     }
   }
-  function zoom(value: number | 'fit', nextMode: ZoomMode = zoomMode(value)) {
+  function zoom(value: number | 'fit', nextMode: ZoomMode = zoomMode(value), anchor?: PageAnchor) {
+    cancelPinch()
     mode = nextMode
     const percent = typeof value === 'number' ? value : scale
     if (mounted?.kind === 'article') {
@@ -106,7 +146,7 @@ export function createView(
     } else if (mounted?.kind === 'sheets') {
       mounted.zoom(percent, mode === 'fit')
     } else {
-      mounted?.zoom(percent, mode)
+      mounted?.zoom(percent, mode, !anchor, anchor)
     }
   }
   const resize = new ResizeObserver(() => {
@@ -118,6 +158,8 @@ export function createView(
   resize.observe(workspace)
 
   function release() {
+    cancelPinch()
+    mobile.hideHint()
     review.reset()
     if (mounted?.kind !== 'article') {
       mounted?.destroy()
@@ -191,6 +233,7 @@ export function createView(
     release()
     search.reset([])
     document.body.classList.remove('spreadsheet', 'markdown')
+    workspace.classList.remove('image')
     document.body.classList.add('empty')
     byId('sheetTabs').hidden = byId('grid').hidden = byId('pagination').hidden = true
     workspace.hidden = false
@@ -238,6 +281,7 @@ export function createView(
     search.enable(display.showSearch !== false)
     byId('sheetTabs').hidden = byId('grid').hidden = !sheet
     workspace.hidden = sheet
+    workspace.classList.toggle('image', content.kind === 'pages' && !!content.image)
     byId('pagination').hidden = sheet || result.format === 'txt'
     document.body.classList.toggle('spreadsheet', sheet)
     document.body.classList.toggle('markdown', result.format === 'md')
@@ -276,6 +320,7 @@ export function createView(
             highlights: search.highlights,
             showWarnings,
             notify,
+            indicate: mobile.indicate,
             collapse,
           },
           display,
@@ -299,6 +344,10 @@ export function createView(
   }
   function configure(options: DisplayOptions) {
     settings.configure(options)
+    if (display.toolbar === false) {
+      mobile.dismiss()
+      mobile.hideHint()
+    }
     if ('watermark' in options) {
       review.watermark()
     }

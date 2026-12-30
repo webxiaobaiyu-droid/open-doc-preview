@@ -131,6 +131,7 @@ include('web', [
   'style.css',
   'markdown.css',
   'review.css',
+  'mobile.css',
   'LICENSE.txt',
   'marked.js',
   'marked-LICENSE.txt',

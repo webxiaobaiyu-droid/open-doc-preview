@@ -170,6 +170,7 @@ export async function checkWordScroll(page) {
   assert.ok(
     await page.locator('#paper').evaluate(canvas => canvas.getBoundingClientRect().left < 20),
   )
+  await page.click('#toolsToggle')
   await page.click('#fit')
   for (const [width, height] of [
     [375, 550],
@@ -188,11 +189,12 @@ export async function checkWordScroll(page) {
         const footer = document.querySelector('footer').getBoundingClientRect()
         return (
           document.documentElement.scrollHeight === innerHeight &&
-          area.getBoundingClientRect().bottom === footer.top &&
-          footer.bottom === innerHeight
+          (footer.height
+            ? area.getBoundingClientRect().bottom === footer.top && footer.bottom === innerHeight
+            : area.getBoundingClientRect().bottom === innerHeight)
         )
       }),
-      '窗口变化后阅读区应填满工具栏和页脚之间的空间，外层页面不滚动',
+      '窗口变化后阅读区应填满可用空间，外层页面不滚动',
     )
   }
 

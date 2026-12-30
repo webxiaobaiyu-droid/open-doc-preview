@@ -129,7 +129,9 @@ export async function checkReading(page, url = page.url()) {
   await article.locator('h1').first().waitFor()
   assert.deepEqual(layoutRequests, [])
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await page.click('#toolsToggle')
   await page.click('#textDemo')
   await page.locator('#wordPages canvas').first().waitFor()
+  await page.click('#toolsToggle')
   assert.equal(await page.isVisible('#page'), true)
 }

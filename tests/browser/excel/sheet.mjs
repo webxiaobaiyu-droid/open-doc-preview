@@ -138,6 +138,7 @@ async function checkMobileSheet(page) {
     const inBounds = () =>
       phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
     assert.ok(await inBounds(), 'The mobile document should fit the viewport')
+    await phone.tap('#toolsToggle')
     for (const button of [phone.locator('#open'), phone.locator('#sheetDemo'), tabs.first()]) {
       const box = await button.boundingBox()
       assert.ok(
@@ -146,6 +147,7 @@ async function checkMobileSheet(page) {
       )
     }
 
+    await phone.tap('#closeTools')
     const zoom = async () => parseFloat(await phone.textContent('#zoom'))
     const initial = await zoom()
     const { x, y } = await canvas.boundingBox()
@@ -153,6 +155,7 @@ async function checkMobileSheet(page) {
     const tap = (dx, dy) => phone.touchscreen.tap(x + dx, y + dy)
     await tap(28 + ((49 + 190 + 52) * initial) / 100, 20 + ((44 + 22) * initial) / 100)
     assert.match(await canvas.getAttribute('aria-label'), / C2 118[.]452300/)
+    await phone.tap('#toolsToggle')
     await phone.tap('#extendRange')
     await tap(48, 40)
     assert.match(await canvas.getAttribute('aria-label'), / A1:C2$/)
@@ -187,8 +190,10 @@ async function checkMobileSheet(page) {
       / [C-Z]1 /,
       'Dragging should expose a later column',
     )
+    await phone.tap('#toolsToggle')
     await tabs.nth(1).tap()
     assert.ok((await canvas.getAttribute('aria-label')).startsWith(names[1]))
+    await phone.tap('#toolsToggle')
     await tabs.first().tap()
     assert.ok((await canvas.getAttribute('aria-label')).startsWith(names[0]))
     assert.equal(await zoom(), expanded, 'Returning to the first sheet should retain its zoom')

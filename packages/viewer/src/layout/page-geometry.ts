@@ -136,7 +136,7 @@ export function pagePositions(pages: Page[], slide = false, options: DisplayOpti
     const page = at(index)
     return page.top - Math.max(0, (height - page.height) / 2)
   }
-  return { at, resize, visible, readingPage, pageTop }
+  return { at, resize, visible, readingPage, pageTop, pageAt }
 }
 
 export { pagePositions as wordPositions }

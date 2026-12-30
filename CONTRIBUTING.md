@@ -145,7 +145,7 @@ Word 的[书签定位](packages/viewer/src/renderers/word/word-navigation.ts)、
 
 - 调整 SDK 参数或事件时，同步检查 `ViewerEvents`、`Command`、`Notice` 和组件回调。iframe 与原生通道收到的是外部数据，进入命令分派前要做运行时校验。保持根入口可在无 DOM、未安装框架的环境导入，React 和 Vue 继续作为可选 peer 依赖。
 - 修改解析器时，按扩展名注册对应的文档模型。Word 产出正文块，PowerPoint 产出固定页面，Excel 产出工作表。共用的行、图片、图表和边框类型由解析、排版及绘制模块共同检查。为输入上限、损坏文件及格式切换保留回归用例。
-- 修改阅读区时，保持 `#workspace` 负责文档滚动，外层页头和页脚固定在视口内。Word、PDF 和 PowerPoint 的 `#paper` 始终指向当前画布，跨页后应重新查询。用 `node tests/browser/browser.mjs 'Word 连续滚动' 分页连续滚动 预览配置 视图集成 正文查找 按需解码 DOC精度` 检查混排、窗口变化、图片回收与缩放，再运行 SDK 用例检查实例隔离和页码事件。
+- 修改阅读区时，保持 `#workspace` 负责文档滚动，桌面外层页头和页脚固定在视口内。窄屏用右下角「⋯」展开工具，面板不改变正文尺寸。修改触控交互后运行 `node tests/browser/browser.mjs 移动端阅读 工作表`，检查单指滚动、双指缩放、手势取消及横屏布局。Word、PDF 和 PowerPoint 的 `#paper` 始终指向当前画布，跨页后应重新查询。用 `node tests/browser/browser.mjs 'Word 连续滚动' 分页连续滚动 预览配置 视图集成 正文查找 按需解码 DOC精度` 检查混排、窗口变化、图片回收与缩放，再运行 SDK 用例检查实例隔离和页码事件。
 - 修改[断行和分页规则](packages/core/src/layout/flow.ts)时，在[排版单元测试](tests/unit/flow.test.mjs)中补充边界用例，核对 Word 正文、跨页表格和幻灯片文字。
 - 为合法调用保留推断，让错误调用用带原因的 `@ts-expect-error` 验证。声明被意外放宽时，未使用的指令会令检查失败。公开类型用例见 [SDK](examples/javascript/consumer.ts)、[React](examples/react/consumer-react.ts) 和 [Vue](examples/vue/consumer-vue.ts)。它们通过真实安装包解析导出路径，避免直接引用仓库源码掩盖漏发的声明。
 

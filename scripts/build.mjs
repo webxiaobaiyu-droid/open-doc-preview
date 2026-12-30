@@ -101,6 +101,7 @@ for (const file of [
   'styles/style.css',
   'styles/markdown.css',
   'styles/review.css',
+  'styles/mobile.css',
 ]) {
   copyFileSync('apps/preview/' + file, 'dist/web/' + basename(file))
 }

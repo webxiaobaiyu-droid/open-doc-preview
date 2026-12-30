@@ -291,32 +291,6 @@ nav:not(.spreadsheet nav) #find[hidden] + #review {
     padding: 8px;
   }
 }
-@media (max-width: 480px) {
-  nav {
-    gap: 0;
-    padding-inline: 4px;
-  }
-  nav button {
-    padding-inline: 3px;
-  }
-  #pagination {
-    gap: 0;
-  }
-  #find {
-    margin-left: 0;
-  }
-}
-@media (max-width: 357px) {
-  nav button {
-    padding-inline: 2px;
-  }
-  #zoom {
-    min-width: 38px;
-  }
-  #page {
-    width: 28px;
-  }
-}
 @media print {
   #reviewPanel,
   #comparison {

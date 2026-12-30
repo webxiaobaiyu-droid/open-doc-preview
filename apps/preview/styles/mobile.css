@@ -1,0 +1,305 @@
+/* 手机横屏时也保留整屏阅读。工具浮在正文上，展开和收起均不改变阅读位置。 */
+@media screen and (max-width: 780px), screen and (pointer: coarse) and (max-height: 540px) {
+  body {
+    position: relative;
+    --surface: #fff;
+    --bottom: max(14px, env(safe-area-inset-bottom));
+    --right: max(14px, env(safe-area-inset-right));
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .dark body {
+    --surface: #192334;
+  }
+  #workspace,
+  #earlyPage {
+    padding: 8px 3px;
+  }
+  #workspace {
+    touch-action: pan-x pan-y;
+  }
+  #workspace.image {
+    display: flex;
+    flex-direction: column;
+  }
+  #workspace.image .pageStack {
+    flex: none;
+    margin-block: auto;
+  }
+  #workspace:has(article) {
+    padding: 0;
+  }
+  #workspace article {
+    border-radius: 0;
+    padding-bottom: calc(60px + var(--bottom));
+  }
+  #wordBack {
+    left: 14px;
+    right: auto;
+    bottom: var(--bottom);
+  }
+  footer:not(:has(.warning)),
+  #engine {
+    display: none;
+  }
+  footer {
+    max-height: 20dvh;
+    overflow-y: auto;
+    padding: 6px 12px;
+    font-size: 12px;
+  }
+  #help {
+    text-align: left;
+  }
+  #alert {
+    width: max-content;
+    max-width: 95vw;
+    bottom: calc(54px + var(--bottom));
+  }
+  #toolsToggle,
+  #readerTools,
+  #readingHint {
+    position: fixed;
+    z-index: 5;
+    background: var(--surface);
+    border: 1px solid var(--edge);
+    box-shadow:
+      0 3px 14px #15274b1a,
+      0 1px 3px #15274b0d;
+  }
+  body:not(.no-toolbar):not(:has(#reviewPanel:not([hidden]), #loading:not([hidden])))
+    #toolsToggle[aria-expanded='false'] {
+    display: flex;
+    position: absolute;
+    grid-row: 1;
+    right: var(--right);
+    bottom: var(--bottom);
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+  }
+  #toolsToggle svg {
+    width: 22px;
+    height: 22px;
+  }
+  #readingHint {
+    display: block;
+    top: max(16px, env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 5px 12px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+  }
+  body:has(#findbar:not([hidden])) #readingHint {
+    top: 54px;
+  }
+  #readerTools {
+    display: none;
+    inset: auto 0 var(--bottom);
+    margin-inline: auto;
+    width: min(460px, 100% - 20px);
+    max-height: calc(100dvh - var(--bottom) - 12px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    border-radius: 18px;
+    padding: 6px 10px 10px;
+    box-shadow:
+      0 6px 32px #101f3d26,
+      0 2px 6px #101f3d12;
+  }
+  body:not(.no-toolbar) #toolsToggle[aria-expanded='true'] + #readerTools {
+    display: grid;
+    align-items: center;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+  }
+  #fileTabs,
+  #readerTools nav,
+  .demos {
+    grid-column: 1/-1;
+  }
+  #readerTools header {
+    display: contents;
+  }
+  #readerTools :is(header > img, strong, .private, .rule, .suffix) {
+    display: none;
+  }
+  #readerTools button {
+    min-width: 42px;
+    height: 44px;
+  }
+  #filename {
+    padding-left: 6px;
+    font-weight: 600;
+  }
+  #closeTools {
+    grid-column: 4;
+    display: flex;
+  }
+  #readerTools #open {
+    height: 36px;
+    font-size: 13px;
+    padding: 0 10px;
+    border-radius: 9px;
+    gap: 5px;
+  }
+  #fileTabs {
+    position: static;
+    height: auto;
+    padding: 2px;
+    border-radius: 8px;
+    border: 0;
+  }
+  #readerTools nav {
+    flex-wrap: wrap;
+    justify-content: center;
+    padding: 4px 0;
+    border: 0;
+    gap: 0;
+  }
+  #readerTools #pagination {
+    margin-right: auto;
+    gap: 1px;
+  }
+  #page {
+    font-size: 16px;
+    height: 34px;
+  }
+  #readerTools :is(#review, #find) {
+    margin-left: 0;
+  }
+  #readerTools .scaling {
+    position: static;
+    transform: none;
+    order: 1;
+    justify-content: space-around;
+    margin: 0;
+    width: 100%;
+    border-radius: 10px;
+    background: color-mix(in srgb, currentColor 5%, transparent);
+  }
+  #readerTools .scaling button {
+    flex: 1;
+  }
+  #fit::after {
+    content: '适宽';
+    margin-left: 4px;
+  }
+  #sheetTabs {
+    width: 100%;
+    height: 44px;
+  }
+  #sheetTools {
+    border: 0;
+    margin-right: auto;
+  }
+  .demos {
+    order: 2;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    padding: 0;
+    gap: 0;
+    border-top: 1px solid var(--edge);
+    border-radius: 0;
+  }
+  #readerTools .demos,
+  #readerTools .demos > button {
+    background: none;
+    box-shadow: none;
+  }
+  .demos > button,
+  #legacy summary {
+    padding-inline: 4px;
+    height: 44px;
+  }
+  .demos > button svg {
+    display: none;
+  }
+  #legacy[open] {
+    width: 100%;
+  }
+  #legacy > div {
+    position: static;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(144px, 1fr));
+    width: auto;
+    padding: 0;
+    max-height: none;
+    box-shadow: none;
+    border: none;
+  }
+  #legacy button {
+    padding: 0 6px;
+  }
+  #searchResults {
+    position: absolute;
+    inset: 44px auto 0 0;
+    z-index: 3;
+    width: min(340px, 100%);
+    box-shadow: 4px 0 15px #1423411a;
+  }
+  .spreadsheet #searchResults {
+    top: 64px;
+  }
+  #findbar {
+    padding: 0 8px;
+    gap: 2px;
+  }
+  #query {
+    flex: 1;
+  }
+  #query,
+  #reviewPanel input,
+  #reviewPanel textarea {
+    font-size: 16px;
+  }
+  .spreadsheet #findbar {
+    flex-wrap: wrap;
+    height: 64px;
+    align-content: center;
+  }
+  .spreadsheet #matchAddress {
+    order: 1;
+    flex: 0 0 100%;
+    max-width: 100%;
+  }
+  .spreadsheet main:has(#findbar:not([hidden])) {
+    padding-top: 64px;
+  }
+  main:has(#findbar:not([hidden])) aside {
+    top: 44px;
+  }
+  aside {
+    position: absolute;
+    z-index: 2;
+    inset: 0 auto 0 0;
+    box-shadow: 4px 0 15px #1423411a;
+  }
+  aside:has(#wordNav:not([hidden])) {
+    width: min(280px, 86vw);
+  }
+  #wordOutline button {
+    min-height: 44px;
+  }
+}
+@media screen and (max-width: 560px) {
+  #full {
+    display: none;
+  }
+}
+@media screen and (max-width: 360px) {
+  .openSuffix {
+    display: none;
+  }
+  #readerTools #pagination button {
+    min-width: 36px;
+  }
+  #legacy > div {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #legacy button {
+    font-size: 12px;
+    padding-inline: 3px;
+  }
+}

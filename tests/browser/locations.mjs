@@ -54,6 +54,7 @@ export async function checkLocations(page) {
   assert.equal(await rows.last().locator('mark').textContent(), 'File size limits')
   await open('slides.pptx')
   await page.setViewportSize({ width: 320, height: 650 })
+  await page.click('#toolsToggle')
   await find.click()
   await query.fill('72 人次')
   await toggle.click()
@@ -67,6 +68,7 @@ export async function checkLocations(page) {
     buffer: Buffer.from('重复**短语** [A+B] <i>字</i>。'.repeat(95)),
   })
   await page.locator('#markdown').waitFor()
+  await page.click('#toolsToggle')
   await find.click()
   await query.fill('重复短语')
   await toggle.click()

@@ -42,6 +42,7 @@ export async function checkText(page) {
     0,
   )
   assert.equal(await article.evaluate(el => getComputedStyle(el).whiteSpace), 'pre-wrap')
+  await page.click('#toolsToggle')
   await page.click('#theme')
   assert.notEqual(
     await article.evaluate(el => getComputedStyle(el).backgroundColor),
@@ -109,12 +110,18 @@ export async function checkText(page) {
   ])
   const choose = async name => {
     const tab = page.locator('#fileTabs [role=tab]').filter({ hasText: name })
+    await page.click('#toolsToggle')
     await tab.click()
-    await page.locator('#fileTabs [aria-selected=true]').filter({ hasText: name }).waitFor()
+    await page
+      .locator('#fileTabs [aria-selected=true]')
+      .filter({ hasText: name })
+      .waitFor({ state: 'attached' })
   }
   await article.filter({ hasText: '老桥入口' }).waitFor()
+  await page.click('#toolsToggle')
   await page.click('#zoomIn')
   const scale = await page.textContent('#zoom')
+  await page.click('#closeTools')
   await choose('traffic.csv')
   await page.locator('#grid canvas').press('Shift+ArrowRight')
   await choose('route.png')

@@ -11,6 +11,14 @@ import { pagePositions, type measureView } from './page-geometry.js'
 
 export { measureView, type ZoomMode } from './page-geometry.js'
 
+export interface PageAnchor {
+  index: number
+  x: number
+  y: number
+  clientX: number
+  clientY: number
+}
+
 interface PageOptions {
   word?: boolean
   pdf?: PdfDocument | undefined
@@ -222,7 +230,22 @@ export function createPageView({
       target = undefined
       move({ index, x, y }, 0, true)
     },
-    resize(view: ReturnType<typeof measureView>, reveal = false) {
+    // 两指中心可能落在邻页，横竖混排时每页的自动比例也不同。
+    pinchAt(clientX: number, clientY: number) {
+      const index =
+        options.continuous === false
+          ? current
+          : positions.pageAt(clientY - stack.getBoundingClientRect().top)
+      const { percent, page } = positions.at(index)
+      const box = mount(index).getBoundingClientRect()
+      return {
+        surface: stack,
+        scale: percent,
+        page,
+        anchor: { index, x: (clientX - box.left) / box.width, y: (clientY - box.top) / box.height },
+      }
+    },
+    resize(view: ReturnType<typeof measureView>, reveal = false, anchor?: PageAnchor) {
       if (word && options.showPrint !== false) {
         printer ??= createWordPrint(pages, options, pictures)
       } else {
@@ -230,8 +253,8 @@ export function createPageView({
         printer = undefined
       }
       // 滚动和工具栏操作可能发生在同一帧，先读取实际位置。
-      const index = readingPage()
-      if (workspace.scrollTop !== lastTop) {
+      const index = anchor?.index ?? readingPage()
+      if (anchor || workspace.scrollTop !== lastTop) {
         target = undefined
       }
       const next = positions.resize(view, index, workspace.scrollTop)
@@ -240,7 +263,14 @@ export function createPageView({
       for (const [i, canvas] of canvases) {
         position(canvas, i)
       }
-      if (target && target.index === index) {
+      if (anchor) {
+        const box = mount(index).getBoundingClientRect()
+        workspace.scrollBy(
+          box.left + box.width * anchor.x - anchor.clientX,
+          box.top + box.height * anchor.y - anchor.clientY,
+        )
+        render(index, true)
+      } else if (target && target.index === index) {
         move(target, 24, true)
       } else {
         workspace.scrollTo(next.initial ? 0 : workspace.scrollLeft, next.scrollTop)

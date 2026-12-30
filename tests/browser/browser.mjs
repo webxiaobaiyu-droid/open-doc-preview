@@ -310,6 +310,7 @@ async function checkTableViewer(page) {
 
 // 在各测试组内部加载依赖，保证某一组导入失败后，仍能看到其他文档类型的测试结果。
 const groups = [
+  ['移动端阅读', async page => (await import('./mobile.mjs')).checkMobile(page)],
   ['附件容量', async page => (await import('./attachments.mjs')).checkAttachmentLimits(page)],
   ['纯文本附件', async page => (await import('./attachments.mjs')).checkText(page)],
   ['CSV 大表', async page => (await import('./attachments.mjs')).checkCsv(page)],

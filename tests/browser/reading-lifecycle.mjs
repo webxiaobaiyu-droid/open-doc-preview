@@ -25,6 +25,9 @@ export async function checkReadingLifecycle(page) {
         .evaluate(el => document.activeElement === el),
       true,
     )
+    if (width === 320) {
+      await page.click('#toolsToggle')
+    }
     await page.click('#find')
     await page.fill('#query', '跨过加粗文字的短语')
     assert.equal(await page.textContent('#matchCount'), '1 / 1')
