@@ -14,6 +14,7 @@ export const fileLimitsMiB = {
   pdf: 100,
   md: 2,
   txt: 2,
+  json: 2,
   csv: 16,
   png: 16,
   jpg: 16,

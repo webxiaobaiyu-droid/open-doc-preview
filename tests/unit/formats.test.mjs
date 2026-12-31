@@ -58,11 +58,14 @@ test('列标在同一字母组内进位', () => {
   assert.equal(address(2, 9), 'C10')
 })
 
-test('部署文件的默认限制与独立解析器一致，实例和单次打开保留各自限制', async () => {
+test('部署配置单独扩展字数上限，实例和单次打开保留各自限制', async () => {
   const config = JSON.parse(
     await readFile(new URL('../../dist/web/config.json', import.meta.url), 'utf8'),
   )
-  assert.deepEqual(config.limits, defaults)
+  assert.equal(defaults.maxCharacters, 150000)
+  assert.deepEqual(config.limits, { ...defaults, maxCharacters: 250000 })
+  assert.equal(restrictLimits(config.limits, { maxCharacters: 150000 }).maxCharacters, 150000)
+  assert.equal(restrictLimits(config.limits, { maxCharacters: 300000 }).maxCharacters, 250000)
   const instance = restrictLimits(defaults, {
     allowedFormats: ['pdf', 'md'],
     fileLimitsMiB: { pdf: 2 },

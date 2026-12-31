@@ -96,6 +96,58 @@ export function makeCfb(streams, size = 512) {
   return out
 }
 
+// 模拟 WPS 导出等工具省略最后一个扇区补齐字节的普通流容器。
+function makeTrailingSectorCfb() {
+  const fat = 0xfffffffd
+  const data = Uint8Array.from({ length: 4097 }, (_, i) => (i * 7) % 251)
+  const full = Buffer.alloc(512 + 11 * 512)
+  full.write('d0cf11e0a1b11ae1', 0, 'hex')
+  full.writeUInt16LE(0x3e, 24)
+  full.writeUInt16LE(3, 26)
+  full.writeUInt16LE(0xfffe, 28)
+  full.writeUInt16LE(9, 30)
+  full.writeUInt16LE(6, 32)
+  full.writeUInt32LE(1, 44)
+  full.writeUInt32LE(0, 48)
+  full.writeUInt32LE(4096, 56)
+  full.writeUInt32LE(end, 60)
+  full.writeUInt32LE(0, 64)
+  full.writeUInt32LE(end, 68)
+  full.writeUInt32LE(0, 72)
+  full.fill(255, 76, 512)
+  full.writeUInt32LE(1, 76)
+  const dir = 512
+  full.write('Root Entry', dir, 'utf16le')
+  full.writeUInt16LE(22, dir + 64)
+  full.writeUInt8(5, dir + 66)
+  full.writeUInt8(1, dir + 67)
+  full.writeUInt32LE(free, dir + 68)
+  full.writeUInt32LE(free, dir + 72)
+  full.writeUInt32LE(1, dir + 76)
+  full.writeUInt32LE(end, dir + 116)
+  full.writeUInt32LE(0, dir + 120)
+  const book = dir + 128
+  full.write('Book', book, 'utf16le')
+  full.writeUInt16LE(10, book + 64)
+  full.writeUInt8(2, book + 66)
+  full.writeUInt8(1, book + 67)
+  full.writeUInt32LE(free, book + 68)
+  full.writeUInt32LE(free, book + 72)
+  full.writeUInt32LE(free, book + 76)
+  full.writeUInt32LE(2, book + 116)
+  full.writeUInt32LE(data.length, book + 120)
+  const fatPos = 1024
+  full.fill(255, fatPos, fatPos + 512)
+  full.writeUInt32LE(end, fatPos)
+  full.writeUInt32LE(fat, fatPos + 4)
+  for (let id = 2; id <= 9; id++) {
+    full.writeUInt32LE(id + 1, fatPos + id * 4)
+  }
+  full.writeUInt32LE(end, fatPos + 10 * 4)
+  full.set(data, 1536)
+  return { data, bytes: full.subarray(0, 512 + 10 * 512 + 1) }
+}
+
 export function checkCfb() {
   const small = Uint8Array.from({ length: 4095 }, (_, i) => (i * 31) % 247)
   const regular = Uint8Array.from({ length: 6001 }, (_, i) => (i * 13) % 251)
@@ -150,4 +202,8 @@ export function checkCfb() {
   assert.equal(openCfb(large).get('Data').at(-1), 42)
   large.writeUInt32LE(0, 68)
   assert.throws(() => openCfb(large), /损坏/)
+  // 最后扇区只写了流所需字节、缺少补齐字节时应正常读取；缺到数据本身则仍拒绝。
+  const trailing = makeTrailingSectorCfb()
+  assert.deepEqual(openCfb(trailing.bytes).get('Book'), trailing.data)
+  assert.throws(() => openCfb(trailing.bytes.subarray(0, trailing.bytes.length - 1)), /损坏/)
 }

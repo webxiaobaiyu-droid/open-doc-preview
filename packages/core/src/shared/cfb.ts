@@ -23,8 +23,14 @@ export function openCfb(bytes: Uint8Array, limitMiB = containerLimitMiB) {
     throw new PreviewError('OLE 复合文档超过 ' + limitMiB + ' MB')
   }
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  const u16 = (offset: number) => view.getUint16(offset, true)
-  const u32 = (offset: number) => view.getUint32(offset, true)
+  const u16 = (offset: number) => {
+    check(offset >= 0 && offset + 2 <= bytes.length)
+    return view.getUint16(offset, true)
+  }
+  const u32 = (offset: number) => {
+    check(offset >= 0 && offset + 4 <= bytes.length)
+    return view.getUint32(offset, true)
+  }
   if (bytes.length < 512 || u32(0) !== 0xe011cfd0 || u32(4) !== 0xe11ab1a1) {
     throw new PreviewError('无法识别 OLE 复合文档，请检查文件格式和扩展名')
   }
@@ -32,8 +38,10 @@ export function openCfb(bytes: Uint8Array, limitMiB = containerLimitMiB) {
   check((version === 3 || version === 4) && u16(28) === 0xfffe)
   check(u16(30) === (version === 3 ? 9 : 12) && u16(32) === 6 && u32(56) === cutoff)
   const size = 1 << u16(30)
-  const count = Math.floor(bytes.length / size) - 1
+  const count = Math.ceil(bytes.length / size) - 1
   const offset = (id: number) => (id + 1) * size
+  // 有些工具保存的文档不会补齐最后一个扇区；仅在它承载普通流数据时容忍。
+  const partial = bytes.length % size ? count - 1 : -1
   const fatCount = u32(44)
   const difatCount = u32(72)
   const entries = size / 4
@@ -63,6 +71,7 @@ export function openCfb(bytes: Uint8Array, limitMiB = containerLimitMiB) {
     next = u32(offset(next) + size - 4)
   }
   check(fatIds.length === fatCount && (!difatCount || next === END))
+  check(partial < 0 || (!fatIds.includes(partial) && !difatIds.includes(partial)))
 
   function readFat(ids: number[], limit: number) {
     const table = new Uint32Array(Math.min(limit, ids.length * entries))
@@ -95,6 +104,7 @@ export function openCfb(bytes: Uint8Array, limitMiB = containerLimitMiB) {
   }
 
   const directory = chain(u32(48), version === 4 ? u32(40) : undefined)
+  check(partial < 0 || !directory.includes(partial))
   const decoder = new TextDecoder('utf-16le', { ignoreBOM: true })
   const visited = new Set<number>()
   function entry(id: number) {
@@ -144,6 +154,7 @@ export function openCfb(bytes: Uint8Array, limitMiB = containerLimitMiB) {
   // MiniFAT 的编号相对于根流。保留根流扇区索引，取小流时直接定位，避免复制整个根流。
   const rootIds = root.length ? chain(root.start, Math.ceil(root.length / size)) : []
   const miniIds = u32(64) ? chain(u32(60), u32(64)) : []
+  check(partial < 0 || !miniIds.includes(partial))
   const miniFat = readFat(miniIds, Math.floor(root.length / miniSize))
   const miniUsed = new Uint8Array(miniFat.length)
   for (const item of streams.values()) {
@@ -165,6 +176,7 @@ export function openCfb(bytes: Uint8Array, limitMiB = containerLimitMiB) {
     const small = item.length < cutoff
     // 预览只读。若普通流连续，直接引用原文件，避免大文档再分配一份同尺寸的缓冲区。
     if (!small && item.ids.every((id, i) => id === item.start + i)) {
+      check(offset(item.start) + item.length <= bytes.length)
       item.data = new Uint8Array(bytes.buffer, bytes.byteOffset + offset(item.start), item.length)
       return item.data
     }
@@ -178,7 +190,9 @@ export function openCfb(bytes: Uint8Array, limitMiB = containerLimitMiB) {
         check(sector !== undefined)
         start = offset(sector) + ((id * miniSize) % size)
       }
-      data.set(bytes.subarray(start, start + Math.min(unit, data.length - pos)), pos)
+      const take = Math.min(unit, data.length - pos)
+      check(start + take <= bytes.length)
+      data.set(bytes.subarray(start, start + take), pos)
       pos += unit
     }
     item.data = data

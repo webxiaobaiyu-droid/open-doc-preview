@@ -91,7 +91,8 @@ test('JPEG 别名共用白名单及大小上限，未注册的格式不回退为
     assert.throws(() => formatOf('a.' + extension, MiB + 1, limits), { code: 'FILE_TOO_LARGE' })
   }
   assert.throws(() => formatOf('a.png', 1, limits), { code: 'UNSUPPORTED_FORMAT' })
-  for (const extension of ['svg', 'json', 'zip', 'ofd', 'html', 'png.exe']) {
+  assert.equal(formatOf('a.JsOn', 1).extension, 'json')
+  for (const extension of ['svg', 'jsonl', 'zip', 'ofd', 'html', 'png.exe']) {
     assert.throws(() => formatOf('a.' + extension, 1), { code: 'UNSUPPORTED_FORMAT' })
   }
 })

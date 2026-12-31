@@ -57,6 +57,10 @@
       "odp-source": "./src/formats/image/jpeg.ts",
       "default": "./dist/formats/image/jpeg.js"
     },
+    "./json": {
+      "odp-source": "./src/formats/json/json.ts",
+      "default": "./dist/formats/json/json.js"
+    },
     "./markdown-parser": {
       "odp-source": "./src/formats/markdown/markdown-parser.ts",
       "default": "./dist/formats/markdown/markdown-parser.js"
@@ -68,6 +72,10 @@
     "./officeart": {
       "odp-source": "./src/shared/officeart.ts",
       "default": "./dist/shared/officeart.js"
+    },
+    "./pdf-engine": {
+      "odp-source": "./src/formats/pdf/pdf-engine.ts",
+      "default": "./dist/formats/pdf/pdf-engine.js"
     },
     "./ppt-records": {
       "odp-source": "./src/formats/ppt/ppt-records.ts",
