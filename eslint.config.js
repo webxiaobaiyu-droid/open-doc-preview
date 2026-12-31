@@ -4,7 +4,15 @@ import { defineConfig, globalIgnores } from 'eslint/config'
 import globals from 'globals'
 
 export default defineConfig([
-  globalIgnores(['target/', 'dist/', 'apps/website/dist/', 'packages/*/dist/', 'examples/dist/']),
+  globalIgnores([
+    'outputs/',
+    'target/',
+    'dist/',
+    'apps/website/dist/',
+    'apps/admin/dist/',
+    'packages/*/dist/',
+    'examples/dist/',
+  ]),
   js.configs.recommended,
   {
     rules: {
@@ -16,7 +24,12 @@ export default defineConfig([
     },
   },
   {
-    files: ['packages/*/src/**/*.ts', 'apps/website/main.ts', 'tests/types/**/*.ts'],
+    files: [
+      'packages/*/src/**/*.ts',
+      'apps/website/main.ts',
+      'apps/admin/src/**/*.{ts,tsx}',
+      'tests/types/**/*.ts',
+    ],
     extends: [tseslint.configs.recommendedTypeChecked],
     languageOptions: {
       globals: globals.browser,
@@ -26,6 +39,7 @@ export default defineConfig([
   {
     files: [
       'scripts/*.mjs',
+      'services/**/*.mjs',
       'apps/**/*.mjs',
       'fixtures/**/*.mjs',
       'eslint.config.js',
@@ -35,7 +49,12 @@ export default defineConfig([
     languageOptions: { globals: globals.nodeBuiltin },
   },
   {
-    files: ['tests/**/*.mjs', 'fixtures/art/draw-art.mjs'],
+    files: [
+      'apps/preview/compat.js',
+      'apps/admin/**/*.js',
+      'tests/**/*.mjs',
+      'fixtures/art/draw-art.mjs',
+    ],
     languageOptions: { globals: globals.browser },
   },
 ])

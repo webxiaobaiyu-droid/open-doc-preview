@@ -1,10 +1,13 @@
 .DS_Store
+.openidea/
 node_modules/
 /dist/
 /packages/*/dist/
 /apps/website/dist/
+/apps/admin/dist/
 /examples/dist/
 /target/
+/outputs/
 /*.tgz
 
 # 本地历史资料留在原位置，公开文档按子目录维护。
@@ -12,3 +15,4 @@ node_modules/
 !/docs/api/
 !/docs/deployment/
 !/docs/architecture/
+!/docs/compatibility/

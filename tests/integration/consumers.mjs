@@ -17,8 +17,15 @@ import { chromium } from 'playwright-core'
 import { createWebServer } from '../helpers/server.mjs'
 
 const examples = 'examples'
-const { filename, integrity } = JSON.parse(readFileSync('dist/npm/manifest.json'))
-const candidate = resolve('dist/npm', filename)
+const release = process.argv.includes('--release')
+const out = release ? 'dist/release' : 'dist/npm'
+const { filename, integrity, version, files } = JSON.parse(readFileSync(join(out, 'manifest.json')))
+const candidate = resolve(out, filename)
+assert.equal(
+  'sha512-' + createHash('sha512').update(readFileSync(candidate)).digest('base64'),
+  integrity,
+)
+const chunks = JSON.parse(readFileSync('dist/preview-assets.json')).scripts
 const baseline = process.env.ODP_BASELINE && resolve(process.env.ODP_BASELINE)
 if (baseline) {
   const previous = 'sha512-' + createHash('sha512').update(readFileSync(baseline)).digest('base64')
@@ -42,7 +49,7 @@ try {
 
 async function checkProject(root, mode) {
   const file = path => join(root, path)
-  const npm = (...args) => execFileSync('npm', args, { cwd: root, stdio: 'inherit' })
+  const pnpm = (...args) => execFileSync('pnpm', args, { cwd: root, stdio: 'inherit' })
   const { devDependencies } = JSON.parse(readFileSync(join(examples, 'package.json')))
   const dependencies = ['typescript', 'esbuild']
   if (mode === 'vue') {
@@ -52,7 +59,7 @@ async function checkProject(root, mode) {
   }
   const scripts = {
     bundle: 'esbuild main.js --bundle --format=esm --minify --outdir=dist',
-    build: 'npm run bundle && odp-deploy dist/preview',
+    build: 'pnpm run bundle && odp-deploy dist/preview',
     check:
       'tsc --noEmit --strict --exactOptionalPropertyTypes --module nodenext --target es2022 consumer.ts',
   }
@@ -65,35 +72,44 @@ async function checkProject(root, mode) {
       devDependencies: Object.fromEntries(dependencies.map(name => [name, devDependencies[name]])),
     }),
   )
-  // 复用示例锁定的版本。npm install 根据每个独立工程的 manifest 裁去无关框架。
-  copyFileSync(join(examples, 'package-lock.json'), file('package-lock.json'))
+  // 复用示例锁定的版本，按每个独立工程的清单裁去无关框架。
+  copyFileSync(join(examples, 'pnpm-lock.yaml'), file('pnpm-lock.yaml'))
+  copyFileSync(join(examples, 'pnpm-workspace.yaml'), file('pnpm-workspace.yaml'))
   function install(archive, cache) {
-    npm('install', cache, '--ignore-scripts', '--no-audit', '--no-fund', archive)
+    pnpm('add', cache, '--ignore-scripts', archive)
     if (archive === candidate) {
-      const { packages } = JSON.parse(readFileSync(file('package-lock.json')))
-      assert.equal(packages['node_modules/open-doc-preview'].integrity, integrity)
+      const pkg = JSON.parse(readFileSync(join(installed, 'package.json')))
+      assert.equal(pkg.version, version)
+      assert.equal(pkg.private, release ? undefined : true)
+      assert.equal(pkg.scripts, undefined)
+      assert.equal(pkg.workspaces, undefined)
+      assert.equal(pkg.devDependencies, undefined)
+      const expected = JSON.parse(readFileSync('dist/package.json'))
+      if (release) {
+        delete expected.private
+      }
+      assert.deepEqual(pkg, expected)
+      for (const { path } of files) {
+        if (path === 'package.json') {
+          continue
+        }
+        assert.ok(
+          readFileSync(join(installed, path)).equals(readFileSync(join('dist', path))),
+          path,
+        )
+      }
     }
     for (const peer of ['react', 'vue']) {
       assert.equal(existsSync(file('node_modules/' + peer)), mode === peer, mode + ' 依赖 ' + peer)
     }
   }
-  npm(
-    'install',
-    '--package-lock-only',
-    '--ignore-scripts',
-    '--no-audit',
-    '--no-fund',
-    '--prefer-offline',
-  )
-  install(baseline || candidate, '--prefer-offline')
+  pnpm('install', '--lockfile-only', '--no-frozen-lockfile', '--ignore-scripts', '--prefer-offline')
   const installed = file('node_modules/open-doc-preview')
+  install(baseline || candidate, '--prefer-offline')
   const types = mode === 'basic' ? 'consumer.ts' : 'consumer-' + mode + '.ts'
   copyFileSync(join(installed, 'examples/integration', types), file('consumer.ts'))
-  copyFileSync(
-    join(examples, mode === 'basic' ? 'javascript' : mode, mode + '.js'),
-    file('main.js'),
-  )
-  npm('run', 'check')
+  copyFileSync(join(installed, 'examples/integration', mode + '.js'), file('main.js'))
+  pnpm('run', 'check')
   if (baseline && mode === 'basic') {
     // 旧示例的兜底分支假定剩余格式都有页码。先在旧包编译带页数判断的示例，升级时原样复用。
     const previous = readFileSync(file('consumer.ts'), 'utf8')
@@ -103,11 +119,11 @@ async function checkProject(root, mode) {
     )
     if (migrated !== previous) {
       writeFileSync(file('consumer.ts'), migrated)
-      npm('run', 'check')
+      pnpm('run', 'check')
       console.log('[迁移] 已用旧包编译兼容新增格式的页数判断')
     }
   }
-  npm('run', 'bundle')
+  pnpm('run', 'bundle')
   writeFileSync(
     file('dist/index.html'),
     '<!doctype html><meta charset="utf-8"><main style="height:640px"></main>',
@@ -126,12 +142,14 @@ async function checkProject(root, mode) {
   if (baseline) {
     install(candidate, '--offline')
   }
-  npm('run', 'check')
-  npm('run', 'build')
+  pnpm('run', 'check')
+  pnpm('run', 'build')
   assert.equal(readFileSync(join(preview, 'config.json'), 'utf8'), config)
   assert.ok(!existsSync(join(preview, 'layout.wasm')))
   assert.ok(!existsSync(join(preview, 'engine.js')))
   for (const path of [
+    ...chunks,
+    'index.html',
     'flow.js',
     'pdf-assets/wasm/openjpeg.wasm',
     'app.js',
@@ -141,9 +159,10 @@ async function checkProject(root, mode) {
     'image.js',
     'traffic.csv',
     'walk.txt',
+    'records.json',
     'route.png',
     'markdown-worker.js',
-    'pdf.worker.js',
+    'pdf-openjpeg.js',
   ]) {
     assert.deepEqual(readFileSync(join(preview, path)), readFileSync(join('dist/web', path)))
   }

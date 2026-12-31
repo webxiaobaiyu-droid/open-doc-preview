@@ -2,7 +2,15 @@
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "noEmit": true,
+    "resolveJsonModule": true,
+    "jsx": "react-jsx",
     "customConditions": ["odp-source"]
   },
-  "include": ["packages/*/src/**/*.ts", "apps/website/main.ts", "tests/types/**/*.ts"]
+  "include": [
+    "packages/*/src/**/*.ts",
+    "apps/website/main.ts",
+    "apps/admin/src/**/*.ts",
+    "apps/admin/src/**/*.tsx",
+    "tests/types/**/*.ts"
+  ]
 }

@@ -18,7 +18,7 @@
     "build": "tsc -b"
   },
   "dependencies": {
-    "@open-doc-preview/sdk": "0.1.0"
+    "@open-doc-preview/sdk": "workspace:*"
   },
   "peerDependencies": {
     "vue": "^3.3.0"

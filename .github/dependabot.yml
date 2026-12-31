@@ -5,7 +5,7 @@ updates:
     schedule:
       interval: monthly
     groups:
-      npm-tooling:
+      pnpm-tooling:
         patterns: ['*']
   - package-ecosystem: npm
     directory: /examples

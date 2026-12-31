@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { createHash } from 'node:crypto'
 import {
   cpSync,
   existsSync,
@@ -11,13 +12,76 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
-import { parseArgs } from 'node:util'
+import { isDeepStrictEqual, parseArgs } from 'node:util'
 import { deployment } from './web/config.js'
 
-const usage = 'odp-deploy <预览目录> [--config <配置文件>]'
+const usage = 'odp-deploy <预览目录> [--config <配置文件>] [--manage-chunks]'
 const source = join(import.meta.dirname, 'web')
+const chunkName = /^odp-[\w.-]+-[A-Z0-9]{8}\.js$/
 
-function deploy(destination, config) {
+function digest(path) {
+  return createHash('sha256').update(readFileSync(path)).digest('hex')
+}
+
+function readHistory(path) {
+  const stat = lstatSync(path, { throwIfNoEntry: false })
+  if (!stat) {
+    return { current: {}, previous: {} }
+  }
+  if (!stat.isFile() || stat.nlink > 1) {
+    throw Error('分包部署记录必须是独立文件，请检查 ' + path)
+  }
+  const valid = files =>
+    files &&
+    typeof files === 'object' &&
+    !Array.isArray(files) &&
+    Object.entries(files).every(
+      ([name, hash]) =>
+        chunkName.test(name) && typeof hash === 'string' && /^[a-f0-9]{64}$/.test(hash),
+    )
+  try {
+    const history = JSON.parse(readFileSync(path, 'utf8'))
+    if (history.format === 'odp-deploy/v1' && valid(history.current) && valid(history.previous)) {
+      return history
+    }
+  } catch {
+    // 同名文件可能属于宿主，不能覆盖它或据此删除资源。
+  }
+  throw Error('分包部署记录无效，请检查 ' + path)
+}
+
+function planChunks(target) {
+  const path = join(target, '.odp-deploy.json')
+  const history = readHistory(path)
+  const current = {}
+  // npm 包只带 web/。从安装包登记分包，绝不按名称批量清理目标目录。
+  for (const name of readdirSync(source).filter(name => chunkName.test(name))) {
+    current[name] = digest(join(source, name))
+    const file = join(target, name)
+    if (existsSync(file) && (!lstatSync(file).isFile() || digest(file) !== current[name])) {
+      throw Error('分包与已有文件冲突，请检查 ' + file)
+    }
+  }
+  // 重跑同一份构建不能让上一版已打开的页面丢失按需加载的脚本。
+  if (isDeepStrictEqual(current, history.current)) {
+    return
+  }
+  return () => {
+    const previous = history.current
+    for (const [name, hash] of Object.entries(history.previous)) {
+      if (current[name] || previous[name]) {
+        continue
+      }
+      const file = join(target, name)
+      if (lstatSync(file, { throwIfNoEntry: false })?.isFile() && digest(file) === hash) {
+        rmSync(file)
+      }
+    }
+    writeFileSync(path, JSON.stringify({ format: 'odp-deploy/v1', current, previous }) + '\n')
+  }
+}
+
+function deploy(destination, config, manageChunks) {
   const output = resolve(destination)
   if (dirname(output) === output || (output + sep).startsWith(source + sep)) {
     throw Error('请使用独立的预览目录')
@@ -55,13 +119,30 @@ function deploy(destination, config) {
   } catch {
     throw Error('预览配置无效，请检查 ' + path)
   }
-  cpSync(source, target, { recursive: true, filter: file => file !== join(source, 'config.json') })
+  const updateChunks = manageChunks ? planChunks(target) : undefined
+  const html = join(source, 'index.html')
+  cpSync(source, target, {
+    recursive: true,
+    filter: file => file !== join(source, 'config.json') && file !== html,
+  })
   if (!keep) {
     writeFileSync(settings, data)
   }
-  // 升级旧版预览目录时只清理已停用的排版资源。
-  for (const name of ['layout.wasm', 'engine.js']) {
+  // 新分包就位后再切换页面入口。
+  cpSync(html, index)
+  updateChunks?.()
+  // 升级旧版预览目录时清理已停用的排版与 PDF.js 资源。
+  for (const name of [
+    'layout.wasm',
+    'engine.js',
+    'pdf-lib.js',
+    'pdf.worker.js',
+    'pdf-LICENSE.txt',
+  ]) {
     rmSync(join(target, name), { force: true })
+  }
+  for (const name of ['cmaps', 'iccs', 'standard_fonts']) {
+    rmSync(join(target, 'pdf-assets', name), { recursive: true, force: true })
   }
   console.log('预览页已部署到', index, keep ? '（保留 config.json）' : '（写入 config.json）')
 }
@@ -69,14 +150,21 @@ function deploy(destination, config) {
 try {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { config: { type: 'string' }, help: { type: 'boolean', short: 'h' } },
+    options: {
+      config: { type: 'string' },
+      'manage-chunks': { type: 'boolean' },
+      help: { type: 'boolean', short: 'h' },
+    },
   })
   if (values.help) {
     console.log(usage)
+    console.log(
+      '每次部署带上 --manage-chunks，在 .odp-deploy.json 中登记分包，仅清理两版前未改动的已登记脚本。',
+    )
   } else if (positionals.length !== 1 || !positionals[0] || values.config === '') {
     throw Error(usage)
   } else {
-    deploy(positionals[0], values.config)
+    deploy(positionals[0], values.config, values['manage-chunks'])
   }
 } catch (error) {
   console.error('odp-deploy:', error.message)

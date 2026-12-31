@@ -1,7 +1,13 @@
 *.md
-package-lock.json
+pnpm-lock.yaml
+/.openidea/
 /target/
+/outputs/
 /dist/
 /packages/*/dist/
 /apps/website/dist/
+/apps/admin/dist/
 /examples/dist/
+
+# Nginx 配置片段扩展名与 HTML 模板相同。
+/docker/odp-diagnostics.inc

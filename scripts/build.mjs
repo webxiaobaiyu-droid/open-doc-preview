@@ -36,7 +36,6 @@ const entries = new Map([
   ['@open-doc-preview/sdk/binding', 'packages/binding.js'],
   ['fflate/browser', 'web/fflate.js'],
   ['marked', 'web/marked.js'],
-  ['pdfjs-dist', 'web/pdf-lib.js'],
 ])
 const browserModules = new Map()
 for (const pkg of ['core', 'viewer']) {
@@ -96,6 +95,7 @@ for (const [name, source] of browserModules) {
 }
 for (const file of [
   'index.html',
+  'compat.js',
   'config.json',
   'assets/mark.svg',
   'styles/style.css',
@@ -110,16 +110,12 @@ copyFileSync('node_modules/fflate/LICENSE', 'dist/web/fflate-LICENSE.txt')
 copyFileSync('LICENSE', 'dist/web/LICENSE.txt')
 copyFileSync('node_modules/marked/lib/marked.esm.js', 'dist/web/marked.js')
 copyFileSync('node_modules/marked/LICENSE', 'dist/web/marked-LICENSE.txt')
-const pdf = 'node_modules/pdfjs-dist/'
-copyFileSync(pdf + 'build/pdf.min.mjs', 'dist/web/pdf-lib.js')
-copyFileSync(pdf + 'build/pdf.worker.min.mjs', 'dist/web/pdf.worker.js')
-copyFileSync(pdf + 'LICENSE', 'dist/web/pdf-LICENSE.txt')
-for (const dir of ['cmaps', 'standard_fonts', 'iccs', 'wasm']) {
-  cpSync(pdf + dir, 'dist/web/pdf-assets/' + dir, { recursive: true })
-}
+cpSync('apps/preview/pdf-assets', 'dist/web/pdf-assets', { recursive: true })
+cpSync('apps/preview/fonts', 'dist/web/fonts', { recursive: true })
 copyFileSync('fixtures/attachments/guide.md', 'dist/web/guide.md')
 copyFileSync('fixtures/art/route.png', 'dist/web/route.png')
 copyFileSync('fixtures/attachments/walk.txt', 'dist/web/walk.txt')
+copyFileSync('fixtures/attachments/records.json', 'dist/web/records.json')
 copyFileSync('fixtures/attachments/traffic.csv', 'dist/web/traffic.csv')
 writeFileSync('dist/web/report.pdf', pdfSample())
 writeFileSync('dist/web/sample.docx', sample())
@@ -132,6 +128,13 @@ writeFileSync('dist/web/slides.pptx', pptxSample())
 writeFileSync('dist/web/objects.pptx', pptxObjects({ demo: true }))
 copyFileSync('fixtures/excel/objects.xls', 'dist/web/objects.xls')
 writeFileSync('dist/web/walk.ppt', pptSample())
+
+// 保留相同编译结果的未分包副本，供本机对照实验和按源码注入的排版测试使用。
+if (!previewOnly) {
+  reset('web-dev')
+  cpSync('dist/web', 'dist/web-dev', { recursive: true })
+}
+await import('./build-preview.mjs')
 
 if (!previewOnly) {
   reset('sdk')
@@ -153,4 +156,5 @@ if (!previewOnly) {
   relocate('apps/website/dist/main.js', 'assets/main.js')
   const { assemblePackage } = await import('./package.mjs')
   assemblePackage()
+  await import('./build-admin.mjs')
 }
