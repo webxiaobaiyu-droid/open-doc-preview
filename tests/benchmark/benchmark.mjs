@@ -185,6 +185,12 @@ try {
     })
     const cdp = await page.context().newCDPSession(page)
     await page.addInitScript(observe)
+    // 固定库默认的 15 万字边界，避免部署配置调高后超限对照失效。
+    await page.route('**/config.json', async route => {
+      const config = await (await route.fetch()).json()
+      delete config.limits?.maxCharacters
+      await route.fulfill({ json: config })
+    })
     await page.route('**/bench/*', route =>
       route.fulfill({ body: Buffer.from(samples[route.request().url().split('/').at(-1)]) }),
     )

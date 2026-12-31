@@ -137,6 +137,7 @@ try {
       '≤ 100 MiB',
       '≤ 2 MiB',
       '≤ 2 MiB',
+      '≤ 2 MiB',
       '≤ 16 MiB',
       '≤ 16 MiB',
     ])
@@ -144,7 +145,7 @@ try {
     assert.match(await page.innerText('#formats'), /Markdown/)
     assert.match(
       await page.getAttribute('#file', 'accept'),
-      /\.pdf,\.md,\.markdown,\.txt,\.csv,\.png,\.jpg,\.jpeg,\.gif,\.webp,\.bmp/,
+      /\.pdf,\.md,\.markdown,\.txt,\.json,\.csv,\.png,\.jpg,\.jpeg,\.gif,\.webp,\.bmp/,
     )
     await page.click('[data-demo=pdf]')
     await name.filter({ hasText: '技术概览.pdf' }).waitFor({ state: 'attached' })
@@ -153,7 +154,7 @@ try {
     await page.click('[data-demo=pdf]')
     await frame.locator('#paper').waitFor()
     assert.equal(await frame.locator('#total').textContent(), '3')
-    await page.locator('#runtime').filter({ hasText: 'PDF.js' }).waitFor({ state: 'attached' })
+    await page.locator('#runtime').filter({ hasText: '自研 PDF' }).waitFor({ state: 'attached' })
     await page.click('[data-demo=excel]')
     await frame.locator('#grid').waitFor()
     await page.evaluate(() => window.scrollTo(0, 0))
@@ -170,12 +171,14 @@ try {
     const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('#open')])
     await chooser.setFiles('dist/web/walk.txt')
     await frame.locator('#plainText').filter({ hasText: '清晨巡查手记' }).waitFor()
-    for (const id of ['txt', 'csv', 'image']) {
+    for (const id of ['txt', 'json', 'csv', 'image']) {
       assert.equal(
         await page.locator('#formats [href="preview/index.html?demo=' + id + '"]').count(),
         1,
       )
     }
+    await page.setInputFiles('#file', 'dist/web/records.json')
+    await frame.locator('#workspace article').filter({ hasText: '轮渡站' }).waitFor()
     await page.setInputFiles('#file', 'dist/web/traffic.csv')
     await frame.locator('#grid canvas[aria-label*="CSV A1 点位编号"]').waitFor()
     await page.setInputFiles('#file', 'dist/web/route.png')
@@ -272,19 +275,19 @@ try {
         'web/app.js',
         'web/flow.js',
         'web/pdf-assets/wasm/openjpeg.wasm',
-        'web/pdf.worker.js',
+        'web/pdf-openjpeg.js',
         'web/marked.js',
         'web/plain-text.js',
         'web/csv.js',
         'web/image.js',
         'web/walk.txt',
+        'web/records.json',
         'web/traffic.csv',
         'web/route.png',
         'web/markdown.js',
         'web/markdown-worker.js',
         'web/markdown-search.js',
-        'web/pdf-assets/standard_fonts/',
-        'web/pdf-assets/cmaps/',
+        'web/fonts/LiberationSans-Regular.ttf',
       ].every(name => archive.includes('package/' + name)),
     )
     assert.deepEqual(errors, [])

@@ -53,7 +53,7 @@ async function checkCancelledBuffers(browser, url) {
 }
 
 // 默认对照内存 File，--large 从临时文件读取。主线程堆采样不包含画布与 Worker。
-const server = createWebServer()
+const server = createWebServer('dist/web-dev')
 server.listen(0, '127.0.0.1')
 await once(server, 'listening')
 const browser = await chromium.launch({

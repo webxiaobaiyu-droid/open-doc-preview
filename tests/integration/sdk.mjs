@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
+import { build } from 'esbuild'
 import { chromium } from 'playwright-core'
 import { createWebServer } from '../helpers/server.mjs'
 import { fixtures as officeFiles } from '../browser/formats.mjs'
@@ -13,6 +14,7 @@ const fixtures = {
   ...officeFiles,
   pdf: ['report.pdf', 'Open Doc Preview', 3],
   md: ['guide.md', '给网页加上文档预览'],
+  json: ['records.json', '轮渡站'],
   txt: ['walk.txt', '清晨巡查手记'],
   csv: ['traffic.csv', 'CSV', 1],
   png: ['route.png', '', 1],
@@ -35,19 +37,12 @@ let browser
 let server
 let standalone
 try {
-  execFileSync('npm', ['pack', '--silent', '--pack-destination', root], { stdio: 'inherit' })
+  execFileSync('pnpm', ['pack', '--pack-destination', root], { stdio: 'inherit' })
   const archive = readdirSync(root).find(name => name.endsWith('.tgz'))
   writeFileSync(join(root, 'package.json'), '{"private":true,"type":"module"}')
-  const install = [
-    'install',
-    '--ignore-scripts',
-    '--no-audit',
-    '--no-fund',
-    '--no-save',
-    '--offline',
-    './' + archive,
-  ]
-  run('npm', ...install)
+  copyFileSync(join(examples, 'pnpm-workspace.yaml'), join(root, 'pnpm-workspace.yaml'))
+  const install = ['add', '--ignore-scripts', '--offline', './' + archive]
+  run('pnpm', ...install)
   run(
     process.execPath,
     '--input-type=module',
@@ -67,13 +62,15 @@ try {
     consumer,
   )
   assert.ok(!existsSync(join(installed, 'src')))
-  copyFileSync(join(examples, 'package-lock.json'), join(root, 'package-lock.json'))
+  copyFileSync(join(examples, 'pnpm-lock.yaml'), join(root, 'pnpm-lock.yaml'))
   const source = join(installed, 'examples/integration')
-  for (const file of readdirSync(source).filter(path => /\.(html|js|mjs|ts|json)$/.test(path))) {
+  for (const file of readdirSync(source).filter(path =>
+    /\.(html|js|mjs|ts|json|yaml)$/.test(path),
+  )) {
     copyFileSync(join(source, file), join(root, file))
   }
-  run('npm', 'ci', '--prefer-offline', '--ignore-scripts', '--no-audit', '--no-fund')
-  run('npm', ...install)
+  run('pnpm', 'install', '--frozen-lockfile', '--prefer-offline', '--ignore-scripts')
+  run('pnpm', ...install)
   run(
     process.execPath,
     'node_modules/typescript/bin/tsc',
@@ -82,13 +79,17 @@ try {
     'consumer-react.ts',
     'consumer-vue.ts',
   )
-  run('npm', 'run', 'build')
+  run('pnpm', 'run', 'build')
   console.log('[通过] 本地安装、无 DOM 导入、可选依赖、严格类型检查和示例构建')
   if (process.argv.includes('--serve')) {
     run('python3', '-m', 'http.server', '4174', '--bind', '127.0.0.1', '--directory', 'dist')
   } else {
     const dist = join(root, 'dist')
-    server = createWebServer(dist)
+    server = createWebServer(dist, request => {
+      if (request.url.startsWith('/portal/docs/')) {
+        request.url = request.url.slice('/portal/docs'.length)
+      }
+    })
     server.listen(0, '127.0.0.1')
     await once(server, 'listening')
     const origin = 'http://127.0.0.1:' + server.address().port
@@ -97,16 +98,18 @@ try {
     const errors = []
     const page = await browser.newPage()
     page.on('pageerror', error => errors.push(error.message))
-    for (const mode of ['basic', 'react', 'vue']) {
+    for (const mode of ['basic', 'react', 'vue', 'iframe']) {
       await page.goto(origin + '/?mode=' + mode)
       await page.locator('output').filter({ hasText: 'DOCX' }).waitFor()
       await checkConfiguration(page)
+      await checkPlayground(page, { mode, root, dist, origin })
       await page.click('#switch')
       await page.locator('output').filter({ hasText: 'DOC ·' }).waitFor()
       for (const [file, status] of [
         ['report.pdf', 'PDF · 3 页'],
         ['guide.md', 'Markdown · 连续阅读'],
         ['walk.txt', 'TXT · 连续阅读'],
+        ['records.json', 'JSON · 连续阅读'],
         ['traffic.csv', 'CSV · 1 张工作表'],
         ['route.png', 'PNG · 1 页'],
       ]) {
@@ -114,6 +117,7 @@ try {
         await page.locator('output').filter({ hasText: status }).waitFor()
       }
     }
+    await checkPlaygroundFailure(page, origin)
     await page.goto(origin + '/iframe.html')
     await page.click('#next')
     await page.waitForFunction(() => document.querySelector('output').textContent === '2 / 3')
@@ -123,6 +127,7 @@ try {
     assert.ok(await page.isDisabled('#next'))
     for (const [file, status] of [
       ['walk.txt', 'TXT · 连续阅读'],
+      ['records.json', 'JSON · 连续阅读'],
       ['traffic.csv', '1 张工作表'],
       ['route.png', '1 / 1'],
     ]) {
@@ -199,13 +204,17 @@ async function checkConfiguration(page) {
   await frame.locator('nav').waitFor({ state: 'hidden' })
   await page.check('[name=limits]')
   await page.click('summary')
-  const options = JSON.parse(await page.textContent('pre'))
+  const options = JSON.parse(await page.textContent('#config'))
   assert.deepEqual(options, {
     baseUrl: './preview/index.html',
     zoom: 125,
     toolbar: false,
     sidebar: true,
     continuous: false,
+    pageGap: 16,
+    showOpen: false,
+    allowDrop: false,
+    logLevel: 'info',
     limits: { allowedFormats: ['docx'] },
   })
   await page.setInputFiles('#file', 'dist/web/guide.md')
@@ -214,7 +223,7 @@ async function checkConfiguration(page) {
   await page.click('#resetOptions')
   await frame.locator('nav').waitFor()
   await frame.locator('aside').waitFor({ state: 'hidden' })
-  assert.equal(JSON.parse(await page.textContent('pre')).limits, undefined)
+  assert.equal(JSON.parse(await page.textContent('#config')).limits, undefined)
   await page.click('#bytes')
   await frame
     .locator('#filename')
@@ -223,6 +232,223 @@ async function checkConfiguration(page) {
   await page.setViewportSize({ width: 360, height: 780 })
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   await page.setViewportSize({ width: 1280, height: 720 })
+}
+
+// 运行打包后的 Playground，编译复制内容，再从带前缀的静态目录打开。
+async function checkPlayground(page, { mode, root, dist, origin }) {
+  const frame = page.frameLocator('#host iframe')
+  await page.selectOption('#sample', 'sample.docx')
+  await frame
+    .locator('#filename')
+    .filter({ hasText: /^sample[.]docx$/ })
+    .waitFor()
+  await page.locator('output').filter({ hasText: 'DOCX · 3 页' }).waitFor()
+  await page.locator('#events code').filter({ hasText: 'ready' }).waitFor()
+  assert.match(await page.textContent('#events'), /#\d+ (read|parse|paint)/)
+  await frame.locator('#theme').click()
+  await page.check('[name=palette][value=green]')
+  await page.selectOption('[name=radius]', '20')
+  assert.equal(
+    await page.locator('#preview').evaluate(el => getComputedStyle(el).borderRadius),
+    '20px',
+  )
+  assert.equal(await frame.locator('html').getAttribute('class'), 'dark')
+  await page.check('[name=watermark]')
+  await page.waitForFunction(() =>
+    document
+      .querySelector('#host iframe')
+      .contentDocument.documentElement.style.getPropertyValue('--watermark'),
+  )
+  await page.uncheck('[name=watermark]')
+  await page.waitForFunction(
+    () =>
+      !document
+        .querySelector('#host iframe')
+        .contentDocument.documentElement.style.getPropertyValue('--watermark'),
+  )
+  await page.check('[name=customToolbar]')
+  await frame.locator('nav').waitFor({ state: 'hidden' })
+  assert.ok(await page.isDisabled('[name=toolbar]'))
+  await page.locator('#preview [data-next]:visible').click()
+  await page.waitForFunction(
+    () =>
+      document.querySelector('#host iframe').contentDocument.querySelector('#page').value === '2',
+  )
+  const loaded = await page
+    .locator('#events code')
+    .filter({ hasText: /^loaded$/ })
+    .count()
+  await page.check('[name=palette][value=slate]')
+  assert.equal(await frame.locator('#page').inputValue(), '2')
+  assert.equal(
+    await page
+      .locator('#events code')
+      .filter({ hasText: /^loaded$/ })
+      .count(),
+    loaded,
+  )
+  await page.locator('#preview [data-fit]:visible').click()
+
+  const generated = await browser.newPage()
+  const unexpected = []
+  generated.on('pageerror', error => unexpected.push(error.message))
+  generated.on('request', request => {
+    if (!request.url().startsWith(origin + '/portal/docs/') || request.method() !== 'GET') {
+      unexpected.push(request.method() + ' ' + request.url())
+    }
+  })
+  try {
+    for (const kind of ['sample', 'blob', 'local', 'broken']) {
+      if (kind === 'sample') {
+        await page.click('#resetOptions')
+        await page.selectOption('#sample', 'sample.docx')
+      } else if (kind === 'blob') {
+        await page.check('[name=customToolbar]')
+        await page.check('[name=palette][value=green]')
+        await page.click('#bytes')
+        await frame
+          .locator('#filename')
+          .filter({ hasText: '宿主下载.docx' })
+          .waitFor({ state: 'attached' })
+      } else if (kind === 'local') {
+        await page.setInputFiles('#file', {
+          name: 'private-local-title.txt',
+          mimeType: 'text/plain',
+          buffer: Buffer.from('local-only-marker'),
+        })
+        await page.locator('output').filter({ hasText: 'TXT · 连续阅读' }).waitFor()
+        assert.ok(await page.locator('#preview [data-next]:visible').isDisabled())
+        assert.doesNotMatch(await page.textContent('#config'), /private-local|local-only/)
+        assert.doesNotMatch(await page.textContent('#events'), /private-local|local-only/)
+      } else {
+        await page.selectOption('#sample', 'broken')
+        await page.locator('output').filter({ hasText: 'INVALID_DOCUMENT' }).waitFor()
+        assert.match(await page.textContent('#advice'), /仍显示上次成功的文档/)
+        await frame.locator('#plainText').filter({ hasText: 'local-only-marker' }).waitFor()
+      }
+      await page.click('#showCode')
+      const contents = await page.textContent('#code')
+      assert.doesNotMatch(
+        contents,
+        /private-local-title|local-only-marker|theme:|accentColor:|chunk-[\w]+[.]js/,
+      )
+      if (kind === 'local') {
+        assert.match(contents, /input[.]files\[0\]/)
+        await page.evaluate(() => {
+          Object.defineProperty(navigator, 'clipboard', {
+            configurable: true,
+            value: {
+              writeText: async value => {
+                window.copied = value
+              },
+            },
+          })
+        })
+        await page.click('#copy')
+        assert.equal(await page.evaluate(() => window.copied), contents)
+        await page.evaluate(() => {
+          navigator.clipboard.writeText = () => Promise.reject(Error('denied'))
+        })
+        await page.click('#copy')
+        await page.locator('#copyStatus').filter({ hasText: '请手动复制' }).waitFor()
+        assert.equal(
+          await page.evaluate(() => getSelection().toString().trimEnd()),
+          contents.trimEnd(),
+        )
+      }
+      const name = 'generated-' + mode + '-' + kind
+      if (mode === 'iframe') {
+        writeFileSync(join(dist, name + '.js'), contents)
+      } else {
+        await build({
+          stdin: { contents, resolveDir: root, sourcefile: name + '.js' },
+          bundle: true,
+          format: 'esm',
+          outfile: join(dist, name + '.js'),
+          define: { 'process.env.NODE_ENV': '"production"' },
+        })
+      }
+      writeFileSync(
+        join(dist, name + '.html'),
+        '<!doctype html><meta charset="utf-8"><div id="preview"></div><script type="module" src="./' +
+          name +
+          '.js"></script>',
+      )
+      await generated.goto(origin + '/portal/docs/' + name + '.html')
+      const content = generated.frameLocator('#host iframe')
+      if (kind === 'local') {
+        await generated.locator('input[type=file]').setInputFiles({
+          name: 'picked-again.txt',
+          mimeType: 'text/plain',
+          buffer: Buffer.from('picked-again'),
+        })
+        await content.locator('#plainText').filter({ hasText: 'picked-again' }).waitFor()
+        assert.ok(await generated.locator('[data-next]').isDisabled())
+      } else if (kind === 'broken') {
+        await generated.locator('output').filter({ hasText: 'INVALID_DOCUMENT' }).waitFor()
+      } else {
+        await generated.locator('output').filter({ hasText: 'DOCX · js' }).waitFor()
+        if (kind === 'blob') {
+          await content
+            .locator('#filename')
+            .filter({ hasText: '宿主下载.docx' })
+            .waitFor({ state: 'attached' })
+          await generated.locator('[data-next]').click()
+          await generated.waitForFunction(
+            () =>
+              document.querySelector('#host iframe').contentDocument.querySelector('#page')
+                .value === '2',
+          )
+          assert.equal(
+            await generated
+              .locator('#preview')
+              .evaluate(el => getComputedStyle(el).getPropertyValue('--ink').trim()),
+            '#096955',
+          )
+        }
+      }
+      await page.click('#closeCode')
+    }
+    assert.deepEqual(unexpected, [])
+  } finally {
+    await generated.close()
+  }
+
+  await page.click('#retry')
+  await page.locator('output').filter({ hasText: 'INVALID_DOCUMENT' }).waitFor()
+  await page.selectOption('#sample', 'sample.docx')
+  await page.locator('output').filter({ hasText: 'DOCX · 3 页' }).waitFor()
+  assert.ok(await page.isHidden('#problem'))
+  await page.click('#clear')
+  assert.equal(await page.locator('#events li').count(), 0)
+  await page.selectOption('[name=logLevel]', 'off')
+  await page.selectOption('#sample', 'guide.md')
+  await page.locator('output').filter({ hasText: 'Markdown · 连续阅读' }).waitFor()
+  assert.doesNotMatch(await page.textContent('#events'), /#\d+ /)
+  await page.goto(origin + '/portal/docs/?mode=' + mode)
+  await page.locator('output').filter({ hasText: 'DOCX · 3 页' }).waitFor()
+  await page.setViewportSize({ width: 360, height: 780 })
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.goto(origin + '/?mode=' + mode)
+  await page.locator('output').filter({ hasText: 'DOCX · 3 页' }).waitFor()
+  console.log('[通过]', mode, '配置、主题、真实失败、四种复制代码和子路径部署')
+}
+
+async function checkPlaygroundFailure(page, origin) {
+  const config = '**/preview/config.json'
+  await page.route(config, route =>
+    route.fulfill({ contentType: 'application/json', body: '{"unknown":true}' }),
+  )
+  await page.goto(origin + '/?mode=iframe')
+  await page.locator('output').filter({ hasText: 'READY_TIMEOUT' }).waitFor()
+  assert.match(await page.textContent('#advice'), /config[.]json.*parentOrigins/)
+  assert.equal(await page.locator('#host iframe').count(), 0)
+  await page.unroute(config)
+  await page.click('#retry')
+  await page.locator('output').filter({ hasText: 'DOCX · 3 页' }).waitFor()
+  assert.ok(await page.isHidden('#problem'))
+  console.log('[通过] Playground 配置加载失败后的握手超时与重新初始化')
 }
 
 // 从本地安装包复制的子路径直接打开，避免在开发服务器上遗漏相对引用或样例文件。
@@ -249,6 +475,7 @@ async function checkDemos(page, origin) {
     'pdf',
     'md',
     'txt',
+    'json',
     'csv',
     'image',
   ]
@@ -259,6 +486,9 @@ async function checkDemos(page, origin) {
       .waitFor({ state: 'attached', timeout: 5000 })
     await page.waitForFunction(
       demo => {
+        if (demo === 'json') {
+          return !!document.querySelector('#workspace article')?.clientHeight
+        }
         if (demo === 'txt') {
           return !!document.querySelector('#plainText')?.clientHeight
         }
@@ -360,8 +590,8 @@ async function testConsumer({ mode, fixtures }) {
     await wait(() => events.some(e => e.type === 'ready'), 'ready')
   }
   const query = selector => (native ? document : frame.contentDocument).querySelector(selector)
-  async function command(type, source) {
-    const msg = { protocol: 1, requestId: ++id, type, source, sheet: 2 }
+  async function command(type, source, payload) {
+    const msg = { protocol: 1, requestId: ++id, type, source, sheet: 2, ...payload }
     if (native) {
       window.odpDispatch(msg)
     } else {
@@ -392,6 +622,13 @@ async function testConsumer({ mode, fixtures }) {
     const result = await open(name)
     const sheet = format.startsWith('xls') || format === 'csv'
     check(result.format === format && result.engine === 'js', '内核 ' + format)
+    if (format === 'json') {
+      check(
+        !result.pages && !result.sheets && query('#workspace article')?.textContent.includes(title),
+        'JSON 正文',
+      )
+      continue
+    }
     if (format === 'txt') {
       check(
         !result.pages && !result.sheets && query('#plainText')?.textContent.includes(title),
@@ -453,9 +690,76 @@ async function testConsumer({ mode, fixtures }) {
     )
   }
   if (direct) {
+    const cache = { namespace: 'mobile-' + mode, files: true, history: true }
+    const configure = options => command('configure', undefined, { options })
+    check(!(await command('getCacheInfo')).result.options.enabled, '默认关闭缓存')
+    check(!(await configure({ cache, toolbar: false })).error, '宿主启用缓存')
+    check(query('#localTools').hidden, '隐藏工具栏')
+    // 模拟原生仅发送可序列化的 JSON。远程文件只保存带版本标识的历史。
+    const opened = await command('open', './walk.txt', {
+      options: { documentId: 'native-v1', fileName: 'private.txt' },
+    })
+    check(opened.result?.format === 'txt', '打开带版本的文档')
+    const info = (await command('getCacheInfo')).result
+    check(info.historyCount === 1 && info.fileCount === 0, '历史与原件分离')
+    const [entry] = (await command('getHistory')).result
+    check(entry.format === 'txt', '读取历史')
+    check((await command('getDiagnosticId')).result === null, '默认不生成排障编号')
+    check(
+      (await configure({ diagnosticReport: { enabled: true } })).error?.code === 'INVALID_ARGUMENT',
+      '禁止宿主启用上报',
+    )
+    await command('clearHistory', undefined, { key: entry.key })
+    check((await command('getHistory')).result.length === 0, '删除历史')
+    check(!(await command('clearCache')).error, '清除缓存')
     await command('destroy')
     check(!query('canvas'), '销毁')
   } else {
+    if (framework) {
+      const cache = { namespace: mode + '-reader', history: true, files: true }
+      const loads = () => events.filter(event => event.type === 'loaded').length
+      const before = loads()
+      app.update({
+        src: new File(['demo'], 'demo.txt'),
+        cache,
+        toolbar: false,
+        showSettings: true,
+        showHistory: false,
+      })
+      await wait(() => loads() === before + 1, '通过组件属性启用缓存')
+      check(!frame.isConnected, '切换用户空间时卸载原实例')
+      frame = app.viewer.element
+      const info = await app.viewer.getCacheInfo()
+      check(
+        info.fileCount === 1 && info.historyCount === 1 && query('#localTools').hidden,
+        '无工具栏管理',
+      )
+      app.update({ cache: { ...cache, history: false }, toolbar: true })
+      await wait(() => !query('#localTools').hidden, '恢复工具栏')
+      check(
+        query('#historySection').hidden && (await app.viewer.getHistory()).length === 0,
+        '隐藏历史',
+      )
+      check(app.viewer.element === frame && loads() === before + 1, '同空间更新保留实例和文档')
+      app.update({
+        cache: { ...cache, namespace: mode + '-other', files: false },
+        showHistory: true,
+      })
+      await wait(() => loads() === before + 2, '切换用户并重开当前文件')
+      check(
+        !frame.isConnected && (await app.viewer.getCacheInfo()).fileCount === 0,
+        '用户切换后文件隔离',
+      )
+      frame = app.viewer.element
+      check(!query('#historySection').hidden, '恢复历史入口')
+      await app.viewer.clearCache()
+      app.update({ cache: { ...cache, namespace: mode + '-retry', maxCount: -1 } })
+      await wait(() => events.at(-1)?.detail?.code === 'INVALID_ARGUMENT', '拒绝无效的缓存配置')
+      check(!frame.isConnected && !app.viewer, '无效配置不能继续打开文件')
+      app.update({ cache: { ...cache, namespace: mode + '-retry', maxCount: 2 } })
+      await wait(() => loads() === before + 3, '更正缓存配置后自动恢复')
+      frame = app.viewer.element
+    }
     app.unmount()
     check(!frame.isConnected, '销毁')
   }

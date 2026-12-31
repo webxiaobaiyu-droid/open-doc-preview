@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#ffffff" />
     <meta
       name="description"
-      content="Open Doc Preview 是一款开源的纯前端文档预览器。在浏览器中直接阅读 Office、PDF、Markdown、TXT、CSV 和图片，文件留在本机。支持 JavaScript、React、Vue 和 iframe 接入。"
+      content="Open Doc Preview 是一款开源的纯前端文档预览器。在浏览器中直接阅读 Office、PDF、Markdown、TXT、JSON、CSV 和图片，文件留在本机。支持 JavaScript、React、Vue 和 iframe 接入。"
     />
     <title>ODP · Open Doc Preview 开源文档预览器</title>
     <link rel="icon" href="assets/mark.svg" />
@@ -81,7 +81,7 @@
             <h1 id="title" lang="en">Open Doc Preview</h1>
             <h2>纯前端文档预览引擎</h2>
             <p>
-              在浏览器中预览 Office、PDF、Markdown、TXT、CSV 和图片。<br />本地文件无需上传，支持静态部署与离线使用。
+              在浏览器中预览 Office、PDF、Markdown、TXT、JSON、CSV 和图片。<br />本地文件无需上传，支持静态部署与离线使用。
             </p>
             <div class="actions">
               <button id="open" class="btn primary">
@@ -90,7 +90,7 @@
               <input
                 id="file"
                 type="file"
-                accept=".docx,.doc,.xlsx,.xls,.pptx,.ppt,.pdf,.md,.markdown,.txt,.csv,.png,.jpg,.jpeg,.gif,.webp,.bmp"
+                accept=".docx,.doc,.xlsx,.xls,.pptx,.ppt,.pdf,.md,.markdown,.txt,.json,.csv,.png,.jpg,.jpeg,.gif,.webp,.bmp"
                 hidden
               />
               <a class="btn" href="#demo"
@@ -285,7 +285,7 @@
             </p>
             <p>
               安装项目依赖和 Chromium 后，在仓库根目录运行
-              <code>BROWSER_CHANNEL=chromium ODP_RUNS={{repeat}} npm run bench:site</code>。<a
+              <code>BROWSER_CHANNEL=chromium ODP_RUNS={{repeat}} pnpm run bench:site</code>。<a
                 href="https://github.com/webxiaobaiyu-droid/open-doc-preview/blob/main/tests/benchmark/site-benchmark.mjs"
                 >查看测试脚本 ↗</a
               >
@@ -390,6 +390,15 @@
                 ><span>≤ 2 MiB</span>
               </div>
             </article>
+            <article class="json">
+              <h3><span class="file-icon" aria-hidden="true">J</span>JSON 数据</h3>
+              <p>在原文和缩进视图之间切换，查找字段，保留长数字和重复的键。</p>
+              <div>
+                <a href="preview/index.html?demo=json" target="_blank" rel="noopener"
+                  >JSON<svg><use href="#arrow" /></svg></a
+                ><span>≤ 2 MiB</span>
+              </div>
+            </article>
             <article class="csv">
               <h3><span class="file-icon" aria-hidden="true">C</span>CSV 表格</h3>
               <p>滚动查看大表，按单元格查找，保留编号的前导零和字段内换行。</p>
@@ -420,12 +429,11 @@
               <li>
                 <a href="open-doc-preview-{{version}}.tgz" download
                   >下载 SDK v{{version}}<svg><use href="#download" /></svg></a
-                >，放到项目根目录，运行
-                <code>npm install ./open-doc-preview-{{version}}.tgz</code>。
+                >，放到项目根目录，运行 <code>pnpm add ./open-doc-preview-{{version}}.tgz</code>。
               </li>
               <li>
                 如果网站发布目录是 <code>dist/</code>，在构建后运行
-                <code>npm exec --offline -- odp-deploy dist/preview</code>。重复部署会保留已有配置。
+                <code>pnpm exec odp-deploy dist/preview</code>。重复部署会保留已有配置。
               </li>
               <li>
                 选择接入方式，将示例文件地址替换为你的文档地址。使用 JavaScript 时，为
@@ -462,8 +470,8 @@
             <details>
               <summary>哪些功能需要 WebAssembly？</summary>
               <p>
-                Word 和 PowerPoint 共用 TypeScript 编写的排版模块，浏览器直接执行编译后的
-                JavaScript。PDF.js 会按需加载图像解码和色彩转换等 WASM 资源，请完整部署 web 目录。
+                Word、PowerPoint 和 PDF 共用 TypeScript 编写的解析与排版模块，浏览器直接执行编译后的
+                JavaScript。PDF 的 JPEG 2000 图像会按需加载 WASM 解码器，请完整部署 web 目录。
               </p>
             </details>
             <details>

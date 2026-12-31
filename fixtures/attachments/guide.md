@@ -6,7 +6,7 @@
 
 ## 准备阅读区
 
-先在仓库根目录执行 `npm pack`，在业务项目中安装生成的本地安装包。把包内的 `web/` 整个目录复制到网站的 `/preview/` 路径，通过 HTTP 服务访问页面。
+先在仓库根目录执行 `pnpm pack`，在业务项目中安装生成的本地安装包。把包内的 `web/` 整个目录复制到网站的 `/preview/` 路径，通过 HTTP 服务访问页面。
 
 ```html
 <label>挑选文档 <input id="file" type="file" /></label>

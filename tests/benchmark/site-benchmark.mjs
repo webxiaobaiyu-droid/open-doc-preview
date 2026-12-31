@@ -97,7 +97,8 @@ try {
   assert.equal(await page.textContent('#engine'), 'JavaScript')
   await page.waitForLoadState('networkidle')
   report.startup = [...assets].sort()
-  assert.ok(assets.has('flow.js') && assets.has('docx.js') && !assets.has('layout.wasm'))
+  const current = JSON.parse(await readFile('dist/preview-assets.json', 'utf8'))
+  assert.deepEqual(report.startup, current.startup, '启动请求与构建清单不一致')
   await writeFile('apps/website/benchmark.json', JSON.stringify(report, null, 2) + '\n')
 } finally {
   await browser.close()

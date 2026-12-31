@@ -28,7 +28,8 @@ export function siteReport(out, version) {
     .filter(f => f.isFile())
     .map(f => f.parentPath + '/' + f.name)
   const sdk = sizes(['dist/sdk/index.js', 'dist/sdk/style.css'])
-  const startup = sizes(report.startup.map(path => 'dist/web/' + path))
+  const current = JSON.parse(readFileSync('dist/preview-assets.json', 'utf8'))
+  const startup = sizes(current.startup.map(path => 'dist/web/' + path))
   const pdfWasm = sizes(
     files.filter(path => path.startsWith('dist/web/pdf-assets/wasm/') && path.endsWith('.wasm')),
   )
@@ -36,7 +37,7 @@ export function siteReport(out, version) {
     sdk,
     startup,
     pdfWasm,
-    pdf: sizes(['dist/web/pdf-lib.js', 'dist/web/pdf.worker.js']),
+    pdf: sizes(current.pdf.map(path => 'dist/web/' + path)),
     web: sizes(files),
     archive: statSync(out + '/open-doc-preview-' + version + '.tgz').size,
   }
@@ -114,8 +115,8 @@ export function siteReport(out, version) {
   const modules = [
     ['宿主 SDK', 'index.js + style.css', sdk],
     ['DOCX 首次预览', 'HTML、CSS、配置及脚本', startup],
-    ['PDF.js 与 Worker', '按需加载，不含字体和解码资源', assets.pdf],
-    ['PDF.js 的 WASM 资源', '随包部署，由 PDF.js 按需加载', pdfWasm],
+    ['自研 PDF 解析与渲染', '从 DOCX 切到 PDF 的新增脚本，不含 WASM 解码器', assets.pdf],
+    ['PDF 的 WASM 解码器', '随包部署，仅 JPEG 2000 图像按需加载', pdfWasm],
     ['完整部署目录', 'web/ · 含所有格式、静态资源及示例', assets.web],
   ]
     .map(
@@ -133,7 +134,7 @@ export function siteReport(out, version) {
     .join('')
   writeFileSync(
     out + '/benchmark.json',
-    JSON.stringify({ ...report, assets, version }, null, 2) + '\n',
+    JSON.stringify({ ...report, startup: current.startup, assets, version }, null, 2) + '\n',
   )
   return {
     version,

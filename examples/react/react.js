@@ -13,13 +13,18 @@ export function mount(container, initial) {
     }
   }
 
-  function renderToolbar(viewer) {
+  function renderToolbar(viewer, paged) {
     return h(
       'div',
-      null,
+      { className: 'preview-tools' },
       h(
         'button',
-        { type: 'button', 'data-next': '', onClick: () => viewer.nextPage().catch(report) },
+        {
+          type: 'button',
+          'data-next': '',
+          disabled: paged === false,
+          onClick: () => viewer.nextPage().catch(report),
+        },
         '下一页',
       ),
       h(
@@ -32,13 +37,13 @@ export function mount(container, initial) {
 
   function update(patch) {
     props = { ...props, ...patch }
-    const { customToolbar, ...options } = props
+    const { customToolbar, paged, ...options } = props
     root.render(
       h(DocPreview, {
         ref,
         style: { height: '100%' },
         ...options,
-        renderToolbar: customToolbar ? renderToolbar : undefined,
+        renderToolbar: customToolbar ? viewer => renderToolbar(viewer, paged) : undefined,
       }),
     )
   }

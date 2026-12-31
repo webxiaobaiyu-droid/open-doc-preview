@@ -1,51 +1,184 @@
 <!doctype html>
 <html lang="zh-CN">
   <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>iframe 双向通信</title>
-  <button id="next" disabled>下一页</button>
-  <output>初始化中</output>
-  <iframe title="文档预览" style="width: 100%; height: 80vh; border: 0"></iframe>
-  <script type="module">
-    const frame = document.querySelector('iframe')
-    const next = document.querySelector('#next')
-    const status = document.querySelector('output')
-    const page = new URL('./preview/index.html?blank=true&sidebar=false', location.href)
-    let requestId = 0
-    function send(type, payload = {}) {
-      frame.contentWindow.postMessage(
-        { protocol: 1, type, requestId: ++requestId, ...payload },
-        page.origin,
-      )
+  <style>
+    body {
+      font: 14px system-ui;
+      color: #23324a;
+      margin: 16px;
     }
-    window.addEventListener('message', event => {
-      if (
-        event.origin !== page.origin ||
-        event.source !== frame.contentWindow ||
-        event.data?.protocol !== 1
-      ) {
-        return
+    header {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    a {
+      margin-left: auto;
+      color: #2358c8;
+    }
+    button {
+      font: inherit;
+      padding: 5px 12px;
+    }
+    #preview {
+      height: 80vh;
+      border: 1px solid #ccd6e6;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+  </style>
+  <header>
+    <button id="next" disabled>下一页</button>
+    <output>初始化中</output>
+    <a href="./?mode=iframe">在 Playground 中配置 iframe</a>
+  </header>
+  <div id="preview"></div>
+  <!-- 这一段也供示例构建为独立的 iframe.js，直接通信无需安装 SDK。 -->
+  <script id="adapter">
+    function mount(container, props) {
+      const {
+        baseUrl,
+        src,
+        openOptions,
+        onReady,
+        onLoaded,
+        onError,
+        onLog,
+        onPageChange,
+        onSheetChange,
+        onZoomChange,
+        ...display
+      } = props
+      const frame = document.createElement('iframe')
+      frame.title = '文档预览'
+      frame.allowFullscreen = true
+      frame.style.cssText = 'display:block;width:100%;height:100%;border:0'
+      const page = new URL(baseUrl, document.baseURI)
+      page.searchParams.set('blank', 'true')
+      page.searchParams.set('parentOrigin', location.origin)
+      let requestId = 0
+      let configuring = 0
+      let ready = false
+      let pending
+      function send(type, payload = {}) {
+        frame.contentWindow.postMessage(
+          { protocol: 1, type, requestId: ++requestId, ...payload },
+          page.origin,
+        )
+        return requestId
       }
-      const { type, detail, error, requestId: id } = event.data
-      if (type === 'ready') {
-        send('open', { source: './sample.docx' })
+      const viewer = {
+        nextPage: () => send('nextPage'),
+        zoom: value => send('zoom', { value }),
       }
-      if (type === 'loaded') {
-        next.disabled = !detail.pages || detail.pages === 1
-        if (!detail.pages) {
-          status.textContent = detail.sheets
-            ? detail.sheets.length + ' 张工作表'
-            : (detail.format === 'md' ? 'Markdown' : detail.format.toUpperCase()) + ' · 连续阅读'
+      // 原始消息中的相对地址按子页解析，这里先按宿主地址转为绝对地址。
+      function flush() {
+        if (ready && !configuring && pending) {
+          send('open', pending)
+          pending = undefined
         }
       }
-      if (type === 'pageChange') {
-        status.textContent = detail.page + ' / ' + detail.total
-        next.disabled = detail.page === detail.total
+      function update({ src, openOptions, ...options }) {
+        if (src != null) {
+          const source =
+            typeof src === 'string' || src instanceof URL
+              ? new URL(src, document.baseURI).href
+              : src
+          pending = { source, options: openOptions }
+        }
+        if (!ready) {
+          Object.assign(display, options)
+        } else if (Object.keys(options).length) {
+          configuring = send('configure', { options })
+        }
+        flush()
       }
-      if (error) {
-        status.textContent = '请求 ' + id + ' ' + error.message
+      function receive(event) {
+        if (
+          event.origin !== page.origin ||
+          event.source !== frame.contentWindow ||
+          event.data?.protocol !== 1
+        ) {
+          return
+        }
+        const { type, detail, error, requestId: id } = event.data
+        if (type === 'ready' && !ready) {
+          clearTimeout(timer)
+          ready = true
+          configuring = send('configure', { options: display })
+          onReady?.(viewer)
+        } else if (type === 'configure:result' && id === configuring) {
+          configuring = 0
+          if (error) {
+            pending = undefined
+            onError?.(error)
+          } else {
+            flush()
+          }
+        } else if (type === 'loaded') {
+          onLoaded?.(detail)
+        } else if (type === 'error') {
+          onError?.(detail)
+        } else if (type === 'log') {
+          onLog?.(detail)
+        } else if (type === 'pageChange') {
+          onPageChange?.(detail)
+        } else if (type === 'sheetChange') {
+          onSheetChange?.(detail)
+        } else if (type === 'zoomChange') {
+          onZoomChange?.(detail)
+        } else if (error && (type === 'nextPage:result' || type === 'zoom:result')) {
+          onError?.(error)
+        }
+      }
+      function unmount() {
+        clearTimeout(timer)
+        window.removeEventListener('message', receive)
+        frame.remove()
+      }
+      const timer = setTimeout(() => {
+        unmount()
+        onError?.({ code: 'READY_TIMEOUT', message: '预览器初始化超时' })
+      }, 15000)
+      update({ src, openOptions })
+      window.addEventListener('message', receive)
+      frame.src = page.href
+      container.append(frame)
+      return { viewer, update, unmount }
+    }
+  </script>
+  <script type="module">
+    const next = document.querySelector('#next')
+    const status = document.querySelector('output')
+    const app = mount(document.querySelector('#preview'), {
+      baseUrl: './preview/index.html',
+      src: './preview/sample.docx',
+      sidebar: false,
+      onLoaded({ format, pages, sheets }) {
+        next.disabled = !pages || pages === 1
+        if (!pages) {
+          status.textContent = sheets
+            ? sheets.length + ' 张工作表'
+            : (format === 'md' ? 'Markdown' : format.toUpperCase()) + ' · 连续阅读'
+        }
+      },
+      onPageChange({ page, total }) {
+        status.textContent = page + ' / ' + total
+        next.disabled = page === total
+      },
+      onError(error) {
+        status.textContent = error.code + ' · ' + error.message
+      },
+    })
+    next.onclick = () => app.viewer.nextPage()
+    window.addEventListener('pagehide', event => {
+      if (!event.persisted) {
+        app.unmount()
       }
     })
-    next.onclick = () => send('nextPage')
-    frame.src = page.href
   </script>
 </html>

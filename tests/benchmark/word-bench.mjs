@@ -207,7 +207,7 @@ assert.ok(['stored', 'deflate', 't13'].includes(variant))
 async function modules(key) {
   const files = new Map()
   async function replace(name, from, to) {
-    const source = await readFile(new URL('../../dist/web/' + name, import.meta.url), 'utf8')
+    const source = await readFile(new URL('../../dist/web-dev/' + name, import.meta.url), 'utf8')
     const original = source.replace(from, to)
     assert.notEqual(original, source, '请核对生产代码后再做对照 ' + name)
     files.set(name, original)
@@ -225,7 +225,7 @@ async function modules(key) {
   }
   return files
 }
-const server = createWebServer()
+const server = createWebServer('dist/web-dev')
 const browser = await chromium.launch({
   channel: process.env.BROWSER_CHANNEL || 'chrome',
   args: ['--enable-precise-memory-info'],

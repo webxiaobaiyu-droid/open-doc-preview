@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>移动端续读自测</title>
+    <style>
+      body {
+        max-width: 34rem;
+        margin: auto;
+        padding: 16px;
+        color: #172946;
+        background: #f5f7fb;
+        font:
+          15px/1.5 system-ui,
+          sans-serif;
+      }
+      h1 {
+        font-size: 21px;
+        margin: 0;
+      }
+      p {
+        margin: 6px 0 12px;
+      }
+      main {
+        height: 39vh;
+        height: clamp(190px, 39dvh, 420px);
+        background: #e7ecf5;
+        border-radius: 10px;
+        overflow: hidden;
+      }
+      nav {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 8px;
+        margin: 12px 0;
+      }
+      button {
+        min-height: 44px;
+        border: 1px solid #c4d1e4;
+        border-radius: 8px;
+        color: #194886;
+        background: white;
+        font: inherit;
+      }
+      button:first-child {
+        background: #1c56bb;
+        color: white;
+      }
+      button:disabled {
+        opacity: 0.5;
+      }
+      li {
+        display: flex;
+        justify-content: space-between;
+        border-top: 1px solid #d7dfec;
+        padding-block: 6px;
+      }
+      ul {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+      }
+      [data-state='通过'] {
+        color: #086c46;
+      }
+      [data-state='失败'] {
+        color: #b92525;
+      }
+      details {
+        margin-block: 12px;
+        padding: 10px;
+        background: white;
+        border-radius: 8px;
+      }
+      summary {
+        cursor: pointer;
+        color: #194886;
+        font-weight: 600;
+      }
+      form {
+        margin-top: 10px;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 10px;
+      }
+      input:not([type='checkbox']),
+      select {
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+        min-width: 0;
+        height: 44px;
+        border: 1px solid #c4d1e4;
+        border-radius: 6px;
+        background: white;
+        padding-inline: 8px;
+        color: inherit;
+        font:
+          16px system-ui,
+          sans-serif;
+      }
+      #manual label {
+        display: grid;
+        grid-template-columns: 1fr 6.5rem;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+      pre {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        user-select: all;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>移动端续读自测</h1>
+    <p id="tip" role="status">点击开始，示例会定位到第 2 页。请保持页码不变。</p>
+    <main></main>
+    <nav>
+      <button id="start">开始自测</button>
+      <button id="reopen" disabled>重开原件</button>
+      <button id="clear" disabled>清理自测数据</button>
+      <button id="save">导出结果</button>
+    </nav>
+    <ul aria-label="自测结果"></ul>
+    <details id="device">
+      <summary>填写真机验收记录</summary>
+      <p id="notice">在实际设备上逐项核对。未实测的项目请保留「待测」。</p>
+      <p>只填写通用型号和版本。请勿输入设备名称、序列号、文件信息或账号。</p>
+      <form id="record" autocomplete="off">
+        <label
+          >测试环境
+          <select id="platform">
+            <option value="">尚未选择</option>
+            <option>Android WebView</option>
+            <option>iOS WKWebView</option>
+            <option>Android Chrome</option>
+            <option>iOS Safari</option>
+            <option>Flutter Android</option>
+            <option>Flutter iOS</option>
+            <option>uni-app Android</option>
+            <option>uni-app iOS</option>
+          </select>
+        </label>
+        <label>设备型号<input id="model" maxlength="40" placeholder="例如 Pixel 8" /></label>
+        <label>系统版本<input id="osVersion" maxlength="24" placeholder="例如 15" /></label>
+        <label
+          >浏览器或 WebView 内核版本<input
+            id="engineVersion"
+            maxlength="24"
+            placeholder="仅填数字和点"
+        /></label>
+        <div id="manual"></div>
+        <label
+          >实测进程内存峰值（MiB）<input
+            id="peak"
+            type="number"
+            min="1"
+            max="999999"
+            placeholder="未测请留空"
+        /></label>
+        <label><input id="physical" type="checkbox" />我确认在上述真机操作，并已核对填写结果</label>
+        <button id="saveRecord" type="submit">导出验收记录</button>
+      </form>
+    </details>
+    <details id="output" hidden>
+      <summary>查看或复制结果</summary>
+      <pre></pre>
+    </details>
+    <script type="module">
+      import { createViewer } from './sdk/index.js'
+      const el = id => document.getElementById(id)
+      const tip = message => (el('tip').textContent = message)
+      const checks = [
+        '预览第 2 页',
+        '读取存储配额',
+        '缓存示例原件',
+        '切回后仍在第 2 页',
+        '重开原件后续读',
+        '清理自测数据',
+      ]
+      const rows = checks.map(label => {
+        const row = document.createElement('li')
+        const state = document.createElement('span')
+        row.append(label, state)
+        document.querySelector('ul').append(row)
+        return state
+      })
+      const simulation =
+        navigator.webdriver === true || new URLSearchParams(location.search).has('simulation')
+      if (simulation) {
+        el('notice').textContent = '当前为浏览器模拟。导出记录只用于检查流程，不计入真机结果。'
+        el('physical').disabled = true
+      }
+      const manual = new Map()
+      for (const item of [
+        '系统选文件并预览',
+        '取消选择保留原文',
+        '切换应用再返回',
+        '横竖屏与缩放',
+        '清理后重新打开',
+        '进程回收后恢复或重选',
+        '保存并核对导出文件',
+        '大文件峰值与退出回收',
+      ]) {
+        const label = document.createElement('label')
+        const select = document.createElement('select')
+        for (const status of ['待测', '通过', '失败', '不可用']) {
+          select.add(new Option(status, status))
+        }
+        label.append(item, select)
+        el('manual').append(label)
+        manual.set(item, select)
+      }
+      el('record').oninput = event => {
+        el('output').hidden = true
+        if (event.target !== el('physical')) el('physical').checked = false
+      }
+      const report = {}
+      function mark(index, state) {
+        report[checks[index]] = state
+        rows[index].textContent = rows[index].dataset.state = state
+        el('output').hidden = true
+        el('physical').checked = false
+      }
+      const pending = () => rows.forEach((_, i) => mark(i, '待测'))
+      pending()
+      // 仅本次会话使用的随机空间。刷新后可继续重开或清理，禁用存储时仍可测试预览。
+      const slot = 'odp-device-check:' + location.pathname
+      let namespace =
+        'device-check-' + Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')
+      let started = false
+      try {
+        const saved = sessionStorage.getItem(slot)
+        if (/^device-check-\d+-\d+-\d+-\d+$/.test(saved)) {
+          namespace = saved
+          started = true
+          tip('检测到未清理的自测，请重开原件或清理自测数据。')
+        }
+      } catch {}
+      let viewer
+      let busy = false
+      let away = false
+      function buttons() {
+        el('start').disabled = busy
+        el('reopen').disabled = el('clear').disabled = busy || !started
+        el('save').disabled = el('saveRecord').disabled = busy
+      }
+      buttons()
+      function mount() {
+        viewer?.destroy()
+        viewer = createViewer('main', {
+          toolbar: false,
+          sidebar: false,
+          allowDrop: false,
+          continuous: false,
+          cache: {
+            namespace,
+            files: true,
+            history: true,
+            readingPosition: true,
+            maxCount: 1,
+            maxAgeDays: 1,
+          },
+        })
+      }
+      async function run(index, task) {
+        if (busy) return
+        busy = true
+        buttons()
+        tip('正在检查…')
+        mark(index, '检查中')
+        try {
+          if (await task()) mark(index, '通过')
+          else throw Error()
+        } catch {
+          mark(index, '失败')
+          tip('检查未通过，请核对存储权限、示例文件和当前页码。')
+        } finally {
+          busy = false
+          buttons()
+        }
+      }
+      const second = async () => (await viewer.getPosition()).page === 2
+      el('start').onclick = () => {
+        pending()
+        for (const select of manual.values()) select.value = '待测'
+        el('peak').value = ''
+        away = false
+        started = true
+        try {
+          sessionStorage.setItem(slot, namespace)
+        } catch {}
+        run(0, async () => {
+          mount()
+          const response = await fetch('./web/sample.docx')
+          if (!response.ok) return false
+          const sample = new File([await response.blob()], 'sample.docx')
+          try {
+            const { quota, usage } = await navigator.storage.estimate()
+            mark(
+              1,
+              Number.isFinite(quota - usage) && quota - usage >= sample.size ? '通过' : '失败',
+            )
+          } catch {
+            mark(1, '不可用')
+          }
+          await viewer.open(sample, { documentId: 'device-sample-v1' })
+          try {
+            const info = await viewer.getCacheInfo()
+            mark(2, info.fileCount === 1 && info.fileBytes === sample.size ? '通过' : '失败')
+          } catch {
+            mark(2, '失败')
+          }
+          await viewer.goToPage(2)
+          tip('切到其他应用再返回，检查第 2 页是否保留。然后点「重开原件」。')
+          return second()
+        })
+      }
+      document.addEventListener('visibilitychange', () => {
+        if (busy || !viewer || !started || report[checks[0]] !== '通过') return
+        if (document.hidden) away = true
+        else if (away) {
+          away = false
+          run(3, async () => {
+            tip('已返回。点「重开原件」检查新实例能否续读。')
+            return second()
+          })
+        }
+      })
+      el('reopen').onclick = () =>
+        run(4, async () => {
+          // 用户可能在进度定时保存前就点了重开。读取历史会先刷新待保存的位置。
+          await viewer?.getHistory()
+          mount()
+          const { files } = await viewer.getCacheInfo()
+          if (files.length !== 1) return false
+          await viewer.openCachedFile(files[0].key)
+          tip('请核对第 2 页，然后清理自测数据并导出结果。')
+          return second()
+        })
+      el('clear').onclick = () =>
+        run(5, async () => {
+          if (!viewer) mount()
+          await viewer.clearCache()
+          const info = await viewer.getCacheInfo()
+          if (info.fileCount || info.fileBytes || info.historyCount) return false
+          viewer.destroy()
+          viewer = undefined
+          started = false
+          try {
+            sessionStorage.removeItem(slot)
+          } catch {}
+          tip('自测数据已清理。请导出六项结果，再按需填写真机验收记录。')
+          return true
+        })
+      function download(name, value) {
+        const data = JSON.stringify(value, null, 2)
+        document.querySelector('pre').textContent = data
+        const details = el('output')
+        details.hidden = false
+        details.open = true
+        const link = document.createElement('a')
+        link.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }))
+        link.download = name
+        link.click()
+        setTimeout(() => URL.revokeObjectURL(link.href), 30000)
+      }
+      el('save').onclick = () => download('device-check.json', report)
+      el('record').onsubmit = event => {
+        event.preventDefault()
+        if (busy) return
+        const model = el('model').value.trim()
+        const osVersion = el('osVersion').value.trim()
+        const engineVersion = el('engineVersion').value.trim()
+        if (
+          (model && !/^[\p{L}\p{N} +_-]{1,40}$/u.test(model)) ||
+          [osVersion, engineVersion].some(v => v && !/^\d+(\.\d+)*$/.test(v))
+        ) {
+          el('notice').textContent = '型号仅限文字、数字、空格和 + _ -。版本请填写用点分隔的数字。'
+          el('notice').scrollIntoView()
+          return
+        }
+        download('device-record.json', {
+          schemaVersion: 1,
+          source: simulation ? 'simulation' : 'manual',
+          confirmedPhysical: !simulation && el('physical').checked,
+          recordedAt: new Date().toISOString(),
+          platform: el('platform').value,
+          model,
+          osVersion,
+          engineVersion,
+          peakMiB: el('peak').valueAsNumber || null,
+          checks: report,
+          manual: Object.fromEntries(Array.from(manual, ([key, field]) => [key, field.value])),
+        })
+      }
+    </script>
+  </body>
+</html>

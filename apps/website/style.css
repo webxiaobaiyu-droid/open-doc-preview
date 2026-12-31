@@ -716,6 +716,7 @@ tbody tr:hover {
 .csv {
   --tint: #137574;
 }
+.json,
 .txt,
 .md {
   --tint: #344964;

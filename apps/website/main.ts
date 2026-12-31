@@ -59,7 +59,7 @@ viewer.on('loaded', result => {
   const name = viewer.element.contentDocument?.getElementById('filename')?.textContent
   current.textContent = name || result.format.toUpperCase()
   const engine =
-    result.format === 'pdf' ? 'PDF.js' : result.format === 'md' ? 'Markdown' : 'JavaScript'
+    result.format === 'pdf' ? '自研 PDF' : result.format === 'md' ? 'Markdown' : 'JavaScript'
   document.getElementById('runtime')!.textContent = engine + ' · 本地渲染'
   for (const button of demos) {
     const sample = samples[button.dataset.demo ?? button.dataset.cite ?? '']

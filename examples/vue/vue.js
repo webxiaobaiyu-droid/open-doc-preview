@@ -11,11 +11,16 @@ export function mount(container, initial = {}) {
     }
   }
 
-  function toolbar({ viewer }) {
-    return h('div', [
+  function toolbar({ viewer }, paged) {
+    return h('div', { class: 'preview-tools' }, [
       h(
         'button',
-        { type: 'button', 'data-next': '', onClick: () => viewer.nextPage().catch(report) },
+        {
+          type: 'button',
+          'data-next': '',
+          disabled: paged === false,
+          onClick: () => viewer.nextPage().catch(report),
+        },
         '下一页',
       ),
       h(
@@ -29,11 +34,11 @@ export function mount(container, initial = {}) {
   const app = createApp({
     setup() {
       return () => {
-        const { customToolbar, ...options } = props.value
+        const { customToolbar, paged, ...options } = props.value
         return h(
           DocPreview,
           { ref, style: { height: '100%' }, ...options },
-          customToolbar ? { toolbar } : {},
+          customToolbar ? { toolbar: scope => toolbar(scope, paged) } : {},
         )
       }
     },

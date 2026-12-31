@@ -1,268 +1,1109 @@
 <!doctype html>
 <html lang="zh-CN">
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Open Doc Preview 接入示例</title>
-  <link rel="stylesheet" href="./basic.css" />
-  <style>
-    body {
-      margin: 0;
-      background: #f4f6fa;
-      color: #23324a;
-      font: 14px/1.5 system-ui;
-    }
-    main {
-      max-width: 1440px;
-      margin: auto;
-      padding: 0 clamp(12px, 3vw, 40px) 20px;
-    }
-    nav,
-    form,
-    .files {
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 8px 16px;
-    }
-    nav {
-      padding: 16px 0;
-      border-bottom: 1px solid #d6dce7;
-    }
-    strong {
-      margin-right: auto;
-      font-size: 16px;
-    }
-    a {
-      color: inherit;
-      text-decoration: none;
-    }
-    a[aria-current],
-    a:hover,
-    summary {
-      color: #2358c8;
-    }
-    a[aria-current] {
-      font-weight: 650;
-      text-decoration: underline;
-      text-underline-offset: 5px;
-    }
-    form {
-      padding: 14px 0;
-    }
-    label {
-      display: inline-flex;
-      gap: 5px;
-      align-items: center;
-    }
-    input {
-      margin: 0;
-      accent-color: #2358c8;
-    }
-    button,
-    select,
-    .pick {
-      padding: 5px 10px;
-      border: 1px solid #c3ccdd;
-      border-radius: 6px;
-      color: inherit;
-      background: white;
-      font: inherit;
-    }
-    button,
-    summary,
-    label,
-    select {
-      cursor: pointer;
-    }
-    .pick {
-      position: relative;
-      background: #2358c8;
-      border-color: #2358c8;
-      color: white;
-    }
-    .pick:focus-within {
-      outline: 2px solid #132f70;
-      outline-offset: 2px;
-    }
-    #file {
-      position: absolute;
-      inset: 0;
-      opacity: 0;
-      width: 100%;
-      cursor: pointer;
-    }
-    .files {
-      gap: 8px;
-    }
-    output {
-      margin-left: auto;
-      color: #495c79;
-    }
-    output.error {
-      color: #ac2e24;
-    }
-    details {
-      margin: 12px 0;
-    }
-    pre {
-      background: #e7ecf5;
-      padding: 12px;
-      overflow: auto;
-    }
-    #host {
-      background: white;
-      border: 1px solid #d6dce7;
-      border-radius: 8px;
-      overflow: hidden;
-      height: max(440px, calc(100dvh - 230px));
-    }
-    @media (max-width: 640px) {
-      strong,
-      output {
-        width: 100%;
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SDK Playground · Open Doc Preview 接入示例</title>
+    <link rel="icon" href="./preview/mark.svg" />
+    <link rel="stylesheet" href="./basic.css" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      :root {
+        --line: #dfe4ec;
+        --muted: #57677f;
+        --blue: #2555c9;
+        --gutter: clamp(16px, 2.2vw, 36px);
+        font:
+          14px/1.5 system-ui,
+          sans-serif;
+        color: #1d2a40;
+        background: #f4f6fa;
+      }
+      body,
+      h1,
+      h2,
+      p,
+      pre,
+      ol {
+        margin: 0;
+      }
+      svg {
+        width: 17px;
+        height: 17px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.7;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      a {
+        color: var(--blue);
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+      button,
+      select,
+      input,
+      .pick {
+        color: inherit;
+        font: inherit;
+        accent-color: var(--blue);
+      }
+      button,
+      select,
+      label,
+      summary,
+      input {
+        cursor: pointer;
+      }
+      button,
+      .pick,
+      select {
+        min-height: 34px;
+        padding: 5px 10px;
+        border-radius: 7px;
+        border: 1px solid #cfd7e4;
+        background: white;
+      }
+      button:hover,
+      select:hover,
+      .pick:hover {
+        background: #f0f5ff;
+        border-color: #a6b9df;
+      }
+      :focus-visible,
+      .pick:focus-within {
+        outline: 2px solid var(--blue);
+        outline-offset: 3px;
+      }
+      button:disabled {
+        opacity: 0.55;
+        cursor: default;
+      }
+      .row,
+      button,
+      .pick,
+      h1,
+      h2,
+      nav,
+      label,
+      .bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
       }
       button,
       .pick {
-        padding-inline: 7px;
+        justify-content: center;
       }
-    }
-  </style>
-  <main>
-    <nav aria-label="接入方式">
-      <strong>Open Doc Preview · 接入示例</strong>
-      <a href="?mode=basic">JavaScript</a>
-      <a href="?mode=react">React</a>
-      <a href="?mode=vue">Vue</a>
-      <a href="iframe.html">iframe</a>
-    </nav>
-    <form aria-label="预览配置">
-      <label
-        >缩放<select name="zoom">
-          <option value="fit">适宽</option>
-          <option value="100">100%</option>
-          <option value="125">125%</option>
-        </select></label
-      >
-      <label><input type="checkbox" name="continuous" checked />连续阅读</label>
-      <label><input type="checkbox" name="toolbar" checked />工具栏</label>
-      <label><input type="checkbox" name="sidebar" />侧栏</label>
-      <label><input type="checkbox" name="limits" />下次起仅允许 DOCX</label>
-      <button type="button" id="resetOptions">重置配置</button>
-    </form>
-    <div class="files">
-      <label class="pick"
-        >本地文件<input
-          type="file"
-          id="file"
-          accept=".doc,.docx,.xls,.xlsx,.ppt,.pptx,.pdf,.md,.markdown,.txt,.csv,.png,.jpg,.jpeg,.gif,.webp,.bmp"
-      /></label>
-      <button id="switch">切换示例</button>
-      <button id="bytes">宿主下载示例</button>
-      <output aria-live="polite">正在加载</output>
-    </div>
-    <details>
-      <summary>查看当前实例配置</summary>
-      <pre></pre>
-      传给 createViewer 的选项也可作为 React 或 Vue 组件属性。宿主下载使用公开样例演示 Blob
-      传递。本地文件留在浏览器中。
-    </details>
-    <div id="host"></div>
-  </main>
-  <script type="module">
-    const requested = new URLSearchParams(location.search).get('mode')
-    const mode = ['vue', 'react'].includes(requested) ? requested : 'basic'
-    document.querySelector('a[href="?mode=' + mode + '"]').setAttribute('aria-current', 'page')
-    const { mount } = await import('./' + mode + '.js')
-    const status = document.querySelector('output')
-    const form = document.querySelector('form')
-    const baseUrl = './preview/index.html'
-    function options() {
-      const { zoom, toolbar, sidebar, continuous, limits } = form.elements
-      const display = {
-        zoom: zoom.value === 'fit' ? 'fit' : Number(zoom.value),
-        toolbar: toolbar.checked,
-        sidebar: sidebar.checked,
-        continuous: continuous.checked,
-        limits: limits.checked ? { allowedFormats: ['docx'] } : undefined,
+      .row {
+        justify-content: space-between;
       }
-      document.querySelector('pre').textContent = JSON.stringify({ baseUrl, ...display }, null, 2)
-      return display
-    }
-    const samples = [
-      'sample.docx',
-      'sample.doc',
-      'slides.pptx',
-      'walk.ppt',
-      'sheet.xlsx',
-      'sheet.xls',
-      'report.pdf',
-      'guide.md',
-      'walk.txt',
-      'traffic.csv',
-      'route.png',
-    ]
-    let current = 0
-    const sample = () => './preview/' + samples[current]
-    const app = mount(document.querySelector('#host'), {
-      ...options(),
-      src: sample(),
-      baseUrl,
-      onLoaded: ({ format, engine, pages, sheets }) => {
-        const label = format === 'md' ? 'Markdown' : format.toUpperCase()
-        const size = pages ? pages + ' 页' : sheets ? sheets.length + ' 张工作表' : '连续阅读'
-        status.className = ''
-        status.textContent = [label, size, engine].join(' · ')
-      },
-      onError: error => {
+      .plain {
+        border: 0;
+        min-height: 28px;
+        padding: 3px 5px;
+        color: var(--blue);
+        background: transparent;
+        font-size: 13px;
+      }
+      .primary {
+        color: white;
+        background: var(--blue);
+        border-color: var(--blue);
+        padding-inline: 14px;
+        font-weight: 550;
+      }
+      .primary:hover {
+        background: #1641ac;
+        border-color: #1641ac;
+      }
+      header {
+        background: white;
+        border-bottom: 1px solid var(--line);
+      }
+      .bar,
+      main {
+        max-width: 1680px;
+        margin: auto;
+        padding-inline: var(--gutter);
+      }
+      .bar {
+        min-height: 68px;
+        gap: clamp(14px, 3vw, 50px);
+      }
+      h1 {
+        font-size: 17px;
+        letter-spacing: -0.45px;
+      }
+      h1 span {
+        font-size: 14px;
+        font-weight: 500;
+        letter-spacing: 0;
+        border-left: 1px solid var(--line);
+        padding-left: 14px;
+        margin-left: 6px;
+        color: var(--muted);
+      }
+      nav {
+        align-self: stretch;
+        gap: 20px;
+      }
+      nav a {
+        display: grid;
+        place-items: center;
+        height: 100%;
+        padding: 0 5px;
+        color: var(--muted);
+        border-block: 3px solid transparent;
+        font-weight: 550;
+      }
+      nav a:hover,
+      nav a[aria-current] {
+        color: var(--blue);
+        text-decoration: none;
+        border-bottom-color: currentColor;
+      }
+      .actions {
+        margin-left: auto;
+        gap: 14px;
+      }
+      main {
+        display: grid;
+        grid-template-columns: 308px minmax(0, 1fr);
+        align-items: start;
+        gap: 20px;
+        padding-block: 20px;
+      }
+      .panel {
+        background: white;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        box-shadow: 0 2px 4px #1d365005;
+      }
+      aside {
+        min-width: 0;
+      }
+      h2 {
+        font-size: 15px;
+      }
+      h2 svg {
+        color: var(--muted);
+      }
+      .group {
+        padding: 14px 17px;
+      }
+      .group + .group {
+        border-top: 1px solid var(--line);
+      }
+      .controls {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 11px 14px;
+        margin-top: 12px;
+      }
+      .controls .wide {
+        grid-column: 1/-1;
+      }
+      .controls select {
+        min-width: 0;
+        flex: 1;
+        padding-inline: 6px;
+      }
+      input[type='checkbox'] {
+        width: 16px;
+        height: 16px;
+        margin: 0;
+      }
+      label:has(:disabled) {
+        color: #7a8494;
+      }
+      summary {
+        margin-top: 12px;
+        color: var(--blue);
+        font-size: 13px;
+      }
+      #config {
+        font-size: 12px;
+        background: #f3f6fa;
+        border-radius: 6px;
+        padding: 10px;
+        margin-top: 8px;
+        overflow: auto;
+      }
+      .muted {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .themes {
+        display: flex;
+        gap: 8px;
+        margin: 12px 0;
+      }
+      .themes label {
+        flex: 1;
+        justify-content: center;
+        gap: 6px;
+        padding: 6px 0;
+        border-radius: 7px;
+        border: 1px solid var(--line);
+        font-size: 13px;
+      }
+      .themes label:has(:checked) {
+        border-color: var(--ink);
+        background: var(--tint);
+        color: var(--ink);
+        font-weight: 600;
+      }
+      .themes input {
+        appearance: none;
+        margin: 0;
+        width: 13px;
+        height: 13px;
+        border-radius: 50%;
+        background: var(--ink);
+      }
+      .themes input:checked {
+        box-shadow: inset 0 0 0 2px white;
+        outline: 1px solid var(--ink);
+      }
+      .themes input:focus-visible {
+        outline: 2px solid var(--blue);
+        outline-offset: 3px;
+      }
+      .group p {
+        margin-top: 9px;
+      }
+      #events {
+        list-style: none;
+        padding: 0;
+        height: clamp(125px, calc(100dvh - 650px), 320px);
+        overflow: auto;
+        margin-top: 10px;
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+      }
+      #events:empty::after {
+        content: '等待新的事件';
+        color: var(--muted);
+      }
+      #events li {
+        padding: 5px 0;
+        border-bottom: 1px solid #eef1f6;
+        gap: 4px;
+        overflow-wrap: anywhere;
+      }
+      #events span {
+        min-width: 0;
+        text-align: right;
+      }
+      #events code {
+        color: #395eac;
+      }
+      #events .error,
+      #events .error code,
+      .error {
+        color: #ab3326;
+      }
+      #logLevel,
+      [name='radius'] {
+        font-size: 12px;
+        min-height: 28px;
+        padding: 3px;
+      }
+      .files {
+        min-height: 56px;
+        flex-wrap: wrap;
+        justify-content: start;
+        margin-bottom: 12px;
+        padding: 10px 12px;
+      }
+      .files .muted {
+        display: flex;
+        align-items: center;
+        margin-left: auto;
+        gap: 5px;
+      }
+      .files .muted svg {
+        color: #168060;
+      }
+      .pick {
+        position: relative;
+        color: var(--blue);
+      }
+      #file {
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+        width: 100%;
+      }
+      #preview {
+        height: max(480px, calc(100vh - 180px));
+        height: max(480px, calc(100dvh - 180px));
+      }
+      .preview-summary {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 6px;
+      }
+      output {
+        overflow-wrap: anywhere;
+      }
+      #metrics {
+        font-variant-numeric: tabular-nums;
+      }
+      #problem {
+        flex-wrap: wrap;
+        background: #fff5ef;
+        border: 1px solid #efc1a7;
+        color: #8a3425;
+        padding: 10px 14px;
+        margin-bottom: 12px;
+        border-radius: 8px;
+      }
+      #advice {
+        flex: 1 1 220px;
+        overflow-wrap: anywhere;
+      }
+      dialog {
+        padding: 20px;
+        color: inherit;
+        border: 1px solid var(--line);
+        width: min(94vw, 840px);
+        border-radius: 14px;
+        box-shadow: 0 16px 70px #11244933;
+      }
+      dialog::backdrop {
+        background: #17254066;
+      }
+      dialog p {
+        margin: 10px 0;
+      }
+      #code {
+        color: #e3efff;
+        background: #122139;
+        padding: 16px;
+        margin-bottom: 14px;
+        border-radius: 8px;
+        font:
+          13px/1.65 ui-monospace,
+          monospace;
+        max-height: 58vh;
+        overflow: auto;
+      }
+      #copyStatus {
+        flex: 1;
+      }
+      .mobile {
+        display: none;
+      }
+      @media (max-width: 1150px) {
+        main {
+          grid-template-columns: 282px minmax(0, 1fr);
+          gap: 14px;
+        }
+        .group {
+          padding-inline: 12px;
+        }
+        .files .muted {
+          width: 100%;
+        }
+        #preview {
+          height: max(480px, calc(100dvh - 204px));
+        }
+      }
+      @media (max-width: 960px) {
+        .bar {
+          flex-wrap: wrap;
+          padding-top: 10px;
+          gap: 6px;
+        }
+        nav {
+          order: 1;
+          width: 100%;
+          min-height: 42px;
+          justify-content: space-between;
+          gap: 0;
+        }
+        main {
+          grid-template-columns: minmax(0, 1fr);
+          padding-block: 12px;
+        }
+        aside {
+          grid-row: 2;
+        }
+        .mobile {
+          display: inline;
+          font-size: 13px;
+        }
+        .files .muted {
+          width: auto;
+        }
+        #events {
+          height: 200px;
+        }
+        #preview {
+          height: 68vh;
+          height: max(410px, 68dvh);
+        }
+      }
+      @media (max-width: 640px) {
+        :root {
+          --gutter: 10px;
+        }
+        h1 {
+          font-size: 15px;
+          gap: 6px;
+        }
+        h1 img {
+          width: 24px;
+          height: 24px;
+        }
+        h1 span,
+        .primary svg {
+          display: none;
+        }
+        .primary {
+          padding: 5px 8px;
+        }
+        .actions {
+          gap: 9px;
+        }
+        .files {
+          padding: 9px;
+        }
+        .files .muted {
+          width: 100%;
+        }
+        .files button,
+        .pick {
+          flex: auto;
+        }
+        #sample {
+          flex: 1 1 60%;
+          min-width: 0;
+        }
+        dialog {
+          padding: 12px;
+        }
+      }
+    </style>
+    <style id="appearance"></style>
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <h1>
+          <img alt="" src="./preview/mark.svg" width="30" height="30" />Open Doc Preview<span
+            >SDK Playground</span
+          >
+        </h1>
+        <nav aria-label="接入方式">
+          <a href="?mode=basic">JavaScript</a>
+          <a href="?mode=react">React</a>
+          <a href="?mode=vue">Vue</a>
+          <a href="?mode=iframe">iframe</a>
+        </nav>
+        <div class="actions row">
+          <a class="mobile" href="#settings">配置</a>
+          <button type="button" class="primary" id="showCode">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="m7 6-6 6 6 6m10-12 6 6-6 6m-3-15-4 18" /></svg
+            >接入代码
+          </button>
+        </div>
+      </div>
+    </header>
+    <main>
+      <aside id="settings" class="panel">
+        <form aria-label="预览配置" autocomplete="off">
+          <section class="group">
+            <div class="row">
+              <h2>
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                  <path d="M3 7h4m6 0h8M3 17h9m6 0h3" />
+                  <circle cx="10" cy="7" r="3" />
+                  <circle cx="15" cy="17" r="3" /></svg
+                >预览配置
+              </h2>
+              <button type="button" class="plain" id="resetOptions">重置配置</button>
+            </div>
+            <div class="controls">
+              <label
+                >缩放<select name="zoom">
+                  <option value="fit">适宽</option>
+                  <option value="75">75%</option>
+                  <option value="100">100%</option>
+                  <option value="125">125%</option>
+                  <option value="150">150%</option>
+                </select></label
+              >
+              <label
+                >页距<select name="pageGap">
+                  <option value="0">0 px</option>
+                  <option value="16" selected>16 px</option>
+                  <option value="32">32 px</option>
+                </select></label
+              >
+              <label><input type="checkbox" name="continuous" checked />连续阅读</label>
+              <label><input type="checkbox" name="sidebar" />侧栏</label>
+              <label><input type="checkbox" name="toolbar" checked />内置工具栏</label>
+              <label><input type="checkbox" name="watermark" />示例水印</label>
+              <label class="wide"><input type="checkbox" name="limits" />下次起仅允许 DOCX</label>
+            </div>
+            <details>
+              <summary>查看当前实例配置</summary>
+              <pre id="config" tabindex="0"></pre>
+              <p class="muted">仅列出宿主传入的实例选项。格式和容量还受部署配置限制。</p>
+            </details>
+          </section>
+          <section class="group">
+            <div class="row">
+              <h2>
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                  <rect x="3" y="4" width="18" height="16" rx="3" />
+                  <path d="M3 10h18M8 10v10" /></svg
+                >宿主主题
+              </h2>
+              <label class="muted"
+                >圆角<select name="radius">
+                  <option value="0">0 px</option>
+                  <option value="10" selected>10 px</option>
+                  <option value="20">20 px</option>
+                </select></label
+              >
+            </div>
+            <div class="themes" role="group" aria-label="宿主配色">
+              <label style="--ink: #2854b5; --tint: #edf3ff"
+                ><input type="radio" name="palette" value="blue" checked />靛蓝</label
+              >
+              <label style="--ink: #096955; --tint: #e4f6f0"
+                ><input type="radio" name="palette" value="green" />松绿</label
+              >
+              <label style="--ink: #333e55; --tint: #ebedf2"
+                ><input type="radio" name="palette" value="slate" />墨色</label
+              >
+            </div>
+            <label><input type="checkbox" name="customToolbar" />用宿主工具栏替换内置工具栏</label>
+            <p class="muted">配色作用于外框、状态栏和宿主按钮。正文深浅色请在阅读器内切换。</p>
+          </section>
+          <section class="group" aria-label="接入诊断">
+            <div class="row">
+              <h2>
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5" /></svg
+                >接入诊断
+              </h2>
+              <select name="logLevel" aria-label="诊断级别" id="logLevel">
+                <option value="info">info</option>
+                <option value="debug">debug</option>
+                <option value="off">关闭日志</option>
+              </select>
+              <button type="button" class="plain" id="clear">清空列表</button>
+            </div>
+            <ol id="events" tabindex="0" aria-label="近期事件，最新在上"></ol>
+            <p class="muted">最近 50 条事件与日志，仅在本页展示。阶段耗时从本次打开开始累计。</p>
+          </section>
+        </form>
+      </aside>
+      <section id="demo" aria-label="实时预览">
+        <div class="row files panel">
+          <select id="sample" aria-label="选择示例">
+            <option value="sample.docx">DOCX · 城市漫步</option>
+            <option value="sample.doc">DOC · 旧版文档</option>
+            <option value="slides.pptx">PPTX · 幻灯片</option>
+            <option value="walk.ppt">PPT · 旧版演示</option>
+            <option value="sheet.xlsx">XLSX · 工作簿</option>
+            <option value="sheet.xls">XLS · 旧版表格</option>
+            <option value="report.pdf">PDF · 报告</option>
+            <option value="guide.md">Markdown · 指南</option>
+            <option value="walk.txt">TXT · 手记</option>
+            <option value="records.json">JSON · 记录</option>
+            <option value="traffic.csv">CSV · 客流</option>
+            <option value="route.png">PNG · 路线图</option>
+            <option value="broken">损坏的 DOCX（测试失败）</option>
+            <option value="local" hidden disabled>本地文件 · File</option>
+            <option value="blob" hidden disabled>宿主下载 · Blob</option>
+          </select>
+          <button id="switch">切换示例</button>
+          <label class="pick"
+            ><svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M3 18V5h7l2 3h9v4M3 19l3-7h16l-3 7Z" /></svg
+            >本地文件<input
+              type="file"
+              id="file"
+              accept=".doc,.docx,.xls,.xlsx,.ppt,.pptx,.pdf,.md,.markdown,.txt,.json,.csv,.png,.jpg,.jpeg,.gif,.webp,.bmp"
+          /></label>
+          <button id="bytes">宿主下载示例</button>
+          <span class="muted"
+            ><svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M12 3 4 6v5q0 6 8 10 8-4 8-10V6ZM8.5 11.5l2.5 2.5 4.5-5" /></svg
+            >本地解析，不上传文件</span
+          >
+        </div>
+        <div id="problem" class="row" role="alert" hidden>
+          <span id="advice"></span><button id="retry">重试</button>
+        </div>
+        <div id="preview">
+          <div class="preview-tools" id="tools" hidden>
+            <button type="button" data-next disabled>下一页</button
+            ><button type="button" data-fit>适宽</button>
+          </div>
+          <div id="host"></div>
+          <div class="preview-summary">
+            <output aria-live="polite">正在加载</output><span id="metrics"></span>
+          </div>
+        </div>
+        <div class="row muted">
+          <a class="mobile" href="#settings">调整配置与查看诊断 ↓</a
+          ><a id="standalone" href="./iframe.html" hidden>查看独立 iframe 示例 ↗</a>
+        </div>
+      </section>
+    </main>
+    <dialog aria-labelledby="codeTitle">
+      <div class="row">
+        <h2 id="codeTitle">接入代码</h2>
+        <button id="closeCode" class="plain">关闭</button>
+      </div>
+      <p id="instructions"></p>
+      <pre id="code" tabindex="0"></pre>
+      <div class="row">
+        <span role="status" id="copyStatus"></span
+        ><button class="primary" id="copy">复制代码</button>
+      </div>
+    </dialog>
+    <script type="module">
+      import snippets from './snippets.js'
+
+      const $ = selector => document.querySelector(selector)
+      const form = $('form')
+      const fields = form.elements
+      const status = $('output')
+      const sample = $('#sample')
+      const events = $('#events')
+      const baseUrl = './preview/index.html'
+      const requested = new URLSearchParams(location.search).get('mode')
+      const mode = ['vue', 'react', 'iframe'].includes(requested) ? requested : 'basic'
+      const framework = mode === 'vue' || mode === 'react'
+      const active = $('nav a[href="?mode=' + mode + '"]')
+      active.setAttribute('aria-current', 'page')
+      $('#standalone').hidden = mode !== 'iframe'
+      const { mount } = await import('./' + mode + '.js')
+      const watermark = { text: '内部预览', opacity: 0.18 }
+      const limits = { allowedFormats: ['docx'] }
+      let app
+      let connected = false
+      let previous = {}
+      let localFile
+      let download
+      let locationLabel = ''
+      let scale = ''
+      let hasDocument = false
+      let current = 0
+
+      function options() {
+        const { zoom, toolbar, sidebar, continuous, customToolbar, pageGap, logLevel } = fields
+        return {
+          zoom: zoom.value === 'fit' ? 'fit' : Number(zoom.value),
+          toolbar: toolbar.checked && !customToolbar.checked,
+          sidebar: sidebar.checked,
+          continuous: continuous.checked,
+          pageGap: Number(pageGap.value),
+          // 由宿主统一选择文件，确保代码示例始终对应当前输入。
+          showOpen: false,
+          allowDrop: false,
+          logLevel: logLevel.value,
+          watermark: fields.watermark.checked ? watermark : undefined,
+          limits: fields.limits.checked ? limits : undefined,
+        }
+      }
+
+      // 只作用于宿主元素。代码窗口复用同一份 CSS，不访问 iframe 内部 DOM。
+      function appearance() {
+        const palette = $('[name=palette]:checked').parentElement.style
+        const ink = palette.getPropertyValue('--ink')
+        const tint = palette.getPropertyValue('--tint')
+        return `#preview {
+  --ink: ${ink};
+  --tint: ${tint};
+  border: 1px solid var(--ink);
+  border-radius: ${fields.radius.value}px;
+  overflow: hidden;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  background: white;
+}
+#preview #host { flex: 1; min-height: 0; }
+#preview .preview-summary, #preview .preview-tools {
+  background: var(--tint);
+  color: var(--ink);
+  padding: 9px 14px;
+  font: 13px/1.5 system-ui, sans-serif;
+}
+#preview .preview-tools button {
+  display: inline-block;
+  margin-right: 8px;
+  background: var(--ink);
+  color: white;
+  border: 0;
+  border-radius: 6px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+#preview .preview-tools button:disabled { opacity: .5; cursor: default; }`
+      }
+
+      function configure() {
+        const custom = fields.customToolbar.checked
+        fields.toolbar.disabled = custom
+        fields.pageGap.disabled = !fields.continuous.checked
+        $('#tools').hidden = framework || !custom
+        $('#appearance').textContent = appearance()
+        const display = options()
+        $('#config').textContent = JSON.stringify({ baseUrl, ...display }, null, 2)
+        if (framework) {
+          display.customToolbar = custom
+        }
+        // 只传改变的字段，避免换配色时覆盖用户刚刚在阅读器内调整的缩放。
+        const patch = {}
+        for (const key of Object.keys(display)) {
+          if (display[key] !== previous[key]) {
+            patch[key] = display[key]
+          }
+        }
+        previous = display
+        if (app && Object.keys(patch).length) {
+          app.update(patch)
+        }
+      }
+
+      function record(type, text, failed = false) {
+        const row = document.createElement('li')
+        row.className = failed ? 'row error' : 'row'
+        const name = document.createElement('code')
+        name.textContent = type
+        const detail = document.createElement('span')
+        detail.textContent = text
+        row.append(name, detail)
+        events.prepend(row)
+        if (events.children.length > 50) {
+          events.lastElementChild.remove()
+        }
+      }
+
+      function report(error) {
+        if (error.name === 'AbortError') {
+          return
+        }
+        const hints = {
+          READY_TIMEOUT:
+            '检查预览页与 config.json 是否可访问，以及 parentOrigins 是否允许当前来源。',
+          UNSUPPORTED_FORMAT: '检查扩展名与允许格式。若已勾选仅允许 DOCX，请取消后重试。',
+          INVALID_DOCUMENT: '检查文件内容和扩展名是否一致，或切换到其他示例。',
+          FILE_TOO_LARGE: '核对部署端与实例的大小限制，换用较小的文件。',
+          AUTH_FAILED: '核对文件服务的访问权限或改由宿主下载。',
+          TIMEOUT: '检查文件大小与读取超时设置。',
+          INVALID_ARGUMENT: '核对选项类型与当前格式支持的命令。',
+          PASSWORD_REQUIRED: '请换用无需密码即可打开的文档。',
+        }
+        const code = error.code || 'HOST_ERROR'
         status.className = 'error'
-        status.textContent = error.code + ' · ' + error.message
-      },
-    })
-    form.onchange = () => app.update(options())
-    document.querySelector('#resetOptions').onclick = () => {
-      form.reset()
-      app.update(options())
-    }
-    let download
-    function open(src, openOptions) {
-      download?.abort()
-      app.update({ src, openOptions })
-    }
-    document.querySelector('#switch').onclick = () => {
-      current = (current + 1) % samples.length
-      open(sample())
-    }
-    document.querySelector('#file').onchange = event => {
-      if (event.target.files.length) {
-        open(event.target.files[0])
+        status.textContent = code + ' · ' + error.message
+        record('error', code, true)
+        $('#advice').textContent =
+          (hasDocument ? '仍显示上次成功的文档。' : '') +
+          (hints[code] || '检查静态资源路径、HTTP 响应与跨域访问设置。')
+        $('#problem').hidden = false
       }
-      event.target.value = ''
-    }
-    document.querySelector('#bytes').onclick = async () => {
-      download?.abort()
-      download = new AbortController()
-      const { signal } = download
-      try {
-        const response = await fetch('./preview/illustrated.docx', { signal })
-        if (!response.ok) {
-          throw Error('HTTP ' + response.status)
-        }
-        const blob = await response.blob()
-        if (!signal.aborted) {
-          open(blob, { fileName: '宿主下载.docx' })
-        }
-      } catch (error) {
-        if (!signal.aborted) {
-          status.className = 'error'
-          status.textContent = '宿主下载失败 · ' + error.message
-        }
+
+      function metrics() {
+        $('#metrics').textContent = [locationLabel, scale].filter(Boolean).join(' · ')
       }
-    }
-    window.addEventListener('pagehide', event => {
-      if (!event.persisted) {
+
+      const callbacks = {
+        onReady() {
+          connected = true
+          record('ready', '通信已就绪')
+        },
+        onLoaded({ format, engine, pages, sheets, warnings }) {
+          hasDocument = true
+          const label = format === 'md' ? 'Markdown' : format.toUpperCase()
+          const size = pages ? pages + ' 页' : sheets ? sheets.length + ' 张工作表' : '连续阅读'
+          status.className = ''
+          status.textContent = [label, size, engine].join(' · ')
+          $('#problem').hidden = true
+          record(
+            'loaded',
+            label + ' · ' + size + (warnings.length ? ' · ' + warnings.length + ' 条警告' : ''),
+          )
+          if (!pages && !sheets) {
+            locationLabel = ''
+          }
+          metrics()
+          if (framework) {
+            app.update({ paged: pages > 1 })
+          } else {
+            $('#tools [data-next]').disabled = !(pages > 1)
+          }
+        },
+        onError: report,
+        onPageChange({ page, total }) {
+          locationLabel = '第 ' + page + ' / ' + total + ' 页'
+          record('pageChange', locationLabel)
+          metrics()
+        },
+        onSheetChange({ sheet }) {
+          locationLabel = '第 ' + sheet + ' 张工作表'
+          record('sheetChange', locationLabel)
+          metrics()
+        },
+        onZoomChange({ zoom }) {
+          scale = zoom + '%'
+          record('zoomChange', scale)
+          metrics()
+        },
+        onLog({ stage, id, phase, code, elapsedMs }) {
+          const message = [phase, code, elapsedMs + ' ms'].filter(Boolean).join(' · ')
+          record('#' + id + ' ' + stage, message, stage === 'error')
+          if (stage === 'cancel' && !download) {
+            status.textContent = '已取消打开'
+          }
+        },
+      }
+
+      function start() {
+        app?.unmount()
+        connected = false
+        hasDocument = false
+        locationLabel = scale = ''
+        metrics()
+        app = mount($('#host'), {
+          baseUrl,
+          ...previous,
+          ...callbacks,
+          ...(framework && { paged: false }),
+        })
+      }
+
+      const blobName = '宿主下载.docx'
+      const blobUrl = './preview/illustrated.docx'
+      async function openSelected() {
         download?.abort()
-        app.unmount()
+        download = undefined
+        $('#problem').hidden = true
+        status.className = ''
+        status.textContent = '正在打开…'
+        const kind = sample.value
+        if (sample.selectedIndex < samples) {
+          current = sample.selectedIndex
+        }
+        if (kind !== 'local') {
+          localFile = undefined
+        }
+        if (kind === 'blob') {
+          download = new AbortController()
+          const { signal } = download
+          try {
+            const response = await fetch(blobUrl, { signal })
+            if (!response.ok) {
+              throw Error('HTTP ' + response.status)
+            }
+            const src = await response.blob()
+            if (!signal.aborted) {
+              download = undefined
+              app.update({ src, openOptions: { fileName: blobName } })
+            }
+          } catch (error) {
+            if (!signal.aborted) {
+              download = undefined
+              report({ code: 'HOST_DOWNLOAD', message: '宿主下载失败 · ' + error.message })
+            }
+          }
+          return
+        }
+        // 每次重试都提供新引用，组件也能重开相同的 URL 或文件。
+        let src
+        if (kind === 'local') {
+          src = new File([localFile], localFile.name, {
+            type: localFile.type,
+            lastModified: localFile.lastModified,
+          })
+        } else if (kind === 'broken') {
+          src = new File(['invalid'], 'broken.docx')
+        } else {
+          src = new URL('./preview/' + kind, document.baseURI)
+        }
+        app.update({ src, openOptions: undefined })
       }
-    })
-  </script>
+
+      form.onchange = configure
+      $('#resetOptions').onclick = () => {
+        form.reset()
+        configure()
+      }
+      $('#clear').onclick = () => events.replaceChildren()
+      $('#retry').onclick = () => {
+        if (!connected) {
+          start()
+        }
+        openSelected()
+      }
+      sample.onchange = openSelected
+      const samples = sample.querySelector('[value=broken]').index
+      $('#switch').onclick = () => {
+        sample.selectedIndex = (current + 1) % samples
+        openSelected()
+      }
+      $('#file').onchange = event => {
+        if (event.target.files.length) {
+          localFile = event.target.files[0]
+          sample.value = 'local'
+          openSelected()
+        }
+        event.target.value = ''
+      }
+      $('#bytes').onclick = () => {
+        sample.value = 'blob'
+        openSelected()
+      }
+      $('#tools [data-next]').onclick = () => Promise.resolve(app.viewer.nextPage()).catch(report)
+      $('#tools [data-fit]').onclick = () => Promise.resolve(app.viewer.zoom('fit')).catch(report)
+      window.addEventListener('pagehide', event => {
+        if (!event.persisted) {
+          download?.abort()
+          app.unmount()
+        }
+      })
+
+      // 复制的是独立工程入口。只引用公开样例，绝不序列化用户选择的文件。
+      function sourceCode(kind) {
+        if (kind === 'local') {
+          return `const input = document.createElement('input')
+input.type = 'file'
+preview.before(input)
+input.onchange = () => {
+  if (input.files.length) app.update({ src: input.files[0] })
+  input.value = ''
+}`
+        }
+        if (kind === 'blob') {
+          return `async function download() {
+  const response = await fetch('${blobUrl}')
+  if (!response.ok) throw Error('HTTP ' + response.status)
+  app.update({ src: await response.blob(), openOptions: { fileName: '${blobName}' } })
+}
+download().catch(showError)`
+        }
+        if (kind === 'broken') {
+          return `// 故意传入损坏的 DOCX，演示错误事件。
+app.update({ src: new File(['invalid'], 'broken.docx') })`
+        }
+        return 'app.update({ src: ' + JSON.stringify('./preview/' + kind) + ' })'
+      }
+
+      function code() {
+        const custom = fields.customToolbar.checked
+        const buttons = custom && !framework
+        const tools = buttons
+          ? '<div class="preview-tools"><button type="button" data-next disabled>下一页</button><button type="button" data-fit>适宽</button></div>'
+          : ''
+        const toolbar = buttons
+          ? `
+const next = preview.querySelector('[data-next]')
+next.onclick = () => Promise.resolve(app.viewer.nextPage()).catch(showError)
+preview.querySelector('[data-fit]').onclick = () => Promise.resolve(app.viewer.zoom('fit')).catch(showError)
+`
+          : ''
+        const paging = framework
+          ? 'app.update({ paged: result.pages > 1 })'
+          : 'next.disabled = !(result.pages > 1)'
+        const body = snippets[mode]
+        const offset = body.indexOf('export function mount(')
+        const display = JSON.stringify({ baseUrl, ...options() }, null, 2)
+        return `// main.js · 页面中放置 <div id="preview"></div>
+${body.slice(0, offset)}const options = ${display}
+const preview = document.querySelector('#preview')
+preview.style.height = '80vh'
+preview.innerHTML = '${tools}<div id="host"></div><output class="preview-summary"></output>'
+const status = preview.querySelector('output')
+function showError(error) {
+  status.textContent = (error.code || 'HOST_DOWNLOAD') + ' · ' + error.message
+}
+const app = mount(preview.querySelector('#host'), {
+  ...options,${framework && custom ? '\n  customToolbar: true, paged: false,' : ''}
+  onReady() { status.textContent = '通信已就绪' },
+  onLoaded(result) {
+    status.textContent = result.format.toUpperCase() + ' · ' + result.engine${custom ? '\n    ' + paging : ''}
+  },
+  onLog({ stage, elapsedMs }) { console.log(stage, elapsedMs) },
+  onError: showError,
+})
+${toolbar}
+${sourceCode(sample.value)}
+window.addEventListener('pagehide', event => {
+  if (!event.persisted) app.unmount()
+})
+
+// 宿主样式，可移入项目样式表。
+const style = document.createElement('style')
+style.textContent = ${JSON.stringify(appearance())}
+document.head.append(style)
+
+// 与 Playground 共用的 ${active.textContent} 接入函数。
+${body.slice(offset)}`
+      }
+
+      const dialog = $('dialog')
+      const snippet = $('#code')
+      $('#showCode').onclick = () => {
+        $('#codeTitle').textContent = active.textContent + ' 接入代码'
+        const setup =
+          mode === 'iframe'
+            ? '原生 ES 模块，无需 SDK 运行时。'
+            : '用项目打包工具加载 ES 模块，需安装 ' +
+              {
+                basic: 'open-doc-preview',
+                react: 'open-doc-preview、react、react-dom',
+                vue: 'open-doc-preview、vue',
+              }[mode] +
+              '。'
+        $('#instructions').textContent =
+          setup +
+          '用 odp-deploy 部署 ./preview/，在页面放置 <div id="preview"></div>。' +
+          (sample.value === 'local' ? '运行后重新选取文件，代码不含文件名或内容。' : '')
+        snippet.textContent = code()
+        $('#copyStatus').textContent = ''
+        dialog.showModal()
+        snippet.scrollTop = snippet.scrollLeft = 0
+      }
+      $('#closeCode').onclick = () => dialog.close()
+      $('#copy').onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(snippet.textContent)
+          $('#copyStatus').textContent = '已复制接入代码'
+        } catch {
+          const range = document.createRange()
+          range.selectNodeContents(snippet)
+          const selection = window.getSelection()
+          selection.removeAllRanges()
+          selection.addRange(range)
+          $('#copyStatus').textContent = '已选中代码，请手动复制'
+        }
+      }
+
+      sample.selectedIndex = 0
+      configure()
+      start()
+      openSelected()
+    </script>
+  </body>
 </html>

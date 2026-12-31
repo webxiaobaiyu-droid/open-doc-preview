@@ -1,7 +1,7 @@
-import { execFileSync } from 'node:child_process'
 import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { siteSample } from '../fixtures/word/site-sample.mjs'
 import { siteReport } from '../apps/website/report.mjs'
+import { packArchive } from './package.mjs'
 
 // 官网和预览器可分别发布，安装包中保留原有 web 目录和入口。
 const out = 'dist/website'
@@ -25,9 +25,7 @@ writeFileSync(out + '/preview/embed.html', viewer.replace('</head>', extra + '</
 copyFileSync('apps/website/embed.css', out + '/preview/embed.css')
 
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
-execFileSync('npm', ['pack', './dist', '--silent', '--ignore-scripts', '--pack-destination', out], {
-  stdio: 'inherit',
-})
+packArchive('./dist', out)
 const data = siteReport(out, version)
 const home = readFileSync('apps/website/index.html', 'utf8').replace(/{{(\w+)}}/g, (_, key) => {
   if (!Object.hasOwn(data, key)) {
