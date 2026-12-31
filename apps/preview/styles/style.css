@@ -582,6 +582,13 @@ aside:has(#wordNav:not([hidden]) #outlineRange:not([hidden])) {
   position: absolute;
   inset-inline: 0;
 }
+.pageStack canvas[data-citation] {
+  outline: 3px solid #e4b530;
+  outline-offset: -3px;
+}
+.pageStack canvas[data-citation='active'] {
+  outline-color: #d96b00;
+}
 
 /* 状态、错误和拖放提示 */
 footer {
@@ -611,26 +618,70 @@ footer {
   vertical-align: 2px;
   margin-right: 7px;
 }
-#alert:has([hidden]) {
+#alert:has(#error[hidden]) {
   display: none;
-}
-#dismiss:hover {
-  background: #ffffff26;
 }
 #alert {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 14px;
   z-index: 6;
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
   bottom: 47px;
-  padding: 6px 6px 6px 16px;
-  border-radius: 7px;
-  background: #8f3028;
-  color: white;
-  box-shadow: 0 3px 10px #23345025;
+  width: max-content;
+  max-width: min(460px, 94vw);
+  padding: 16px 12px 16px 18px;
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  background: white;
+  box-shadow:
+    0 14px 48px #172d5124,
+    0 2px 8px #172d510d;
+  line-height: 1.5;
+}
+#alert .error-icon {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 9px;
+  border-radius: 12px;
+  color: #bd402f;
+  background: #fff0ec;
+}
+#error {
+  display: block;
+  margin-top: 3px;
+  font-size: 13px;
+  color: #54627a;
+  overflow-wrap: anywhere;
+}
+#copyDiagnosticId {
+  font-size: 12px;
+  color: var(--blue);
+  padding: 4px 0 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+  height: auto;
+  user-select: text;
+}
+#reportHint {
+  display: block;
+}
+#dismiss {
+  flex: none;
+  color: var(--blue);
+}
+.dark #alert {
+  background: #192334;
+}
+.dark #error {
+  color: #b5c4db;
+}
+.dark #alert .error-icon {
+  background: #472e36;
+  color: #ffad99;
 }
 body.dragging::after {
   content: '松开以打开 Office、PDF 或 Markdown 文件';
@@ -704,22 +755,127 @@ body.dragging::after {
   padding: 26px 26px 26px 216px;
   z-index: 4;
 }
+/* 启动和打开阶段共用的 ODP 加载层。 */
+.odp-loading {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.odp-loading-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 14px;
+  min-height: 44px;
+  max-width: calc(100vw - 20px);
+  overflow: hidden;
+  background: white;
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  box-shadow:
+    0 8px 28px #1b35551c,
+    0 2px 5px #1b35550a;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: auto;
+}
+.odp-loading-card :empty:is(span, strong, small):not(.odp-loading-spin),
+.odp-loading-card:has(#bootCancel[hidden]) .odp-loading-spin,
+.odp-loading-card:has(#bootCancel:not([hidden])) .odp-loading-mark {
+  display: none;
+}
+#stageTime {
+  color: #65728a;
+  font-size: 12px;
+}
+.dark #stageTime {
+  color: #b5c4db;
+}
+#stageValue,
+#earlyProgress {
+  color: var(--blue);
+  font-weight: 600;
+  white-space: nowrap;
+}
+#stageBar {
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  height: 2px;
+  border: none;
+  background: transparent;
+  appearance: none;
+}
+#stageBar::-webkit-progress-bar {
+  background: transparent;
+}
+#stageBar::-webkit-progress-value {
+  background: var(--blue);
+}
+#stageBar::-moz-progress-bar {
+  background: var(--blue);
+}
+.odp-loading-spin {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid #cbd9f6;
+  border-top-color: var(--blue);
+  border-radius: 50%;
+  animation: odpSpin 0.8s linear infinite;
+}
+#bootCancel {
+  padding: 0;
+  width: 28px;
+  height: 28px;
+  margin-right: -7px;
+  color: inherit;
+  opacity: 0.72;
+}
+#bootCancel svg {
+  width: 16px;
+  height: 16px;
+}
+@media (max-width: 300px) {
+  #stageTime {
+    display: none;
+  }
+}
+@keyframes odpSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .odp-loading-spin {
+    animation: none;
+  }
+}
 #loading {
   position: absolute;
   z-index: 5;
   bottom: 16px;
   left: 50%;
   transform: translateX(-50%);
+  width: max-content;
   max-width: 95%;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 5px 7px 5px 16px;
+  gap: 10px;
+  padding: 5px 7px 5px 13px;
   background: white;
   border: 1px solid var(--edge);
   border-radius: 9px;
   box-shadow: 0 3px 12px #23345025;
   font-size: 13px;
+}
+#loading .odp-loading-spin {
+  width: 14px;
+  height: 14px;
 }
 #progress {
   overflow: hidden;
@@ -780,8 +936,9 @@ body.no-toolbar > footer {
   user-select: text;
 }
 
-/* Word 文字层按纸张缩放，只在正文片段上接管选择和文内跳转。 */
-.wordText {
+/* Word 和 PDF 共享可选择的正文层。链接仅由 Word 导航模块提供。 */
+.wordText,
+.pdfText {
   position: absolute;
   inset-inline: 0;
   margin: auto;
@@ -790,6 +947,7 @@ body.no-toolbar > footer {
   z-index: 1;
 }
 .wordText > div,
+.pdfText > div,
 .wordRow span {
   transform-origin: 0 0;
 }
@@ -923,6 +1081,19 @@ body.no-toolbar > footer {
   .dark :is(#workspace, #grid, #earlyPage) {
     background: #0d1420;
   }
+
+  .dark .odp-loading-card {
+    background: #192334;
+    border-color: #374358;
+    box-shadow:
+      0 10px 30px #00000052,
+      0 2px 6px #00000038;
+  }
+
+  .dark .odp-loading-spin {
+    border-color: #374358;
+    border-top-color: var(--blue);
+  }
   .dark :is(.demos, #fileTabs, #wordNav [role='group'], #page, #query) {
     background: #111a29;
   }
@@ -1033,5 +1204,181 @@ body.no-toolbar > footer {
   }
   .dark #markdown pre {
     background: #0e1829;
+  }
+}
+
+/* 独立页的本地数据与诊断设置。 */
+#localPanel {
+  --muted: #53647b;
+  background: #fff;
+  color: inherit;
+  width: min(466px, 100vw - 24px);
+  max-width: none;
+  max-height: min(780px, 100dvh - 32px);
+  padding: 0;
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  box-shadow: 0 12px 44px #10234733;
+  font-size: 14px;
+}
+#localPanel[open] {
+  display: flex;
+  flex-direction: column;
+}
+#localPanel::backdrop {
+  background: #101e3559;
+}
+.dark #localPanel {
+  background: #192334;
+  --muted: #b5c4db;
+}
+.localBar,
+.localBody > label,
+.localActions,
+.localRecord {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.localBar,
+.localBody > label {
+  justify-content: space-between;
+}
+#localPanel > .localBar {
+  padding: 10px 14px 10px 20px;
+  border-bottom: 1px solid var(--edge);
+}
+#localPanel :is(h2, h3, p) {
+  margin: 0;
+}
+#localTitle {
+  font-size: 17px;
+}
+#localPanel h3 {
+  font-size: 14px;
+}
+#closeLocal {
+  font-size: 22px;
+  width: 34px;
+}
+.localBody {
+  padding: 14px 20px 20px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  line-height: 1.55;
+}
+.localBody > label {
+  padding: 8px 0;
+  cursor: pointer;
+}
+.localBody > label small {
+  display: block;
+}
+.localBody input {
+  flex: none;
+  width: 36px;
+  height: 21px;
+  margin: 0;
+  appearance: none;
+  border-radius: 16px;
+  background: #8592a7;
+  cursor: pointer;
+}
+.localBody input::before {
+  content: '';
+  display: block;
+  width: 15px;
+  height: 15px;
+  margin: 3px;
+  border-radius: 50%;
+  background: white;
+}
+.localBody input:checked {
+  background: #295cdd;
+}
+.localBody input:checked::before {
+  transform: translateX(15px);
+}
+@media (forced-colors: active) {
+  .localBody input {
+    appearance: auto;
+  }
+  .localBody input::before {
+    display: none;
+  }
+}
+#localPanel small,
+.localHint {
+  color: var(--muted);
+  font-size: 12px;
+}
+#localPanel .localHint {
+  padding: 0 0 8px;
+}
+.localSection {
+  margin: 10px 0 6px;
+  padding-top: 14px;
+  border-top: 1px solid var(--edge);
+}
+#localLogLevel {
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 13px;
+  color: inherit;
+  background: inherit;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+}
+.localActions {
+  flex-wrap: wrap;
+  margin-top: 8px;
+  gap: 6px;
+}
+#localPanel .localBody button {
+  color: var(--blue);
+  font-size: 13px;
+  flex: none;
+}
+#localPanel .localBody button:disabled {
+  color: var(--muted);
+  opacity: 0.6;
+}
+.localActions button {
+  background: color-mix(in srgb, var(--blue) 7%, transparent);
+}
+#localPanel .localBody button:enabled:hover {
+  background: color-mix(in srgb, var(--blue) 14%, transparent);
+}
+.localRecord {
+  padding: 6px 0;
+  gap: 0;
+}
+.localRecord > div {
+  min-width: 0;
+  margin-right: auto;
+}
+.localRecord :is(span, small) {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#localStatus:not(:empty) {
+  padding: 10px 20px;
+  font-size: 13px;
+  color: var(--blue);
+  border-top: 1px solid var(--edge);
+}
+@media (max-width: 780px) {
+  #localPanel button {
+    min-height: 38px;
+  }
+  .localBody {
+    padding-inline: 14px;
+  }
+}
+@media print {
+  #localPanel[open] {
+    display: none;
   }
 }

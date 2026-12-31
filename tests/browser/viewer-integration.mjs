@@ -28,7 +28,7 @@ async function checkViewport(page, selector = '#workspace') {
 // 字节已在内存中，挂起的只有动态导入。超时和取消都必须早于模块响应。
 async function checkDelayedReader(page) {
   const gate = Promise.withResolvers()
-  const path = '**/markdown.js'
+  const path = /[/]odp-markdown-[A-Z0-9]{8}[.]js$/
   // 自动撤销单次拦截可能与紧接着的 guide.md 请求竞争。等示例加载完再移除路由。
   const delay = async route => {
     await gate.promise
@@ -152,6 +152,7 @@ export async function checkViewerIntegration(page) {
 
   // 部分 WebView 只有 AbortController。缺少合并信号和超时的静态方法时仍需打开 Office 文档。
   await page.goto(new URL('/?blank=true', page.url()).href)
+  assert.equal(await page.isVisible('aside'), false)
   const opened = await page.evaluate(async () => {
     delete AbortSignal.any
     delete AbortSignal.timeout

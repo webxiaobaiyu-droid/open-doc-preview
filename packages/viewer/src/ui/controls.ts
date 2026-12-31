@@ -1,6 +1,7 @@
 import type { Settings } from '../config/config.js'
 import type { View } from '../viewer.js'
 import type { Opener } from '../documents/open-document.js'
+import { onLocalSettings, storageKey } from '../features/storage/local-settings.js'
 import { byId } from './dom.js'
 import { demos } from './demos.js'
 
@@ -18,10 +19,26 @@ export function bindControls(
     byId('error').hidden = true
   }
   const theme = byId('theme')
-  theme.onclick = () => {
-    const dark = document.documentElement.classList.toggle('dark')
+  function setTheme(dark: boolean) {
+    document.documentElement.classList.toggle('dark', dark)
     theme.setAttribute('aria-pressed', String(dark))
     theme.title = dark ? '切换浅色阅读' : '切换暗色阅读'
+  }
+  if (view.preferences.dark) {
+    setTheme(true)
+  }
+  let scope = storageKey('preferences')
+  onLocalSettings(() => {
+    const next = storageKey('preferences')
+    if (scope !== next || view.preferences.dark !== undefined) {
+      setTheme(!!view.preferences.dark)
+    }
+    scope = next
+  }, signal)
+  theme.onclick = () => {
+    const dark = !document.documentElement.classList.contains('dark')
+    setTheme(dark)
+    view.preferences.update({ dark })
   }
   byId('prev').onclick = () => view.pages()?.step(-1)
   byId('next').onclick = () => view.pages()?.step(1)
@@ -29,6 +46,7 @@ export function bindControls(
   byId('zoomOut').onclick = () => view.zoom(view.scale - 10)
   byId('zoom').onclick = () => view.zoom(100)
   byId('fit').onclick = () => view.zoom('fit')
+  byId('rotateImage').onclick = () => view.pages()?.rotateImage()
   byId('full').hidden = !document.fullscreenEnabled
   byId('full').onclick = () =>
     document.fullscreenElement
@@ -50,7 +68,7 @@ export function bindControls(
   listen('keydown', event => {
     if (
       event.target instanceof Element &&
-      event.target.closest('#reviewPanel, #comparison, textarea')
+      event.target.closest('#localPanel, #reviewPanel, #comparison, textarea')
     ) {
       return
     }
@@ -104,8 +122,8 @@ export function bindControls(
       void openDocument(null, id)
     }
   }
-  const fileInput = byId('file', 'input')
-  fileInput.onchange = () => {
+  byId('file', 'input').onchange = () => {
+    const fileInput = byId('file', 'input')
     if (fileInput.files) {
       openFiles(fileInput.files)
     }

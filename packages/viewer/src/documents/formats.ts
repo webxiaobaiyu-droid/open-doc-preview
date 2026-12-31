@@ -1,5 +1,6 @@
 import { PreviewError, failure, abortReason } from '@open-doc-preview/core/errors'
 import type { Mark, WordDocument, Workbook, Presentation } from '@open-doc-preview/core/model'
+import type { FirstPage } from './loading.js'
 import type { WireSource } from '@open-doc-preview/sdk/protocol'
 import type { OpenOptions } from '@open-doc-preview/sdk'
 import type { Format } from '@open-doc-preview/core/file-limits'
@@ -19,14 +20,24 @@ type Documents = {
   pdf: PdfDocument
   md: ArticleDocument
   txt: ArticleDocument
+  json: ArticleDocument
   csv: Workbook
 } & Record<ImageFormat, ImageDocument>
+
+export type ByteProgress = (loaded: number, total?: number) => void
+
+export interface ReaderHooks {
+  onPage?: ((count: number, total: number) => void) | undefined
+  layoutSliceMs?: number | undefined
+  first?: FirstPage | undefined
+}
 
 type Reader<F extends Format> = (
   bytes: Uint8Array,
   mark: Mark | undefined,
   signal: AbortSignal,
   ownsBytes?: boolean,
+  hooks?: ReaderHooks,
 ) => Documents[F] | Promise<Documents[F]>
 
 function imageReader<F extends ImageFormat>(format: F) {
@@ -64,11 +75,21 @@ const readers: { [F in Format]: (limits: Limits) => Promise<Reader<F>> } = {
   },
   pdf: async limits => {
     const { parsePdf } = await import('../renderers/pdf/pdf.js')
-    return (bytes, _mark, signal, ownsBytes) => parsePdf(bytes, signal, ownsBytes, limits)
+    return (bytes, mark, signal, _ownsBytes, hooks) =>
+      parsePdf(bytes, signal, limits, {
+        mark,
+        onPage: hooks?.onPage,
+        first: hooks?.first,
+        sliceMs: hooks?.layoutSliceMs,
+      })
   },
   txt: async limits => {
     const { parseText } = await import('../renderers/text/plain-text.js')
     return bytes => parseText(bytes, limits)
+  },
+  json: async limits => {
+    const { readJson } = await import('../renderers/text/json-view.js')
+    return bytes => readJson(bytes, limits)
   },
   csv: async limits => {
     const { parseCsv } = await import('@open-doc-preview/core/csv')
@@ -95,7 +116,7 @@ export function formatOf(name: string, size: number, limits = defaults) {
   if (!isFormat(extension)) {
     throw failure(
       'UNSUPPORTED_FORMAT',
-      '当前支持 Office、PDF、Markdown、TXT、CSV 和 PNG、JPEG、GIF、WebP、BMP 图片',
+      '当前支持 Office、PDF、Markdown、TXT、JSON、CSV 和 PNG、JPEG、GIF、WebP、BMP 图片',
     )
   }
   checkFileSize(extension, size, limits)
@@ -135,7 +156,12 @@ export function sourceName(
   )
 }
 
-async function readResponse(response: Response, extension: Format, limits: Limits) {
+async function readResponse(
+  response: Response,
+  extension: Format,
+  limits: Limits,
+  report?: ByteProgress,
+) {
   // 响应可能没有长度头，也可能经浏览器自动解压。实际字节数始终按格式复查。
   const length = Number(response.headers.get('content-length'))
   checkFileSize(extension, length, limits)
@@ -158,6 +184,7 @@ async function readResponse(response: Response, extension: Format, limits: Limit
       }
       total += value.byteLength
       checkFileSize(extension, total, limits)
+      report?.(total, target && total <= target.length ? target.length : undefined)
       if (target && total <= target.length) {
         target.set(value, total - value.length)
       } else {
@@ -191,6 +218,7 @@ async function download(
   signal: AbortSignal,
   options: OpenOptions,
   limits: Limits,
+  report?: ByteProgress,
 ) {
   try {
     const response = await fetch(url, {
@@ -207,7 +235,7 @@ async function download(
         '远程文件请求失败（' + response.status + '）',
       )
     }
-    return await readResponse(response, extension, limits)
+    return await readResponse(response, extension, limits, report)
   } catch (error) {
     signal.throwIfAborted()
     if (error instanceof PreviewError) {
@@ -224,9 +252,10 @@ export async function readSource(
   options: OpenOptions,
   extension: Format,
   limits = defaults,
+  report?: ByteProgress,
 ) {
   if (typeof file === 'string') {
-    return download(file, extension, signal, options, limits)
+    return download(file, extension, signal, options, limits, report)
   }
   if (file instanceof ArrayBuffer) {
     return file
@@ -239,7 +268,7 @@ export async function readSource(
     if (!response.ok) {
       throw new PreviewError('无法加载示例文档')
     }
-    return readResponse(response, extension, limits)
+    return readResponse(response, extension, limits, report)
   }
   // 读取大文件时切换或取消，立刻停止读取，避免上一份 File 继续占用整块缓冲区。
   return new Promise<ArrayBuffer>((resolve, reject) => {
@@ -249,6 +278,7 @@ export async function readSource(
     reader.onloadend = () => signal.removeEventListener('abort', abort)
     reader.onabort = () => reject(abortReason(signal))
     const failed = () => reject(reader.error ?? new Error('FileReader failed'))
+    reader.onprogress = event => report?.(event.loaded, file.size)
     reader.onerror = failed
     reader.onload = () => (reader.result instanceof ArrayBuffer ? resolve(reader.result) : failed())
     reader.readAsArrayBuffer(file)

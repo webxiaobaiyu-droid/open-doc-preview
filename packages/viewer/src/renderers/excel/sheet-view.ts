@@ -3,10 +3,11 @@ import {
   cellAddress,
   type GridState,
   type CellHit,
+  type Range,
   type Position,
 } from '@open-doc-preview/core/sheet'
-import { address, indexSheet } from './grid-index.js'
-import type { DisplayOptions, ReadingPosition } from '@open-doc-preview/sdk'
+import { address, indexSheet, matchingCells } from './grid-index.js'
+import type { CitationTarget, DisplayOptions, ReadingPosition } from '@open-doc-preview/sdk'
 import type { Notice } from '@open-doc-preview/sdk/protocol'
 import { createGrid } from './grid.js'
 import { byId } from '../../ui/dom.js'
@@ -21,6 +22,7 @@ export function createSheetView(
   const tabs = byId('sheetTabs')
   const grid = createGrid(byId('grid'), onZoom, true)
   const sheetStates: (GridState | undefined)[] = []
+  const marks = new Map<number, (Range & { active: boolean })[]>()
   let activeSheet: number | undefined
   if (typeof initialZoom === 'number') {
     sheetStates[workbook.active] = { zoom: initialZoom }
@@ -57,6 +59,7 @@ export function createSheetView(
       tabs.scrollLeft += selected.right - viewport.right
     }
     grid.show(sheet, state ?? sheetStates[index])
+    grid.mark(marks.get(index) ?? [])
     if (changed) {
       hostEvent({
         type: 'sheetChange',
@@ -90,6 +93,13 @@ export function createSheetView(
     kind: 'sheets' as const,
     select(sheet: number | string) {
       selectSheet(sheetIndex(sheet))
+    },
+    matchingCells({ query, prefix, suffix }: Extract<CitationTarget, { kind: 'text' }>) {
+      return matchingCells(workbook.sheets, query, prefix, suffix)
+    },
+    cellText({ sheet, r, c }: CellHit) {
+      const cell = workbook.sheets[sheet]!.cells.get(r + ',' + c)
+      return cell?.bar?.hideValue ? '' : (cell?.text ?? '')
     },
     // 先检查完整目标，失败时不切表，也不清掉之前的高亮。
     locate(sheet: number | string, ref: string): CellHit {
@@ -137,9 +147,27 @@ export function createSheetView(
       clear()
       selectSheet(index, { x, y, zoom, activeCell, endCell })
     },
-    highlight(hit: CellHit | null) {
+    highlight(hit: CellHit | null, citations: CellHit[] = []) {
+      const changed = marks.size > 0 || citations.length > 0
+      marks.clear()
+      for (const { sheet, r, c } of citations) {
+        const ranges = marks.get(sheet) ?? []
+        if (!ranges.some(range => range.r === r && range.c === c)) {
+          const merge = workbook.sheets[sheet]!.merges.find(m => m.r === r && m.c === c)
+          ranges.push({
+            r,
+            c,
+            r2: merge?.r2 ?? r,
+            c2: merge?.c2 ?? c,
+            active: hit?.sheet === sheet && hit.r === r && hit.c === c,
+          })
+          marks.set(sheet, ranges)
+        }
+      }
       if (hit && hit.sheet !== activeSheet) {
         selectSheet(hit.sheet)
+      } else if (changed && activeSheet !== undefined) {
+        grid.mark(marks.get(activeSheet) ?? [])
       }
       grid.highlight(hit)
     },

@@ -28,6 +28,7 @@ type LayoutInput = (Block[] | { blocks: Block[] }) &
   Partial<Pick<WordDocument, 'sections' | 'page' | 'images' | 'warnings'>>
 
 interface BatchOptions {
+  onProgress?: ((fraction: number) => void) | undefined
   onFirst?: (page: Page) => void
   active?: () => boolean
   sliceMs?: number
@@ -366,19 +367,23 @@ function yieldControl(): Promise<void> {
 
 export async function layoutBatches(
   doc: LayoutInput,
-  { onFirst, active, sliceMs = 8, limits }: BatchOptions = {},
+  { onFirst, onProgress, active, sliceMs = 8, limits }: BatchOptions = {},
 ) {
   const job = paginate(doc, limits)
   let deadline = performance.now() + sliceMs
   // 页眉页脚可能引用总页数，图片也可能尚未解码。这两类文档跳过临时首屏。
   let preview = !doc.images?.length && !doc.sections?.some(s => s.refs) && onFirst
+  const total = Array.isArray(doc) ? doc.length : doc.blocks.length
+  let completed = 0
   for (let step = job.next(); ; step = job.next()) {
     if (step.done) {
       return step.value
     }
+    completed++
     if (performance.now() < deadline) {
       continue
     }
+    onProgress?.(completed / total)
     const first = step.value[0]
     if (preview && first && step.value.length > 1) {
       preview(first)

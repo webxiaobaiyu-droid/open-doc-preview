@@ -4,15 +4,27 @@ import type { View } from '../viewer.js'
 import type { Opener } from '../documents/open-document.js'
 import { byId } from '../ui/dom.js'
 import { check } from './bridge.js'
+import { clearDiagnostics, getDiagnostics } from '../features/diagnostics/diagnostics.js'
 
-export function createCommands(view: View, { openDocument, cancel }: Opener, destroy: () => void) {
+import { getDiagnosticId, resetDiagnosticId } from '../features/diagnostics/report.js'
+import { clearHistory, clearCache, getCacheInfo } from '../features/storage/cache-management.js'
+import { publicHistory } from '../features/storage/reading-history.js'
+
+export function createCommands(
+  view: View,
+  { openDocument, openCachedFile, cancel }: Opener,
+  destroy: () => void,
+) {
   return async function execute(message: Command) {
     const pages = view.pages()
     const { type } = message
     switch (type) {
+      case 'openCachedFile':
       case 'open': {
-        const { source, options } = message
-        const result = await openDocument(source, 'text', undefined, options)
+        const result =
+          type === 'open'
+            ? await openDocument(message.source, 'text', undefined, message.options)
+            : await openCachedFile(message.key)
         if (!result) {
           throw failure('ABORTED', '打开任务已取消', 'AbortError')
         }
@@ -44,8 +56,36 @@ export function createCommands(view: View, { openDocument, cancel }: Opener, des
         break
       case 'search':
         return view.search(message.query, message.occurrence ?? 1)
+      case 'locate':
+        return view.citations().highlightCitations([message.target])[0]
+      case 'captureCitation':
+        return view.citations().captureCitation()
+      case 'restoreCitation':
+        return view.citations().highlightCitations([message.citation])[0]
+      case 'highlightCitations':
+        return view.citations().highlightCitations(message.citations, message.active)
+      case 'clearCitations':
+        view.citations().clearCitations()
+        break
       case 'getPosition':
         return view.getPosition()
+      case 'getDiagnosticId':
+        return getDiagnosticId()
+      case 'getCacheInfo':
+        view.flushHistory()
+        return getCacheInfo()
+      case 'getHistory':
+        view.flushHistory()
+        return publicHistory()
+      case 'clearHistory':
+        return clearHistory(message.key)
+      case 'clearCache':
+        return clearCache(message.target, () => view.preferences.clear())
+      case 'getDiagnostics':
+        return getDiagnostics()
+      case 'clearDiagnostics':
+        clearDiagnostics()
+        break
       case 'restorePosition':
         view.restorePosition(message.position)
         break
@@ -53,6 +93,11 @@ export function createCommands(view: View, { openDocument, cancel }: Opener, des
         view.zoom(message.value)
         break
       case 'configure':
+        if (view.scopeChanges(message.options)) {
+          cancel()
+          resetDiagnosticId()
+          clearDiagnostics()
+        }
         view.configure(message.options)
         break
       case 'pickFile':

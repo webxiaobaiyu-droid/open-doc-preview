@@ -18,6 +18,7 @@ export function measureView(
   const height = workspace.clientHeight - padding - parseFloat(style.paddingBottom)
   return {
     padding,
+    width,
     height,
     scale(page: Page, slide = false) {
       let value = percent

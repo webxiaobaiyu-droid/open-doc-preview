@@ -9,7 +9,7 @@ import { linesOf, compareCells, compareLines, type Line, type Difference } from 
 
 const groupSize = 150
 const tables = ['csv', 'xls', 'xlsx']
-const documents = ['doc', 'docx', 'pdf', 'ppt', 'pptx', 'md', 'txt']
+const documents = ['doc', 'docx', 'pdf', 'ppt', 'pptx', 'md', 'txt', 'json']
 
 function side(line: Line | undefined, other: Line | undefined, changed: boolean) {
   const cell = document.createElement('div')
@@ -121,33 +121,41 @@ function showComparison(rows: Difference[], original: string, revision: string) 
   back.onclick = () => render(group - groupSize)
   forward.onclick = () => render(group + groupSize)
   byId('closeCompare').onclick = () => dialog.close()
-  dialog.onclose = () => {
+  function clear() {
     if (dialog.open) {
       return
     }
     list.replaceChildren()
+    byId('diffBatch').textContent = byId('diffCount').textContent = ''
     byId('originalName').textContent = byId('revisionName').textContent = ''
     previous.onclick = next.onclick = back.onclick = forward.onclick = dialog.onclose = null
   }
+  dialog.onclose = clear
   dialog.showModal()
   render(changes[0] ?? 0, changes.length ? 0 : -1)
+  return clear
 }
 
 export function createComparison(settings: Settings) {
-  const picker = byId('revisionFile', 'input')
   const choose = byId('chooseRevision')
   const status = byId('compareStatus')
+  let clearDialog: (() => void) | undefined
   let task: AbortController | undefined
   function cancel() {
     task?.abort()
     task = undefined
     choose.textContent = '选择对比文件'
     status.textContent = ''
-    byId('comparison', 'dialog').close()
+    const dialog = byId('comparison', 'dialog')
+    dialog.close()
+    // close 事件异步触发。切换用户时同步释放旧文本和事件闭包。
+    clearDialog?.()
+    clearDialog = undefined
   }
-  choose.onclick = () => (task ? cancel() : picker.click())
+  choose.onclick = () => (task ? cancel() : byId('revisionFile', 'input').click())
 
   function bind(current: Prepared, name: string) {
+    const picker = byId('revisionFile', 'input')
     const sheet = current.content.kind === 'sheets'
     const formats = sheet ? tables : documents
     const accepted = settings.limits().allowedFormats.filter(f => formats.includes(f))
@@ -171,7 +179,7 @@ export function createComparison(settings: Settings) {
           throw new PreviewError(
             sheet
               ? '请选择 Excel 或 CSV 文件。'
-              : '请选择 Word、PDF、演示文稿、Markdown 或 TXT 文件。',
+              : '请选择 Word、PDF、演示文稿、Markdown、TXT 或 JSON 文件。',
           )
         }
         const a = linesOf(current.content)
@@ -182,7 +190,11 @@ export function createComparison(settings: Settings) {
         ).prepared
         signal.throwIfAborted()
         const b = linesOf(next.content)
-        showComparison(sheet ? compareCells(a, b) : compareLines(a, b), name, file.name)
+        clearDialog = showComparison(
+          sheet ? compareCells(a, b) : compareLines(a, b),
+          name,
+          file.name,
+        )
         status.textContent = next.result.warnings.join(' · ')
       } catch (error) {
         if (!signal.aborted) {
@@ -201,7 +213,7 @@ export function createComparison(settings: Settings) {
     bind,
     reset() {
       cancel()
-      picker.onchange = null
+      byId('revisionFile', 'input').onchange = null
     },
   }
 }

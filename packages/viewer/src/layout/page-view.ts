@@ -2,7 +2,7 @@ import type { DisplayOptions } from '@open-doc-preview/sdk'
 import type { PdfDocument } from '../renderers/pdf/pdf.js'
 import { createWordPrint } from '../features/print/word-print.js'
 import { wordNavigation, type WordLocation } from '../renderers/word/word-navigation.js'
-import { createWordText } from '../renderers/word/word-text.js'
+import { createPageText } from '../renderers/word/word-text.js'
 import type { pictureStore } from '../renderers/image/picture-store.js'
 import type { Highlights, Page } from '@open-doc-preview/core/model'
 import { paint } from '../renderers/paint.js'
@@ -28,6 +28,7 @@ interface PageOptions {
   pages: Page[]
   pictures?: ReturnType<typeof pictureStore> | undefined
   highlights: (index: number) => Highlights | undefined
+  pageMark?: (index: number) => 'active' | 'secondary' | undefined
   select: (index: number, percent: number) => void
   read?: ((index: number, y: number) => void) | undefined
   warn: (warnings: string[]) => void
@@ -42,6 +43,7 @@ export function createPageView({
   pages,
   pictures,
   highlights,
+  pageMark,
   select,
   read,
   warn,
@@ -64,7 +66,7 @@ export function createPageView({
         move(next, returning ? 0 : 24, false)
       })
     : undefined
-  const text = navigation ? createWordText(stack, positions.at, navigation.link) : undefined
+  const text = navigation || pdf ? createPageText(stack, positions.at, navigation?.link) : undefined
 
   function location() {
     const index = readingPage()
@@ -129,6 +131,12 @@ export function createPageView({
       return
     }
     const { page } = positions.at(index)
+    const mark = pageMark?.(index)
+    if (mark) {
+      canvas.dataset.citation = mark
+    } else {
+      delete canvas.dataset.citation
+    }
     const scale = positions.at(index).percent / 100
     if (pdf) {
       canvas.classList.remove('textPage')
@@ -298,6 +306,7 @@ export function createPageView({
       paper.setAttribute('aria-describedby', 'pageText')
       paper.style.top = ''
       delete paper.dataset.index
+      delete paper.dataset.citation
       paper.hidden = true
       stack.replaceWith(paper)
     },

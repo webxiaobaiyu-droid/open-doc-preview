@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="markdown.css" />
     <link rel="stylesheet" href="review.css" />
     <link rel="stylesheet" href="mobile.css" />
+    <script src="./compat.js"></script>
     <script type="module" src="app.js"></script>
   </head>
   <body>
@@ -96,6 +97,7 @@
               <button id="pdfDemo" aria-pressed="false">ODP 技术概览 <span>PDF</span></button>
               <button id="mdDemo" aria-pressed="false">网页接入指南 <span>MD</span></button>
               <button id="txtDemo" aria-pressed="false">清晨巡查手记 <span>TXT</span></button>
+              <button id="jsonDemo" aria-pressed="false">滨河步道观测点 <span>JSON</span></button>
               <button id="csvDemo" aria-pressed="false">沿线客流记录 <span>CSV</span></button>
               <button id="imageDemo" aria-pressed="false">滨河步道路线图 <span>PNG</span></button>
               <button id="objectsDemo" aria-pressed="false">
@@ -108,6 +110,21 @@
             </div>
           </details>
         </div>
+        <button
+          id="localTools"
+          title="阅读设置与记录"
+          aria-label="阅读设置与记录"
+          aria-haspopup="dialog"
+          aria-controls="localPanel"
+          hidden
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10" />
+            <circle cx="9" cy="6" r="2" />
+            <circle cx="15" cy="12" r="2" />
+            <circle cx="9" cy="18" r="2" />
+          </svg>
+        </button>
         <button id="theme" title="切换暗色阅读" aria-label="暗色阅读" aria-pressed="false">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M20.8 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14Z" />
@@ -129,7 +146,7 @@
         <input
           type="file"
           id="file"
-          accept=".docx,.doc,.xlsx,.xls,.pptx,.ppt,.pdf,.md,.markdown,.txt,.csv,.png,.jpg,.jpeg,.gif,.webp,.bmp"
+          accept=".docx,.doc,.xlsx,.xls,.pptx,.ppt,.pdf,.md,.markdown,.txt,.json,.csv,.png,.jpg,.jpeg,.gif,.webp,.bmp"
           hidden
         />
         <div id="fileTabs" role="tablist" aria-label="本地文件" hidden></div>
@@ -183,6 +200,12 @@
           <button id="fit" title="适合宽度" aria-label="适合宽度">
             <svg viewBox="0 0 24 24">
               <path d="M3 5v14M21 5v14M6 12h12M9 9l-3 3 3 3m6-6 3 3-3 3" />
+            </svg>
+          </button>
+          <button id="rotateImage" title="顺时针旋转 90°" aria-label="顺时针旋转 90°" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 10a8 8 0 1 0-1 7M20 5v5h-5" />
+              <rect x="9" y="9" width="5" height="7" rx="1" />
             </svg>
           </button>
         </div>
@@ -276,7 +299,7 @@
         <div id="resultItems"></div>
       </section>
       <section id="grid" aria-label="工作表网格" hidden></section>
-      <aside aria-label="页面缩略图">
+      <aside aria-label="页面缩略图" hidden>
         <div id="wordNav" hidden>
           <div role="group" aria-label="文档导航">
             <button id="showThumbs" aria-controls="thumbs" aria-pressed="true">缩略图</button>
@@ -301,8 +324,30 @@
         <div id="pageText" class="sr-only"></div>
       </section>
       <section id="earlyPage" aria-label="正在排版的第一页" hidden><canvas></canvas></section>
+      <div id="bootLoading" class="odp-loading">
+        <div class="odp-loading-card">
+          <img class="odp-loading-mark" src="mark.svg" width="20" height="20" alt="" />
+          <span class="odp-loading-spin" aria-hidden="true"></span>
+          <span id="bootProgress" role="status">正在加载预览…</span>
+          <span id="stageLabel" role="status"></span>
+          <strong id="stageValue"></strong>
+          <small id="stageTime"></small>
+          <button
+            id="bootCancel"
+            type="button"
+            aria-label="取消打开"
+            title="取消打开（Esc）"
+            hidden
+          >
+            <svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6" /></svg>
+          </button>
+          <progress id="stageBar" max="100" aria-labelledby="stageLabel" hidden></progress>
+        </div>
+      </div>
       <div id="loading" hidden>
-        <span id="progress" role="status"></span>
+        <span class="odp-loading-spin" aria-hidden="true"></span>
+        <span id="progress" class="sr-only" role="status"></span
+        ><strong id="earlyProgress"></strong>
         <button id="cancel" aria-label="取消打开" title="取消打开（Esc）">取消</button>
       </div>
       <section id="reviewPanel" aria-label="文档审阅" hidden>
@@ -331,7 +376,8 @@
               placeholder="写下你的批注…"
             ></textarea>
             <div class="reviewBar">
-              <small>刷新前请导出批注</small><button class="primary" id="addNote">添加批注</button>
+              <small id="noteStorage">刷新前请导出批注</small
+              ><button class="primary" id="addNote">添加批注</button>
             </div>
           </form>
           <p role="status" id="noteStatus"></p>
@@ -376,6 +422,72 @@
         </div>
       </section>
     </main>
+    <dialog id="localPanel" aria-labelledby="localTitle">
+      <div class="localBar">
+        <h2 id="localTitle">阅读设置与记录</h2>
+        <button id="closeLocal" aria-label="关闭阅读设置" autofocus>×</button>
+      </div>
+      <div class="localBody">
+        <p id="storageHint" class="localHint">
+          数据仅保存在此浏览器。共用设备请谨慎开启。关闭开关会停止保存，已有记录、原件和批注可在下方清除。
+        </p>
+        <label
+          ><span
+            >记住阅读位置<small id="positionHint"
+              >下次打开文件时保存文件名、进度和缩放，最多 20 份</small
+            ></span
+          ><input type="checkbox" id="localReading"
+        /></label>
+        <label
+          ><span>保存阅读记录<small>在最近阅读中显示文件名和打开时间</small></span
+          ><input type="checkbox" id="localHistory"
+        /></label>
+        <label
+          ><span>记住阅读偏好<small>下次沿用主题和桌面侧栏状态</small></span
+          ><input type="checkbox" id="localPreferences"
+        /></label>
+        <label
+          ><span>保存本地批注<small>包括批注文字和引用的原文片段</small></span
+          ><input type="checkbox" id="localAnnotations"
+        /></label>
+        <label
+          ><span
+            >缓存本地原件<small id="fileHint"
+              >下次打开起保存，最多 20 份，共 200 MiB，7 天后过期</small
+            ></span
+          ><input type="checkbox" id="localFiles"
+        /></label>
+        <div id="historySection">
+          <div class="localBar localSection">
+            <h3>最近阅读</h3>
+            <small id="cacheInfo"></small>
+          </div>
+          <div id="localRecords"></div>
+        </div>
+        <div class="localActions" id="localCleanup">
+          <button id="clearReading">清除记录</button>
+          <button id="clearFiles">清除缓存</button>
+          <button id="clearAnnotations">清除批注</button>
+        </div>
+        <div class="localBar localSection">
+          <h3><label for="localLogLevel">诊断日志</label></h3>
+          <select id="localLogLevel">
+            <option value="off">关闭</option>
+            <option value="error">仅错误</option>
+            <option value="warn">警告和错误</option>
+            <option value="info">常规</option>
+            <option value="debug">详细</option>
+          </select>
+        </div>
+        <small>本地日志记录阶段、耗时和错误码。关闭后清空。</small>
+        <small id="reportHint" hidden></small>
+        <div class="localActions">
+          <button id="saveLogs">导出日志</button><button id="clearLogs">清空日志</button
+          ><small id="logCount"></small>
+        </div>
+      </div>
+      <p id="localStatus" role="status"></p>
+    </dialog>
     <dialog id="comparison" aria-labelledby="compareTitle">
       <div class="reviewBar">
         <h2 id="compareTitle">版本对比</h2>
@@ -391,8 +503,16 @@
       </div>
     </dialog>
     <div id="alert">
-      <span id="error" role="alert" hidden></span
-      ><button id="dismiss" aria-label="关闭错误提示" title="关闭错误提示">
+      <svg class="error-icon" viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6Zm0 0v6h6M12 10v4m0 3v.2"
+        />
+      </svg>
+      <div>
+        <strong id="errorTitle">操作失败</strong><span id="error" role="alert" hidden></span>
+        <button id="copyDiagnosticId" title="复制本次打开的排障编号" hidden></button>
+      </div>
+      <button id="dismiss" aria-label="关闭错误提示" title="关闭错误提示">
         <svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6" /></svg>
       </button>
     </div>

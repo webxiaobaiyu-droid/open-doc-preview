@@ -23,6 +23,10 @@ function observe() {
       }
     })
     read.call(this, file)
+    // 自研 PDF 在主线程解析，可在读取阶段响应取消；Office 的后台任务在后续解码或 Worker 启动时取消。
+    if (file.name.endsWith('.pdf')) {
+      cancel()
+    }
   }
   function cancel() {
     if (state.cancel) {
@@ -134,12 +138,12 @@ async function checkFormat(page, folder, format, cdp) {
   await opened(limit)
   const ms = Math.round(performance.now() - start)
   if (format === 'pdf') {
-    const transferred = await page.evaluate(() => {
+    const retained = await page.evaluate(() => {
       const length = window.large.pdfInput.byteLength
       delete window.large.pdfInput
-      return length === 0
+      return length
     })
-    assert.ok(transferred, 'Worker 应直接接管 FileReader 的完整 PDF 缓冲区')
+    assert.equal(retained, limit, '自研解析不应分离调用方的 PDF 缓冲区')
   }
   // 同时取峰值时段的白色柱体和较低柱体上方的底色，确认实际图表已画出。
   const y = format === 'pptx' ? 0.76 : 0.5
@@ -177,7 +181,7 @@ async function checkFormat(page, folder, format, cdp) {
   )
   assert.deepEqual(await page.evaluate(() => window.large.reads), [limit - 1, limit])
   assert.deepEqual(await snapshot(), previous, '旧文档的文件名、页码、文字或画布有变动')
-  // 在 PDF Worker 已启动或真实的大位图正在解码时取消候选文档。
+  // 在 PDF 读取或真实的大位图正在解码时取消候选文档。
   const result = await page.evaluate(async format => {
     const { openDocument } = await import('/app.js')
     const sample = document.querySelector('#samples').files[1]

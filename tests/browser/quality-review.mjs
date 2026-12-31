@@ -1,5 +1,5 @@
 import { gridNumbers } from './excel/grid-numbers.mjs'
-// 在仓库根目录构建后运行 node tests/browser/quality-review.mjs。验收条件见 docs/CODE-QUALITY.md。
+// 在仓库根目录构建后运行 node tests/browser/quality-review.mjs。验收条件见 CONTRIBUTING.md 的“版式与质量回归”。
 // 仅输出诊断数据，退出码不代表问题已修复。默认不写文件。
 import { once } from 'node:events'
 import { resolve } from 'node:path'

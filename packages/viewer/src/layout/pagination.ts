@@ -6,12 +6,14 @@ import { byId } from '../ui/dom.js'
 import { createPageView, measureView, type PageAnchor, type ZoomMode } from './page-view.js'
 import { createThumbnails } from '../ui/thumbnails.js'
 import { createWordOutline } from '../renderers/word/word-outline.js'
+import { createImageRotation } from '../renderers/image/image-rotation.js'
 
 interface PageHost {
   paper: HTMLCanvasElement
   workspace: HTMLElement
   setScale: (percent: number) => void
   highlights: (index: number) => Highlights | undefined
+  pageMark: (index: number) => 'active' | 'secondary' | undefined
   showWarnings: (items: string[]) => void
   notify: (event: Notice) => void
   indicate: (value: string) => void
@@ -28,6 +30,8 @@ export function createPagination(
   let current = -1
   let scale = 100
   let mode: ZoomMode = 'auto'
+  const rotation = image && pages[0] ? createImageRotation(pages[0], workspace) : undefined
+  byId('rotateImage').hidden = !rotation
   const thumbs = createThumbnails(
     pages,
     index => {
@@ -42,12 +46,22 @@ export function createPagination(
     scale = percent
     host.setScale(percent)
   }
-  const outline = word
-    ? createWordOutline(pages, thumbs.reveal, target => {
-        collapse()
-        view.follow?.(target)
-      })
-    : undefined
+  const outline =
+    word || pdf?.bookmarks.length
+      ? createWordOutline(
+          pages,
+          thumbs.reveal,
+          target => {
+            collapse()
+            if (pdf) {
+              go(target.index)
+            } else {
+              view.follow?.(target)
+            }
+          },
+          pdf?.bookmarks,
+        )
+      : undefined
   const view = createPageView({
     word,
     pdf,
@@ -57,6 +71,7 @@ export function createPagination(
     pages,
     pictures,
     highlights,
+    pageMark: host.pageMark,
     read: outline?.update,
     select(index, percent) {
       setScale(percent)
@@ -113,8 +128,40 @@ export function createPagination(
       const automatic = measureView(workspace, 'auto', scale, image).scale(page, !word && !pdf)
       return { surface, scale, anchor, automatic }
     },
-    position: view.position,
-    restore: view.restore,
+    position() {
+      const position = view.position()
+      if (!rotation) {
+        return position
+      }
+      return { page: 1, ...rotation.map(position.x, position.y, mode, scale, true) }
+    },
+    restore(index: number, x: number, y: number) {
+      const point = rotation?.map(x, y, mode, scale, false) ?? { x, y }
+      view.restore(index, point.x, point.y)
+    },
+    rotateImage() {
+      if (!rotation) {
+        return
+      }
+      // 缩放后旋转，尽量保持当前视口中心所指向的原图细节。
+      const box = workspace.getBoundingClientRect()
+      const clientX = box.left + workspace.clientWidth / 2
+      const clientY = box.top + workspace.clientHeight / 2
+      const { anchor } = view.pinchAt(clientX, clientY)
+      if (paper.clientHeight <= workspace.clientHeight) {
+        anchor.y = 0.5
+      }
+      const degrees = rotation.rotate()
+      zoom(scale, mode, false, {
+        index: 0,
+        x: 1 - anchor.y,
+        y: anchor.x,
+        clientX,
+        clientY,
+      })
+      thumbs.redrawImage()
+      host.indicate(degrees + '°')
+    },
     go,
     zoom,
     reveal() {
@@ -137,6 +184,7 @@ export function createPagination(
       view.redraw()
     },
     destroy() {
+      byId('rotateImage').hidden = true
       outline?.destroy()
       thumbs.destroy()
       view.destroy()

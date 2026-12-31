@@ -1,5 +1,6 @@
 {
   "toolbar": true,
+  "diagnosticReport": { "enabled": false, "level": "error" },
   "continuous": true,
   "preloadPx": 96,
   "showDemos": true,
@@ -23,6 +24,7 @@
       "pdf",
       "md",
       "txt",
+      "json",
       "csv",
       "png",
       "jpg",
@@ -40,6 +42,7 @@
       "pdf": 100,
       "md": 2,
       "txt": 2,
+      "json": 2,
       "csv": 16,
       "png": 16,
       "jpg": 16,
@@ -48,7 +51,7 @@
       "bmp": 16
     },
     "maxPages": 300,
-    "maxCharacters": 150000,
+    "maxCharacters": 250000,
     "maxSheets": 50,
     "maxCells": 150000,
     "maxImagePixels": 32000000,

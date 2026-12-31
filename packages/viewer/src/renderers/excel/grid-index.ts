@@ -44,6 +44,7 @@ export interface GridView {
   sheet: Sheet
   index: SheetIndex
   selected: Range
+  citations: readonly (Range & { active: boolean })[]
   multiple: boolean
   match: boolean
   col: Viewport
@@ -185,19 +186,30 @@ export function* visibleCells(sheets: Sheet[]) {
   }
 }
 
-export function findCells(sheets: Sheet[], term: string) {
-  const hits: (CellHit & { start: number })[] = []
+export function* matchingCells(
+  sheets: Sheet[],
+  term: string,
+  prefix = '',
+  suffix = '',
+): Generator<CellHit & { start: number }> {
   if (!term) {
-    return hits
+    return
   }
-  const pattern = literalSearch(term)
+  const pattern = literalSearch(term, true)
   for (const { sheet, name, r, c, text } of visibleCells(sheets)) {
-    const match = pattern.exec(text)
-    if (match) {
-      hits.push({ sheet, name, address: address(c, r), r, c, start: match.index })
+    pattern.lastIndex = 0
+    for (let match = pattern.exec(text); match; match = pattern.exec(text)) {
+      const start = match.index
+      if (text.endsWith(prefix, start) && text.startsWith(suffix, start + term.length)) {
+        yield { sheet, name, address: address(c, r), r, c, start }
+        break
+      }
     }
   }
-  return hits
+}
+
+export function findCells(sheets: Sheet[], term: string) {
+  return Array.from(matchingCells(sheets, term))
 }
 
 // 冻结区和滚动区共用工作表坐标。绘制时减去各区的滚动量，命中测试时再加回。

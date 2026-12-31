@@ -6,6 +6,7 @@ import {
   onUpdated,
   shallowRef,
   toRaw,
+  watch,
   type PropType,
   type SlotsType,
   type VNode,
@@ -21,6 +22,16 @@ import {
 } from '@open-doc-preview/sdk/binding'
 
 export type { DocPreviewHandle }
+export type {
+  Citation,
+  CitationTarget,
+  CacheOptions,
+  CacheInfo,
+  CacheTarget,
+  HistoryEntry,
+  DiagnosticEntry,
+  DiagnosticLevel,
+} from '@open-doc-preview/sdk'
 
 export type DocPreviewProps = BindingProps & Callbacks
 
@@ -33,6 +44,7 @@ export const DocPreview = defineComponent({
     baseUrl: String,
     title: String,
     readyTimeout: Number,
+    logLevel: String as PropType<BindingProps['logLevel']>,
     openOptions: Object as PropType<BindingProps['openOptions']>,
     limits: Object as PropType<BindingProps['limits']>,
     continuous: { type: Boolean, default: undefined },
@@ -41,6 +53,9 @@ export const DocPreview = defineComponent({
     timeout: Number,
     engineWaitMs: Number,
     layoutSliceMs: Number,
+    cache: Object as PropType<BindingProps['cache']>,
+    showSettings: { type: Boolean, default: undefined },
+    showHistory: { type: Boolean, default: undefined },
     showDemos: { type: Boolean, default: undefined },
     watermark: {
       type: [Boolean, Object] as PropType<BindingProps['watermark']>,
@@ -60,6 +75,7 @@ export const DocPreview = defineComponent({
   emits: {
     ready: (value: ComponentEvents['ready']) => value != null,
     loaded: (value: ComponentEvents['loaded']) => value != null,
+    log: (value: ComponentEvents['log']) => value != null,
     error: (value: ComponentEvents['error']) => value != null,
     pageChange: (value: ComponentEvents['pageChange']) => value != null,
     sheetChange: (value: ComponentEvents['sheetChange']) => value != null,
@@ -77,6 +93,7 @@ export const DocPreview = defineComponent({
           ...props,
           watermark: toRaw(props.watermark),
           limits: toRaw(props.limits),
+          cache: toRaw(props.cache),
           openOptions: toRaw(props.openOptions),
         },
         !!slots.toolbar,
@@ -90,6 +107,7 @@ export const DocPreview = defineComponent({
         () => ({
           onReady: value => emit('ready', value),
           onLoaded: value => emit('loaded', value),
+          onLog: value => emit('log', value),
           onError: value => emit('error', value),
           onPageChange: value => emit('pageChange', value),
           onSheetChange: value => emit('sheetChange', value),
@@ -102,6 +120,16 @@ export const DocPreview = defineComponent({
       update()
     })
     onUpdated(update)
+    // 原地更改响应式 cache 的字段时，组件本身未必发生重绘。
+    watch(
+      () => props.cache,
+      (cache, previous) => {
+        if (cache === previous) {
+          update()
+        }
+      },
+      { deep: true, flush: 'post' },
+    )
     onBeforeUnmount(() => binding?.destroy())
 
     return { viewer, host }

@@ -108,6 +108,14 @@ export function createThumbnails(
   buildThumbnails()
   return {
     reveal: revealThumbnail,
+    redrawImage() {
+      const canvas = thumbs.querySelector('canvas')
+      const page = pages[0]
+      if (canvas && page) {
+        paint(canvas, page, thumbnailScale(page))
+        revealThumbnail()
+      }
+    },
     select(index: number) {
       thumbs.children[current]?.removeAttribute('aria-current')
       current = index

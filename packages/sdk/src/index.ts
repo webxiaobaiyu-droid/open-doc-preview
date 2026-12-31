@@ -13,6 +13,7 @@ type ImageFormat = 'png' | 'jpg' | 'gif' | 'webp' | 'bmp'
 export type PreviewResult = { warnings: string[] } & (
   | { format: 'md'; engine: 'js'; pages?: never; sheets?: never }
   | { format: 'txt'; engine: 'js'; pages?: never; sheets?: never }
+  | { format: 'json'; engine: 'js'; pages?: never; sheets?: never }
   | { [F in ImageFormat]: { format: F; engine: 'js'; pages: 1; sheets?: never } }[ImageFormat]
   | { format: 'pdf'; engine: 'js'; pages: number; sheets?: never }
   | {
@@ -25,6 +26,37 @@ export type PreviewResult = { warnings: string[] } & (
 
 export type PreviewFormat = PreviewResult['format']
 
+export type DiagnosticLevel = 'off' | 'error' | 'warn' | 'info' | 'debug'
+
+/** 单次打开的计时节点。只含预定义字段，不包含文件名、文档标识或异常原文。 */
+export interface DiagnosticEntry {
+  /** 只在当前预览页内区分打开任务。 */
+  readonly id: number
+  /** 仅部署方启用服务端诊断时提供，单次打开随机生成。 */
+  readonly traceId?: string
+  readonly level: Exclude<DiagnosticLevel, 'off'>
+  readonly stage:
+    | 'start'
+    | 'read'
+    | 'unzip'
+    | 'parse'
+    | 'preview'
+    | 'layout'
+    | 'decode'
+    | 'paint'
+    | 'warnings'
+    | 'cancel'
+    | 'error'
+  /** 自打开开始、距上一计时节点的毫秒数。 */
+  readonly elapsedMs: number
+  readonly durationMs: number
+  readonly format?: PreviewFormat
+  /** 失败或取消时正在执行的阶段。 */
+  readonly phase?: 'read' | 'parse' | 'layout' | 'decode' | 'paint'
+  readonly code?: string
+  readonly warningCount?: number
+}
+
 /** 序号从 1 开始，无匹配时 current 和 total 均为 0。 */
 export interface SearchResult {
   current: number
@@ -34,11 +66,44 @@ export interface SearchResult {
   address?: string
 }
 
+/** 知识库给出的定位条件。可指定预期版本，防止异步返回的结论落在另一份文档。 */
+export type CitationTarget = { documentId?: string } & (
+  | {
+      kind: 'text'
+      query: string
+      /** 在页码、紧邻上下文筛选后的命中中从 1 开始计数。省略时要求唯一。 */
+      occurrence?: number
+      page?: number
+      prefix?: string
+      suffix?: string
+    }
+  | { kind: 'cell'; sheet: number | string; address: string }
+  | { kind: 'page'; page: number }
+)
+
+/** 可 JSON 序列化的原文引用。包含原文片段，交由宿主按文档权限保管。 */
+export type Citation = { version: 1; documentId: string; format: PreviewFormat } & (
+  | {
+      kind: 'text'
+      quote: string
+      /** 正文索引中的 UTF-16 偏移，跨行和跨页连续计数。 */
+      offset: number
+      prefix: string
+      suffix: string
+      page?: number
+      endPage?: number
+      formatted?: boolean
+    }
+  | { kind: 'cell'; sheet: string; address: string; quote: string; truncated: boolean }
+  | { kind: 'page'; page: number }
+)
+
 /** 可序列化的阅读位置。保留完整对象供 restorePosition 使用。 */
 export type ReadingPosition = { documentId: string; format: PreviewFormat } & (
   | { kind: 'pages'; page: number; x: number; y: number; zoom: number | 'fit' | 'auto' }
   | { kind: 'sheets'; sheet: string; address: string; x: number; y: number; zoom: number }
   | { kind: 'txt'; progress: number; zoom: number | 'fit' | 'auto' }
+  | { kind: 'json'; progress: number; zoom: number | 'fit' | 'auto'; formatted?: boolean }
   | { kind: 'md'; progress: number; zoom: number | 'fit' | 'auto' }
 )
 
@@ -67,7 +132,44 @@ export interface WatermarkOptions {
   angle?: number
 }
 
+export interface CacheOptions {
+  /** 嵌入时需提供不含敏感信息的用户空间标识，不传入 URL。变更时关闭当前文档。 */
+  namespace?: string
+  enabled?: boolean
+  files?: boolean
+  readingPosition?: boolean
+  history?: boolean
+  preferences?: boolean
+  annotations?: boolean
+  maxSizeMB?: number
+  maxAgeDays?: number
+  maxCount?: number
+}
+
+export type CacheTarget =
+  'all' | 'files' | 'history' | 'readingPosition' | 'preferences' | 'annotations'
+export interface HistoryEntry {
+  key: string
+  name: string
+  format: PreviewFormat
+  updated: number
+  position?: ReadingPosition
+}
+export interface CacheInfo {
+  options: Required<Omit<CacheOptions, 'namespace'>>
+  historyCount: number
+  fileCount: number
+  fileBytes: number
+  files: readonly { key: string; name: string; size: number; updated: number }[]
+}
+
 export interface DisplayOptions {
+  /** setOptions 按字段合并，传入 cache: undefined 恢复部署默认值。 */
+  cache?: CacheOptions | undefined
+  showSettings?: boolean | undefined
+  showHistory?: boolean | undefined
+  /** 默认 off。开启后仅在当前预览页内存中保留最近 200 条诊断，关闭时清空。 */
+  logLevel?: DiagnosticLevel | undefined
   /** 屏幕及 Word 打印水印。仅通过消息传递，不写入预览地址。 */
   watermark?: WatermarkOptions | false | undefined
   /** 显示审阅面板入口。默认仅在独立页显示。 */
@@ -91,7 +193,7 @@ export interface DisplayOptions {
   limits?: PreviewLimits | undefined
   /** 显示内置工具栏。调用 setOptions 时传 undefined 可恢复默认。 */
   toolbar?: boolean | undefined
-  /** 显示缩略图或 Markdown 目录。省略时根据视口宽度决定，工作簿和 TXT 无侧栏。 */
+  /** 显示缩略图或 Markdown 目录。省略时根据视口宽度决定，工作簿、TXT 和 JSON 无侧栏。 */
   sidebar?: boolean | undefined
   /** 百分比，例如 125 表示 125%。fit 表示适宽。 */
   zoom?: number | 'fit' | undefined
@@ -99,6 +201,9 @@ export interface DisplayOptions {
 
 // 仅白名单内的非敏感显示和加载参数进入预览页 URL。
 export const displayOptionKeys = Object.freeze([
+  'logLevel',
+  'showSettings',
+  'showHistory',
   'toolbar',
   'sidebar',
   'zoom',
@@ -147,6 +252,7 @@ export interface PreviewError extends Error {
 export interface ViewerEvents {
   ready: void
   loaded: PreviewResult
+  log: DiagnosticEntry
   error: PreviewError
   pageChange: { page: number; total: number }
   sheetChange: { sheet: number; name: string }
@@ -171,8 +277,34 @@ export interface Viewer {
   goToCell(sheet: number | string, address: string): Promise<void>
   /** 查找并高亮第 occurrence 处，默认第一处。空字符串清除查找。 */
   search(query: string, occurrence?: number): Promise<SearchResult>
+  /** 核对并高亮目标，返回可保存的原文引用。 */
+  locate(target: CitationTarget): Promise<Citation>
+  /** 引用正文选区、当前命中、选中单元格或当前页，不移动视图。 */
+  captureCitation(): Promise<Citation | null>
+  /** 校验版本、位置和原文后重新高亮。 */
+  restoreCitation(citation: Citation): Promise<Citation>
+  /** 一次替换全部引用，active 从 1 开始，默认第一处。任一项无效时保留原视图。 */
+  highlightCitations(
+    citations: readonly (CitationTarget | Citation)[],
+    active?: number,
+  ): Promise<readonly Citation[]>
+  clearCitations(): Promise<void>
   getPosition(): Promise<ReadingPosition>
   restorePosition(position: ReadingPosition): Promise<void>
+  /** 按记录顺序返回当前实例的诊断快照。 */
+  getDiagnostics(): Promise<readonly DiagnosticEntry[]>
+  clearDiagnostics(): Promise<void>
+  /** 最近一次打开的排障编号，部署未启用时为 null。 */
+  getDiagnosticId(): Promise<string | null>
+  /** 当前空间的有效配置和原件元数据，不返回原件内容。 */
+  getCacheInfo(): Promise<CacheInfo>
+  /** 默认清除当前空间的全部缓存，保留已经打开的文档。 */
+  clearCache(target?: CacheTarget): Promise<void>
+  getHistory(): Promise<readonly HistoryEntry[]>
+  /** 删除指定或全部历史和进度，保留缓存原件。 */
+  clearHistory(key?: string): Promise<void>
+  /** 用 getCacheInfo().files 中的 key 重开原件，仍受当前文档限制。 */
+  openCachedFile(key: string): Promise<PreviewResult>
   /** 按百分比缩放，或传入 fit 适应可用宽度。 */
   zoom(value: number | 'fit'): Promise<void>
   setOptions(options: DisplayOptions): Promise<void>
@@ -192,6 +324,18 @@ type Pending = {
 }
 
 const protocol = 1
+
+// 调用方可能在 ready 之前复用配置对象。发往 iframe 的用户空间必须固定在调用时。
+function snapshotOptions(options: DisplayOptions): DisplayOptions {
+  if (!options || typeof options !== 'object' || Array.isArray(options)) {
+    return options
+  }
+  const snapshot = { ...options }
+  if (snapshot.cache && typeof snapshot.cache === 'object' && !Array.isArray(snapshot.cache)) {
+    snapshot.cache = { ...snapshot.cache }
+  }
+  return snapshot
+}
 
 function asError({
   name = 'Error',
@@ -227,6 +371,10 @@ export function createViewer(target: string | HTMLElement, options: ViewerOption
     base.searchParams.set('limits', JSON.stringify(options.limits))
   }
   const frame = document.createElement('iframe')
+  const initial = snapshotOptions({
+    ...(options.watermark !== undefined && { watermark: options.watermark }),
+    ...(options.cache !== undefined && { cache: options.cache }),
+  })
   frame.title = options.title || '文档预览'
   frame.className = 'odp-frame'
   frame.allowFullscreen = true
@@ -240,6 +388,7 @@ export function createViewer(target: string | HTMLElement, options: ViewerOption
   const listeners: Listeners = {
     ready: new Set(),
     loaded: new Set(),
+    log: new Set(),
     error: new Set(),
     pageChange: new Set(),
     sheetChange: new Set(),
@@ -291,23 +440,20 @@ export function createViewer(target: string | HTMLElement, options: ViewerOption
           emit('ready', undefined)
         }
       }
-      // 等水印被预览页确认后才放行排队的打开请求，避免首屏短暂露出原文。
-      if (options.watermark === undefined) {
+      // 等缓存空间和水印均被预览页确认后才放行排队的打开请求。
+      if (initial.watermark === undefined && initial.cache === undefined) {
         complete()
       } else {
-        send({ type: 'configure', options: { watermark: options.watermark } }).then(
-          complete,
-          (error: PreviewError) => {
-            if (!destroyed) {
-              rejectReady(error)
-              try {
-                emit('error', error)
-              } finally {
-                destroy()
-              }
+        send({ type: 'configure', options: initial }).then(complete, (error: PreviewError) => {
+          if (!destroyed) {
+            rejectReady(error)
+            try {
+              emit('error', error)
+            } finally {
+              destroy()
             }
-          },
-        )
+          }
+        })
       }
     } else if (type === 'error') {
       emit(type, asError(message.detail))
@@ -329,10 +475,43 @@ export function createViewer(target: string | HTMLElement, options: ViewerOption
 
   const aborted = () => asError({ name: 'AbortError', code: 'ABORTED', message: '预览器已销毁' })
   function command(payload: Extract<Command, { type: 'open' }>): Promise<PreviewResult>
+  function command(payload: Extract<Command, { type: 'openCachedFile' }>): Promise<PreviewResult>
+  function command(
+    payload: Extract<Command, { type: 'getHistory' }>,
+  ): Promise<readonly HistoryEntry[]>
+  function command(payload: Extract<Command, { type: 'getCacheInfo' }>): Promise<CacheInfo>
+  function command(payload: Extract<Command, { type: 'getDiagnosticId' }>): Promise<string | null>
   function command(payload: Extract<Command, { type: 'search' }>): Promise<SearchResult>
+  function command(
+    payload: Extract<Command, { type: 'locate' | 'restoreCitation' }>,
+  ): Promise<Citation>
+  function command(payload: Extract<Command, { type: 'captureCitation' }>): Promise<Citation | null>
+  function command(
+    payload: Extract<Command, { type: 'highlightCitations' }>,
+  ): Promise<readonly Citation[]>
   function command(payload: Extract<Command, { type: 'getPosition' }>): Promise<ReadingPosition>
   function command(
-    payload: Exclude<Command, { type: 'open' | 'search' | 'getPosition' }>,
+    payload: Extract<Command, { type: 'getDiagnostics' }>,
+  ): Promise<readonly DiagnosticEntry[]>
+  function command(
+    payload: Exclude<
+      Command,
+      {
+        type:
+          | 'open'
+          | 'search'
+          | 'locate'
+          | 'captureCitation'
+          | 'restoreCitation'
+          | 'highlightCitations'
+          | 'getPosition'
+          | 'getDiagnostics'
+          | 'openCachedFile'
+          | 'getHistory'
+          | 'getCacheInfo'
+          | 'getDiagnosticId'
+      }
+    >,
   ): Promise<void>
   async function command(payload: Command): Promise<CommandResult> {
     // 打开和取消共用就绪屏障，保证同一轮调用按顺序发送。
@@ -411,10 +590,31 @@ export function createViewer(target: string | HTMLElement, options: ViewerOption
     selectSheet: sheet => command({ type: 'selectSheet', sheet }),
     goToCell: (sheet, address) => command({ type: 'goToCell', sheet, address }),
     search: (query, occurrence = 1) => command({ type: 'search', query, occurrence }),
+    locate: target => command({ type: 'locate', target: { ...target } }),
+    captureCitation: () => command({ type: 'captureCitation' }),
+    restoreCitation: citation => command({ type: 'restoreCitation', citation: { ...citation } }),
+    highlightCitations: (citations, active = 1) =>
+      command({
+        type: 'highlightCitations',
+        // 复制扁平字段，兼容 Vue 响应式数组，并固定等待 ready 期间的目标。
+        citations: Array.isArray(citations)
+          ? citations.map((item: CitationTarget | Citation) => ({ ...item }))
+          : citations,
+        active,
+      }),
+    clearCitations: () => command({ type: 'clearCitations' }),
     getPosition: () => command({ type: 'getPosition' }),
     restorePosition: position => command({ type: 'restorePosition', position }),
+    getDiagnostics: () => command({ type: 'getDiagnostics' }),
+    clearDiagnostics: () => command({ type: 'clearDiagnostics' }),
+    getDiagnosticId: () => command({ type: 'getDiagnosticId' }),
+    getCacheInfo: () => command({ type: 'getCacheInfo' }),
+    clearCache: (target = 'all') => command({ type: 'clearCache', target }),
+    getHistory: () => command({ type: 'getHistory' }),
+    clearHistory: key => command({ type: 'clearHistory', key }),
+    openCachedFile: key => command({ type: 'openCachedFile', key }),
     zoom: value => command({ type: 'zoom', value }),
-    setOptions: options => command({ type: 'configure', options }),
+    setOptions: options => command({ type: 'configure', options: snapshotOptions(options) }),
     cancel: () => command({ type: 'cancel' }),
     destroy,
   }

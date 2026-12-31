@@ -1,3 +1,4 @@
+import { hideDiagnosticButton } from '../diagnostics/report.js'
 import type { DisplayOptions } from '@open-doc-preview/sdk'
 import { watermarkTile } from '../watermark/watermark.js'
 import type { Page } from '@open-doc-preview/core/model'
@@ -91,6 +92,8 @@ export function createWordPrint(pages: Page[], options: DisplayOptions, pictures
     } catch {
       clear()
       if (!signal.aborted) {
+        hideDiagnosticButton()
+        byId('errorTitle').textContent = '打印失败'
         byId('error').textContent = '无法准备打印，请检查浏览器打印设置或文档大小'
         byId('error').hidden = false
       }

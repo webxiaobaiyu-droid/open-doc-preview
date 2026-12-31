@@ -11,7 +11,11 @@ import { createCommands } from './bridge/commands.js'
 import { bindControls } from './ui/controls.js'
 import { demos, demoAllowed } from './ui/demos.js'
 import { createOpener, type Opener } from './documents/open-document.js'
+import { hideBootLoading } from './documents/loading.js'
 import { createView } from './viewer.js'
+import { initStorage } from './features/storage/local-settings.js'
+import { initReporting } from './features/diagnostics/report.js'
+import { bindLocalPanel } from './features/storage/local-panel.js'
 
 const initialParams = new URLSearchParams(location.search)
 const lifetime = new AbortController()
@@ -23,7 +27,14 @@ async function startup(): Promise<Opener['openDocument']> {
     deployment = await loadDeployment()
     settings = createSettings(deployment, urlOptions(initialParams))
   } catch {
+    hideBootLoading()
     const error = byId('error')
+    byId('errorTitle').textContent = '无法启动预览'
+    const retry = byId('dismiss')
+    retry.textContent = '重新加载'
+    retry.title = '重新加载'
+    retry.setAttribute('aria-label', '重新加载')
+    retry.onclick = () => location.reload()
     error.textContent = '预览配置加载失败，请检查 config.json 和启动参数'
     error.hidden = false
     return () =>
@@ -33,11 +44,14 @@ async function startup(): Promise<Opener['openDocument']> {
   }
 
   const host = createHost(initialParams, deployment.parents)
+  initStorage(host.standalone, host.origin, deployment.display.cache)
+  initReporting(deployment.diagnosticReport)
   const view = createView(host.notify, signal, settings, host.standalone)
   const opener = createOpener(view, signal, settings, host.standalone)
   const { openDocument } = opener
   bindControls(view, opener, signal, settings)
   view.configure(settings.display)
+  bindLocalPanel(settings, opener, signal, host.standalone)
   host.connect(createCommands(view, opener, destroy), signal)
 
   function destroy() {
@@ -80,6 +94,7 @@ async function startup(): Promise<Opener['openDocument']> {
       }
     }
   }
+  opener.ready()
   return openDocument
 }
 export const openDocument = await startup()

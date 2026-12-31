@@ -62,9 +62,7 @@ async function checkFontChange(page) {
         }
       }
       const before = sample()
-      const buffer = await (
-        await fetch('/pdf-assets/standard_fonts/LiberationSans-Regular.ttf')
-      ).arrayBuffer()
+      const buffer = await (await fetch('/fonts/LiberationSans-Regular.ttf')).arrayBuffer()
       const face = await new FontFace('ReviewSans', buffer).load()
       document.fonts.add(face)
       await document.fonts.ready

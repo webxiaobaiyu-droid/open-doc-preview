@@ -1,7 +1,15 @@
+import { notesCleared } from '../storage/stored-notes.js'
 import type { ReadingPosition } from '@open-doc-preview/sdk'
 import type { Quote } from '../search/search.js'
 import { validPosition } from '../../bridge/bridge.js'
 import { byId } from '../../ui/dom.js'
+import {
+  transientId,
+  fileVersion,
+  localSettings,
+  storageKey,
+  onLocalSettings,
+} from '../storage/local-settings.js'
 import { MiB } from '@open-doc-preview/core/file-limits'
 
 interface Note {
@@ -52,6 +60,9 @@ function readNote(value: unknown, current: ReadingPosition): Note {
     }
   } else {
     position = { ...common, kind: p.kind, progress: p.progress, zoom: p.zoom }
+    if (position.kind === 'json' && p.kind === 'json' && p.formatted !== undefined) {
+      position.formatted = p.formatted
+    }
   }
   const note: Note = { position, body: value.body }
   if (quote !== undefined) {
@@ -94,21 +105,9 @@ function label(p: ReadingPosition) {
   return '阅读进度 ' + Math.round(p.progress * 100) + '%'
 }
 
-// 仅在用户打开审阅工具时校验本地文件版本。不将文件、引用或批注写入浏览器存储。
-const versions = new WeakMap<Blob, string>()
-async function fileVersion(file: Blob) {
-  const cached = versions.get(file)
-  if (cached) {
-    return cached
-  }
-  const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer())
-  const key =
-    'sha256-' + [...new Uint8Array(digest)].map(n => n.toString(16).padStart(2, '0')).join('')
-  versions.set(file, key)
-  return key
-}
-
 export function createNotes(
+  signal: AbortSignal,
+  standalone: boolean,
   position: () => ReadingPosition,
   capture: () => Quote | undefined,
   jump: (position: ReadingPosition, quote?: Quote) => void,
@@ -116,7 +115,6 @@ export function createNotes(
   const status = byId('noteStatus')
   const list = byId('noteList')
   const input = byId('noteText', 'textarea')
-  const picker = byId('noteFile', 'input')
   const add = byId('addNote', 'button')
   const download = byId('exportNotes', 'button')
   const upload = byId('importNotes', 'button')
@@ -127,6 +125,75 @@ export function createNotes(
   let versionId = ''
   let revision = 0
   let transient = false
+  let local = false
+  const hint = byId('noteStorage')
+  // 比较上次读取的快照，避免用旧页面覆盖其他标签页刚更新的批注。
+  const snapshots = new Map<string, string | null>()
+  const maySave = () => local && localSettings().annotations
+  function restoreStored() {
+    hint.textContent = maySave() ? '批注保存在此浏览器' : '刷新前请导出批注'
+    if (!maySave() || snapshots.has(key)) {
+      return
+    }
+    try {
+      const snapshot = localStorage.getItem(storageKey('notes:' + key))
+      if (snapshot) {
+        const loaded = importNotes(JSON.parse(snapshot), anchor)
+        if (!merge(loaded)) {
+          throw Error()
+        }
+      }
+      snapshots.set(key, snapshot)
+    } catch {
+      hint.textContent = '本地批注未载入，请先导出'
+    }
+  }
+  function persist() {
+    if (!maySave()) {
+      return
+    }
+    try {
+      const name = storageKey('notes:' + key)
+      if (localStorage.getItem(name) !== snapshots.get(key)) {
+        throw Error()
+      }
+      const notes = entries.get(key)
+      const snapshot = notes?.length ? JSON.stringify({ version: 1, notes }) : null
+      if (snapshot) {
+        localStorage.setItem(name, snapshot)
+      } else {
+        localStorage.removeItem(name)
+      }
+      snapshots.set(key, snapshot)
+      hint.textContent = '已保存到此浏览器'
+    } catch {
+      hint.textContent = '未保存，请导出批注'
+      status.textContent = '存储空间不足或本地批注已变化，请先导出当前批注。'
+    }
+  }
+  onLocalSettings(() => {
+    if (local) {
+      restoreStored()
+      render()
+    }
+  }, signal)
+  notesCleared.addEventListener(
+    'clear',
+    () => {
+      for (const [id, snapshot] of snapshots) {
+        if (snapshot) {
+          entries.delete(id)
+        }
+      }
+      snapshots.clear()
+      if (local) {
+        restoreStored()
+        render()
+        status.textContent = '已清除本地保存的批注。'
+      }
+    },
+    { signal },
+  )
 
   function updateAnchor() {
     anchor = position()
@@ -172,13 +239,14 @@ export function createNotes(
         }
         render()
         status.textContent = '已删除批注。'
+        persist()
       }
       row.append(go, remove)
       list.append(row)
     }
   }
 
-  function save(newNotes: Note[]) {
+  function merge(newNotes: Note[]) {
     const notes = entries.get(key) ?? []
     const unique = new Map([...notes, ...newNotes].map(note => [JSON.stringify(note), note]))
     const count = [...entries.values()].reduce((n, group) => n + group.length, 0)
@@ -191,7 +259,14 @@ export function createNotes(
     }
     status.textContent =
       '新增 ' + (unique.size - notes.length) + ' 条批注。' + (transient ? '仅限本次打开。' : '')
+    return true
+  }
+  function save(newNotes: Note[]) {
+    if (!merge(newNotes)) {
+      return false
+    }
     render()
+    persist()
     return true
   }
   byId('noteForm', 'form').onsubmit = event => {
@@ -213,8 +288,9 @@ export function createNotes(
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 1000)
   }
-  upload.onclick = () => picker.click()
-  picker.onchange = async () => {
+  upload.onclick = () => byId('noteFile', 'input').click()
+  byId('noteFile', 'input').onchange = async () => {
+    const picker = byId('noteFile', 'input')
     const file = picker.files?.[0]
     picker.value = ''
     if (!file || !key) {
@@ -238,14 +314,21 @@ export function createNotes(
 
   function reset() {
     revision++
+    local = false
     key = versionId = input.value = status.textContent = ''
     quote = undefined
+    hint.textContent = ''
     byId('noteQuote').textContent = ''
     byId('noteAnchor').textContent = ''
     add.disabled = upload.disabled = true
     render()
   }
   return {
+    clearSession() {
+      entries.clear()
+      snapshots.clear()
+      reset()
+    },
     reset,
     async open(file: Blob | undefined, id: string | undefined) {
       const request = ++revision
@@ -265,14 +348,16 @@ export function createNotes(
         return
       }
       transient = !version
-      versionId =
-        version ?? (versionId || 'session-' + crypto.getRandomValues(new Uint32Array(4)).join('-'))
+      versionId = version ?? (versionId || transientId('session-'))
       key = JSON.stringify([current.format, versionId])
       anchor.documentId = versionId
+      local =
+        !transient && (standalone ? !id && file instanceof File : !!id || file instanceof File)
+      restoreStored()
       add.disabled = upload.disabled = false
       status.textContent = transient
         ? '未提供稳定版本，批注只适用于本次打开。'
-        : ['doc', 'docx', 'md', 'txt'].includes(current.format)
+        : ['doc', 'docx', 'md', 'txt', 'json'].includes(current.format)
           ? '选中文字后点击「更新位置」，可引用原文。'
           : current.kind === 'sheets'
             ? '在表格中选中单元格，再点击「更新位置」。'

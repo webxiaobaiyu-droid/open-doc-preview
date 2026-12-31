@@ -1,14 +1,17 @@
 import { PreviewError, failure } from '@open-doc-preview/core/errors'
 import type { Command, CommandResult, Notice, Reply } from '@open-doc-preview/sdk/protocol'
-import type { OpenOptions, ReadingPosition } from '@open-doc-preview/sdk'
+import type { Citation, CitationTarget, OpenOptions, ReadingPosition } from '@open-doc-preview/sdk'
 import { formats } from '@open-doc-preview/core/file-limits'
 import { validDisplay, validLimits } from '../config/config.js'
+import { resetDiagnosticId } from '../features/diagnostics/report.js'
+import { startDiagnostics } from '../features/diagnostics/diagnostics.js'
 
 type Execute = (command: Command) => Promise<CommandResult>
 
 type Dispatch = (message: unknown) => void
 
 interface Transport {
+  origin: string
   send: (value: { protocol: 1 } & (Notice | Reply)) => void
   listen: (dispatch: Dispatch) => () => void
 }
@@ -43,6 +46,87 @@ function validId(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0 && value.length <= 512
 }
 
+function positive(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+}
+
+function snippet(value: unknown, limit = 4096): value is string {
+  return typeof value === 'string' && value.length <= limit
+}
+
+function validTarget(value: unknown): value is CitationTarget {
+  if (!record(value) || (value.documentId !== undefined && !validId(value.documentId))) {
+    return false
+  }
+  // 缺失版本号的旧引用不能降级为新查询，尤其是页码和单元格地址。
+  if ('version' in value || 'format' in value || 'quote' in value || 'offset' in value) {
+    return false
+  }
+  const { kind, page, sheet, address, query, occurrence, prefix, suffix } = value
+  if (kind === 'page') {
+    return positive(page)
+  }
+  if (kind === 'cell') {
+    return (positive(sheet) || snippet(sheet)) && snippet(address, 12)
+  }
+  return (
+    kind === 'text' &&
+    snippet(query) &&
+    !!query.trim() &&
+    (occurrence === undefined || positive(occurrence)) &&
+    (page === undefined || positive(page)) &&
+    (prefix === undefined || snippet(prefix, 256)) &&
+    (suffix === undefined || snippet(suffix, 256))
+  )
+}
+
+function validCitation(value: unknown): value is Citation {
+  if (
+    !record(value) ||
+    value.version !== 1 ||
+    !validId(value.documentId) ||
+    !formats.some(format => format === value.format)
+  ) {
+    return false
+  }
+  const { kind, page, endPage, offset, prefix, quote, suffix, formatted } = value
+  if (kind === 'page') {
+    return positive(page)
+  }
+  if (kind === 'cell') {
+    return (
+      snippet(value.sheet) &&
+      snippet(value.address, 12) &&
+      snippet(quote) &&
+      typeof value.truncated === 'boolean'
+    )
+  }
+  return (
+    kind === 'text' &&
+    snippet(quote) &&
+    !!quote.trim() &&
+    (offset === 0 || positive(offset)) &&
+    snippet(prefix, 32) &&
+    snippet(suffix, 32) &&
+    ((page === undefined && endPage === undefined) ||
+      (positive(page) && positive(endPage) && endPage >= page)) &&
+    (formatted === undefined || typeof formatted === 'boolean')
+  )
+}
+
+function validCitations(items: unknown): items is (Citation | CitationTarget)[] {
+  if (!Array.isArray(items) || items.length > 32) {
+    return false
+  }
+  // for...of 也会检查稀疏数组的空槽。
+  for (const item of items) {
+    if (!validCitation(item) && !validTarget(item)) {
+      return false
+    }
+  }
+  return true
+}
+
 export function validPosition(value: unknown): value is ReadingPosition {
   if (!record(value) || !validId(value.documentId) || !formats.some(f => f === value.format)) {
     return false
@@ -55,7 +139,10 @@ export function validPosition(value: unknown): value is ReadingPosition {
   ) {
     return false
   }
-  if (kind === 'md' || kind === 'txt') {
+  if (kind === 'json' && value.formatted !== undefined && typeof value.formatted !== 'boolean') {
+    return false
+  }
+  if (kind === 'md' || kind === 'txt' || kind === 'json') {
     return typeof progress === 'number' && progress >= 0 && progress <= 1
   }
   if (
@@ -140,7 +227,49 @@ function parseCommand(message: Record<string, unknown>): Command {
     case 'restorePosition':
       check(validPosition(message.position))
       return { type, position: message.position }
+    case 'locate':
+      check(validTarget(message.target))
+      return { type, target: message.target }
+    case 'restoreCitation':
+      check(validCitation(message.citation))
+      return { type, citation: message.citation }
+    case 'highlightCitations': {
+      const { citations, active = 1 } = message
+      check(
+        validCitations(citations) && positive(active) && active <= Math.max(1, citations.length),
+      )
+      return { type, citations, active }
+    }
+    case 'captureCitation':
+    case 'clearCitations':
+      return { type }
+    case 'clearCache': {
+      const { target = 'all' } = message
+      check(
+        target === 'all' ||
+          target === 'files' ||
+          target === 'preferences' ||
+          target === 'annotations' ||
+          target === 'history' ||
+          target === 'readingPosition',
+      )
+      return { type, target }
+    }
+    case 'openCachedFile':
+    case 'clearHistory': {
+      const { key } = message
+      if (key === undefined && type === 'clearHistory') {
+        return { type }
+      }
+      check(typeof key === 'string' && key.length > 0 && key.length <= 3200)
+      return { type, key }
+    }
+    case 'getHistory':
+    case 'getCacheInfo':
+    case 'getDiagnosticId':
     case 'getPosition':
+    case 'getDiagnostics':
+    case 'clearDiagnostics':
     case 'prevPage':
     case 'nextPage':
     case 'cancel':
@@ -162,6 +291,7 @@ function transport(params: URLSearchParams, parentOrigins: string[]): Transport 
       return
     }
     return {
+      origin: target,
       send: value => window.parent.postMessage(value, target),
       listen(dispatch) {
         const receive = (event: MessageEvent<unknown>) => {
@@ -179,6 +309,7 @@ function transport(params: URLSearchParams, parentOrigins: string[]): Transport 
     const channel = window.OdpHost ?? window.webkit?.messageHandlers?.OdpHost
     if (typeof channel?.postMessage === 'function') {
       return {
+        origin: 'native',
         send: value => channel.postMessage(JSON.stringify(value)),
         listen(dispatch) {
           window.odpDispatch = dispatch
@@ -220,8 +351,10 @@ export function createHost(params: URLSearchParams, parentOrigins: string[]) {
       }
       const reply: Reply = { type: `${type}:result`, requestId }
       active.add(requestId)
+      let command: Command | undefined
       try {
-        reply.result = await execute(parseCommand(message))
+        command = parseCommand(message)
+        reply.result = await execute(command)
       } catch (error) {
         reply.error =
           error instanceof PreviewError
@@ -230,7 +363,11 @@ export function createHost(params: URLSearchParams, parentOrigins: string[]) {
       } finally {
         active.delete(requestId)
       }
-      if (type === 'open' && reply.error?.code === 'INVALID_ARGUMENT') {
+      if (!command && type === 'openCachedFile') {
+        resetDiagnosticId()
+      }
+      if (!command && type === 'open' && reply.error?.code === 'INVALID_ARGUMENT') {
+        startDiagnostics(detail => notify({ type: 'log', detail }))?.fail('INVALID_ARGUMENT')
         notify({ type: 'error', detail: reply.error })
       }
       notify(reply)
@@ -239,5 +376,10 @@ export function createHost(params: URLSearchParams, parentOrigins: string[]) {
       }
     }
   }
-  return { notify, connect, standalone: !host && window.parent === window }
+  return {
+    notify,
+    connect,
+    origin: host?.origin,
+    standalone: !host && window.parent === window && params.get('native') !== 'true',
+  }
 }

@@ -1,4 +1,10 @@
 import type {
+  Citation,
+  CitationTarget,
+  CacheTarget,
+  CacheInfo,
+  HistoryEntry,
+  DiagnosticEntry,
   DisplayOptions,
   OpenOptions,
   PreviewResult,
@@ -17,7 +23,24 @@ export type Command =
   | { type: 'selectSheet'; sheet: number | string }
   | { type: 'goToCell'; sheet: number | string; address: string }
   | { type: 'search'; query: string; occurrence?: number }
+  | { type: 'locate'; target: CitationTarget }
+  | { type: 'captureCitation' }
+  | { type: 'restoreCitation'; citation: Citation }
+  | {
+      type: 'highlightCitations'
+      citations: readonly (CitationTarget | Citation)[]
+      active?: number
+    }
+  | { type: 'clearCitations' }
   | { type: 'getPosition' }
+  | { type: 'getDiagnostics' }
+  | { type: 'getDiagnosticId' }
+  | { type: 'getCacheInfo' }
+  | { type: 'getHistory' }
+  | { type: 'openCachedFile'; key: string }
+  | { type: 'clearHistory'; key?: string | undefined }
+  | { type: 'clearCache'; target: CacheTarget }
+  | { type: 'clearDiagnostics' }
   | { type: 'restorePosition'; position: ReadingPosition }
   | { type: 'zoom'; value: number | 'fit' }
   | { type: 'configure'; options: DisplayOptions }
@@ -31,7 +54,18 @@ export type Notice = {
   [K in keyof WireEvents]: { type: K; detail: WireEvents[K] }
 }[keyof WireEvents]
 
-export type CommandResult = PreviewResult | SearchResult | ReadingPosition | void
+export type CommandResult =
+  | Citation
+  | readonly Citation[]
+  | string
+  | null
+  | CacheInfo
+  | readonly HistoryEntry[]
+  | PreviewResult
+  | SearchResult
+  | ReadingPosition
+  | readonly DiagnosticEntry[]
+  | void
 
 export type Reply = {
   requestId: number

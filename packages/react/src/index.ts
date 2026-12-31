@@ -17,6 +17,16 @@ import {
 } from '@open-doc-preview/sdk/binding'
 
 export type { DocPreviewHandle }
+export type {
+  Citation,
+  CitationTarget,
+  CacheOptions,
+  CacheInfo,
+  CacheTarget,
+  HistoryEntry,
+  DiagnosticEntry,
+  DiagnosticLevel,
+} from '@open-doc-preview/sdk'
 
 export interface DocPreviewProps extends BindingProps, Callbacks {
   className?: string

@@ -52,18 +52,17 @@ export async function checkPdf(page) {
   })
   const decoded = await open('green.pdf', image)
   assert.equal(decoded.pages, 1, JSON.stringify(decoded))
+  await page.waitForFunction(() => {
+    const canvas = document.querySelector('#paper')
+    if (!canvas.width) {
+      return false
+    }
+    const data = canvas
+      .getContext('2d')
+      .getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data
+    return [24, 144, 72].every((value, i) => Math.abs(value - data[i]) <= 3)
+  })
   assert.deepEqual(decoders, [['/pdf-assets/wasm/openjpeg.wasm', 200]])
-  const rgb = await page
-    .locator('#paper')
-    .evaluate(canvas =>
-      Array.from(
-        canvas.getContext('2d').getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data,
-      ).slice(0, 3),
-    )
-  assert.ok(
-    rgb.every((v, i) => Math.abs(v - [24, 144, 72][i]) <= 3),
-    JSON.stringify(rgb),
-  )
   // 固定 Chromium 导出的三页样本，避免测试机字体改变 PDF 的字形映射和旋转坐标。
   // 前两页分别为横排和顺时针旋转 90° 的中文，末页只含“扫描图像”的位图。
   const mixed = await readFile('fixtures/pdf/mixed.pdf')

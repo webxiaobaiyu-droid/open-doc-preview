@@ -5,12 +5,20 @@ import type { wordNavigation } from './word-navigation.js'
 // 透明文本与画布共用排版坐标。连续同字体片段合并，避免为每个字素创建 DOM。
 function textRow(
   row: Row,
-  link: ReturnType<typeof wordNavigation>['link'],
+  link: ReturnType<typeof wordNavigation>['link'] | undefined,
   measure: CanvasRenderingContext2D,
 ) {
   const line = document.createElement('div')
   line.className = 'wordRow'
-  line.style.top = row.y + 'px'
+  if (row.transform) {
+    // PDF 字形在行内坐标系下以基线为原点。先放到行顶，再投影到页面上。
+    line.style.top = '0'
+    line.style.left = '0'
+    line.style.transformOrigin = '0 0'
+    line.style.transform = 'matrix(' + row.transform.join(',') + ') translateY(' + row.y + 'px)'
+  } else {
+    line.style.top = row.y + 'px'
+  }
   const { items } = row
   for (let i = 0; i < items.length;) {
     const first = items[i++]
@@ -43,7 +51,12 @@ function textRow(
         i++
       }
       run.textContent = text
-      run.style.font = measure.font = first.font
+      run.style.font = first.font
+      if (row.transform) {
+        // PDF 模型中字体用于测宽，实际显示高度来自文字矩阵。
+        run.style.fontSize = row.height + 'px'
+      }
+      measure.font = run.style.font || first.font
       run.style.lineHeight = row.height + 'px'
       run.style.top = (first.dy || 0) + 'px'
       const width = measure.measureText(text).width
@@ -52,7 +65,7 @@ function textRow(
       }
     }
     if (first.link) {
-      link(run, first.link, text.trim())
+      link?.(run, first.link, text.trim())
     }
     line.append(run)
   }
@@ -93,10 +106,10 @@ function copySelection(stack: HTMLElement, event: ClipboardEvent) {
   }
 }
 
-export function createWordText(
+export function createPageText(
   stack: HTMLElement,
   position: (index: number) => PagePosition,
-  link: ReturnType<typeof wordNavigation>['link'],
+  link: ReturnType<typeof wordNavigation>['link'] | undefined,
 ) {
   const layers = new Map<number, HTMLElement>()
   const measure = document.createElement('canvas').getContext('2d')!
@@ -105,7 +118,7 @@ export function createWordText(
   function mount(index: number) {
     const { page } = position(index)
     const layer = document.createElement('div')
-    layer.className = 'wordText'
+    layer.className = link ? 'wordText' : 'pdfText'
     layer.dataset.index = String(index)
     const text = document.createElement('div')
     for (const row of page.rows) {

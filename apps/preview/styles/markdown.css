@@ -236,3 +236,42 @@ body.markdown #thumbs:has(#markdownOutline) {
   display: block;
   padding: 0;
 }
+
+/* JSON 切换视图时沿用可重排的等宽正文，字号缩放不改变按钮大小。 */
+body:not(.no-toolbar) #plainText:has(#jsonView) {
+  padding-top: 0;
+}
+.no-toolbar #jsonView {
+  display: none;
+}
+#jsonView {
+  position: sticky;
+  top: 0;
+  display: flex;
+  gap: 4px;
+  padding-block: 10px;
+  margin-bottom: 12px;
+  background: inherit;
+  border-bottom: 1px solid var(--edge);
+  font:
+    500 14px/1 system-ui,
+    sans-serif;
+  user-select: none;
+}
+#jsonView button {
+  padding-inline: 14px;
+  height: 36px;
+}
+#jsonView button[aria-pressed='true'] {
+  color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 10%, transparent);
+}
+/* 嵌入窗口仅剩几行高时让按钮随正文滚动，避免遮住跨行命中。 */
+#workspace:has(#jsonView) {
+  container: json-reader / size;
+}
+@container json-reader (max-height: 140px) {
+  #jsonView {
+    position: static;
+  }
+}

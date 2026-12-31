@@ -79,6 +79,7 @@ export async function checkReadingLifecycle(page) {
     }
   }
   // 跟踪真实 Worker。创建后立即在下一次微任务取消，核对迟到的清理及已挂载文档的销毁。
+  // PDF 使用内置解析器，不创建 Worker；用 Markdown 的解析 Worker 触发取消。
   const workers = await page.evaluate(async () => {
     const { openDocument } = await import('/app.js')
     const WorkerClass = window.Worker
@@ -95,7 +96,7 @@ export async function checkReadingLifecycle(page) {
       }
     }
     const results = []
-    for (const path of ['report.pdf', 'guide.md']) {
+    for (const path of ['guide.md']) {
       const result = await openDocument(path)
       results.push([!result, document.querySelector('#filename').textContent])
     }
@@ -124,8 +125,8 @@ export async function checkReadingLifecycle(page) {
       clean: !old.isConnected && !document.body.childElementCount && !after,
     }
   })
-  assert.deepEqual(workers.counts, { started: 2, closed: 2 })
-  assert.deepEqual(workers.results, Array(2).fill([true, 'drop-guide.md']))
+  assert.deepEqual(workers.counts, { started: 1, closed: 1 })
+  assert.deepEqual(workers.results, [[true, 'drop-guide.md']])
   assert.deepEqual(workers.success, { format: 'md', engine: 'js', warnings: [] })
   assert.equal(workers.clean, true)
   assert.deepEqual(unexpected, [])

@@ -1,3 +1,4 @@
+import { hideDiagnosticButton } from '../diagnostics/report.js'
 import type { Settings } from '../../config/config.js'
 import type { PreviewResult } from '@open-doc-preview/sdk'
 import { byId } from '../../ui/dom.js'
@@ -7,11 +8,9 @@ import { formatOf } from '../../documents/formats.js'
 
 const maxTabs = 8
 const maxBytes = 200 * MiB
-const fileKey = (file: File) => JSON.stringify([file.name, file.size, file.lastModified])
 
 interface Tab {
   file: File
-  key: string
   button: HTMLButtonElement
   item: HTMLElement
 }
@@ -27,6 +26,7 @@ export function createFileTabs(
   const bar = byId('fileTabs')
   const tabs: Tab[] = []
   let current: Tab | undefined
+  const temporaryKeys = new WeakMap<File, string>()
   let sequence = 0
 
   function select(file?: File) {
@@ -81,10 +81,7 @@ export function createFileTabs(
     dismiss.setAttribute('aria-label', dismiss.title)
     dismiss.tabIndex = -1
     dismiss.textContent = '×'
-    // 不同目录中同名、同大小且修改时间相同的文件仍可并排打开，各自恢复。
-    const base = fileKey(file)
-    const key = tabs.some(tab => tab.key === base) ? base + '#' + ++sequence : base
-    const tab = { file, key, button, item }
+    const tab = { file, button, item }
     tabs.push(tab)
     button.onclick = () => {
       if (tab === current) {
@@ -127,12 +124,18 @@ export function createFileTabs(
   return {
     select,
     key(file: File) {
-      return tabs.find(tab => tab.file === file)?.key ?? fileKey(file)
+      // 没有摘要时只对同一对象续读。名称、大小和修改时间无法唯一确定内容。
+      let key = temporaryKeys.get(file)
+      if (!key) {
+        key = 'file-' + ++sequence
+        temporaryKeys.set(file, key)
+      }
+      return key
     },
     get size() {
       return tabs.length
     },
-    add(files: FileList) {
+    add(files: FileList | readonly File[]) {
       try {
         if (files.length + tabs.length > maxTabs) {
           throw new PreviewError('最多同时打开 ' + maxTabs + ' 个文件，请先关闭部分标签或减少选择')
@@ -147,6 +150,8 @@ export function createFileTabs(
           throw new PreviewError('标签中的文件合计不能超过 200 MiB，请先关闭部分标签或减少选择')
         }
       } catch (error) {
+        hideDiagnosticButton()
+        byId('errorTitle').textContent = '无法打开文档'
         const alert = byId('error')
         alert.textContent = documentIssue(error).message
         alert.hidden = false

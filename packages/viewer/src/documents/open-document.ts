@@ -1,19 +1,33 @@
 import { PreviewError, failure, documentIssue, abortReason } from '@open-doc-preview/core/errors'
 import type { Settings } from '../config/config.js'
-import type { Limits } from '@open-doc-preview/core/file-limits'
-import type { Mark, Page } from '@open-doc-preview/core/model'
+import type { Format, Limits } from '@open-doc-preview/core/file-limits'
+import type { Mark } from '@open-doc-preview/core/model'
 import type { WireSource, Notice } from '@open-doc-preview/sdk/protocol'
 import type { OpenOptions } from '@open-doc-preview/sdk'
 import { formatOf, readSource, sourceName } from './formats.js'
-import { prepare, type Prepared } from './prepare.js'
-import { createProgress } from './loading.js'
+import type { Prepared } from './prepare.js'
+import { createParsedCache } from './parsed-cache.js'
+import { createProgress, type FirstPage } from './loading.js'
 import { demos } from '../ui/demos.js'
 import { byId } from '../ui/dom.js'
 import { createFileTabs } from '../features/tabs/file-tabs.js'
+import { startDiagnostics } from '../features/diagnostics/diagnostics.js'
+import {
+  beginLocalFile,
+  prepareLocalFile,
+  cachedFile,
+  localSettings,
+  hasStorageScope,
+  fileGeneration,
+} from '../features/storage/local-settings.js'
+
+import { resetDiagnosticId, showDiagnosticButton } from '../features/diagnostics/report.js'
+import { parseKey, readingKey } from '../features/storage/reading-history.js'
 
 interface OpenHost {
   close(this: void): void
   pause(paused: boolean): void
+  preload(extension: Format): Promise<void>
   show(
     document: Prepared,
     name: string,
@@ -22,6 +36,8 @@ interface OpenHost {
     documentId?: string,
     localKey?: string,
     reviewFile?: Blob,
+    localVersion?: string,
+    historyName?: string,
   ): void
   notify(event: Notice): void
 }
@@ -61,38 +77,109 @@ export async function readDocument(
   limits: Limits,
   request: {
     path?: string
+    local?: File | undefined
     options?: OpenOptions
     layoutSliceMs?: number | undefined
-    first?: (page: Page) => void
+    first?: FirstPage | undefined
     mark?: Mark | undefined
+    progress?: ReturnType<typeof createProgress>
     onRead?: () => void
+    reuse?: ReturnType<typeof createParsedCache>
+    preload?: ((extension: Format) => Promise<void>) | undefined
   },
 ) {
-  const { path = '', options = {}, layoutSliceMs, first = () => {}, mark, onRead } = request
+  const { path = '', options = {}, layoutSliceMs, mark: notify, onRead, progress } = request
+  const mark: Mark = stage => {
+    if (!signal.aborted) {
+      progress?.stage(stage)
+    }
+    notify?.(stage)
+  }
+  const first: FirstPage = request.first ?? (() => {})
   const { extension, load } = formatOf(
     name,
     !file || typeof file === 'string' ? 0 : 'size' in file ? file.size : file.byteLength,
     limits,
   )
-  const [data, parse] = await Promise.all([
-    readSource(file, path, signal, options, extension, limits),
+  const modules = request.preload ? request.preload(extension) : Promise.resolve()
+  const [data, parse, prepareModule] = await Promise.all([
+    readSource(file, path, signal, options, extension, limits, (loaded, total) => {
+      if (!signal.aborted) {
+        progress?.bytes(loaded, total)
+      }
+    }).then(data => {
+      if (!signal.aborted) {
+        progress?.readDone()
+      }
+      return data
+    }),
     waitForModule(load(), signal),
+    waitForModule(import('./prepare.js'), signal),
+    waitForModule(modules, signal),
   ])
   signal.throwIfAborted()
   onRead?.()
-  mark?.('read')
+  mark('read')
+  signal.throwIfAborted()
+  // 同步解析会占用主线程，先让浏览器绘制阶段切换。
+  if (progress && (progress.visible() || data.byteLength >= 1024 * 1024) && !document.hidden) {
+    progress.show()
+    await new Promise<void>(resolve => {
+      const fallback = setTimeout(resolve, 80)
+      requestAnimationFrame(() => {
+        clearTimeout(fallback)
+        setTimeout(resolve, 0)
+      })
+    })
+    signal.throwIfAborted()
+  }
   const bytes = data instanceof Uint8Array ? data : new Uint8Array(data)
   if (extension.endsWith('x')) {
     await validatePackage(bytes, signal)
   }
   signal.throwIfAborted()
+  // PDF 解析可能转移缓冲区，先用本次读取的字节核对独立页本地文件版本。
+  const { local } = request
+  const localVersion =
+    local && !options.documentId ? await prepareLocalFile(local, bytes) : undefined
+  signal.throwIfAborted()
   // 下载和 FileReader 产生独占缓冲区。直接传入的字节归调用方所有。
   const ownsBytes = file === null || typeof file === 'string' || file instanceof Blob
   // 仅内置示例需要留一份快照。PDF 解析可能转移原缓冲区。
   const snapshot = file == null && data instanceof ArrayBuffer ? new Blob([data]) : undefined
-  const doc = await parse(bytes, mark, signal, ownsBytes)
-  const prepared = await prepare(doc, extension, signal, first, mark, limits, layoutSliceMs)
-  return { prepared, snapshot }
+  const reuse =
+    local && request.reuse
+      ? await request.reuse(local, bytes, localVersion, extension, limits)
+      : undefined
+  signal.throwIfAborted()
+  const cached = reuse?.get(mark)
+  if (cached) {
+    return { prepared: cached, snapshot, localVersion, reuse }
+  }
+  const doc = await parse(bytes, mark, signal, ownsBytes, {
+    layoutSliceMs,
+    first: request.first,
+    onPage: (count, total) => {
+      if (!signal.aborted) {
+        progress?.page(count, total)
+      }
+    },
+  })
+  const prepared = await prepareModule.prepare(
+    doc,
+    extension,
+    signal,
+    first,
+    mark,
+    limits,
+    layoutSliceMs,
+    fraction => {
+      if (!signal.aborted) {
+        progress?.layout(fraction)
+      }
+    },
+  )
+  return { prepared, snapshot, localVersion, reuse }
 }
 
 export function createOpener(
@@ -102,10 +189,13 @@ export function createOpener(
   standalone: boolean,
 ) {
   const progress = createProgress(cancel, lifetime)
-  let active: AbortController | undefined
+  const reuse = createParsedCache(lifetime)
+  let abortActive: (() => void) | undefined
+  let sequence = 0
   function cancel() {
-    active?.abort()
-    active = undefined
+    sequence++
+    abortActive?.()
+    abortActive = undefined
     host.pause(false)
     progress.finish()
   }
@@ -123,14 +213,22 @@ export function createOpener(
     mark?: Mark,
     options: OpenOptions = {},
     publicOnly = false,
+    cachedGeneration?: number,
   ) {
     if (lifetime.aborted) {
       return
     }
-    active?.abort()
+    sequence++
+    abortActive?.()
     const task = new AbortController()
-    active = task
     const { signal } = task
+    const diagnostics = startDiagnostics(detail => host.notify({ type: 'log', detail }))
+    // 用户取消与替换文档共用此入口。超时和读取异常走下方失败流程。
+    function abort() {
+      task.abort()
+      diagnostics?.cancel()
+    }
+    abortActive = abort
     const { layoutSliceMs } = settings.display
     const duration = options.timeout ?? settings.display.timeout ?? 0
     const timeout =
@@ -151,40 +249,87 @@ export function createOpener(
         throw failure('INVALID_ARGUMENT', '未找到示例文档')
       }
       const { name, path } = source
-      progress.start(name)
+      let local: File | undefined
+      if (hasStorageScope() && file instanceof File) {
+        local =
+          file.name === name
+            ? file
+            : new File([file], name, { type: file.type, lastModified: file.lastModified })
+      } else if (file && typeof file !== 'string' && options.documentId && localSettings().files) {
+        // 仅为明确请求缓存、有版本的本地二进制输入构造文件，远程响应不走此路径。
+        const size = 'size' in file ? file.size : file.byteLength
+        formatOf(name, size, limits)
+        const part = ArrayBuffer.isView(file)
+          ? new Uint8Array(file.buffer, file.byteOffset, file.byteLength).slice()
+          : file
+        local = new File([part], name)
+      }
+      if (local) {
+        beginLocalFile(local)
+      }
+      progress.start(name, file == null || typeof file === 'string')
       const opened = await readDocument(file, name, signal, limits, {
         path,
+        local,
         options,
         layoutSliceMs,
+        progress,
         first: progress.first,
-        mark,
+        mark(stage) {
+          if (!signal.aborted) {
+            diagnostics?.mark(stage)
+          }
+          mark?.(stage)
+        },
         onRead: () => clearTimeout(timeout),
+        reuse,
+        preload(extension) {
+          diagnostics?.setFormat(extension)
+          return host.preload(extension)
+        },
       })
       candidate = opened.prepared
       signal.throwIfAborted()
+      if (
+        cachedGeneration !== undefined &&
+        (cachedGeneration !== fileGeneration() || !localSettings().files)
+      ) {
+        abort()
+        return
+      }
       // 提交前候选文档归本任务所有。提交后由视图在下次切换或销毁时释放。
       const result = candidate.result
-      // 独立页只在当前标签页内匹配重新选择的文件，不持久保存文件或路径。
-      const local = standalone && file instanceof File && !options.documentId ? file : undefined
       host.show(
         candidate,
         name,
         file == null ? demo : undefined,
         publicOnly,
         options.documentId,
-        local && tabs.key(local),
+        standalone && local && !options.documentId
+          ? opened.localVersion
+            ? readingKey(result.format, opened.localVersion)
+            : tabs.key(local)
+          : undefined,
         local ?? opened.snapshot,
+        opened.localVersion,
+        typeof file === 'string' && !options.fileName ? '文档.' + result.format : name,
       )
       candidate = undefined
+      opened.reuse?.save(opened.prepared)
       tabs.select(local)
+      if (abortActive === abort) {
+        progress.stage('paint')
+      }
       mark?.('paint')
-      if (active !== task) {
+      if (abortActive !== abort) {
         return
       }
+      diagnostics?.mark('paint')
+      diagnostics?.warnings(result.warnings.length)
       host.notify({ type: 'loaded', detail: result })
       return result
     } catch (error) {
-      if (active !== task) {
+      if (abortActive !== abort) {
         return
       }
       const timedOut = signal.aborted && abortReason(signal).name === 'TimeoutError'
@@ -192,6 +337,9 @@ export function createOpener(
       const issue = timedOut
         ? failure('TIMEOUT', '打开文档超时', 'TimeoutError').toIssue()
         : documentIssue(error)
+      diagnostics?.fail(issue.code)
+      showDiagnosticButton(diagnostics?.traceId)
+      byId('errorTitle').textContent = progress.failureTitle()
       alert.textContent = issue.message
       alert.hidden = false
       host.notify({ type: 'error', detail: issue })
@@ -199,14 +347,14 @@ export function createOpener(
     } finally {
       clearTimeout(timeout)
       candidate?.destroy()
-      if (active === task) {
-        active = undefined
+      if (abortActive === abort) {
+        abortActive = undefined
         host.pause(false)
         progress.finish()
       }
     }
   }
-  function openFiles(files: FileList) {
+  function openFiles(files: FileList | readonly File[]) {
     if (!files.length) {
       return
     }
@@ -216,6 +364,42 @@ export function createOpener(
       void openDocument(files[0]!)
     }
   }
-  return { openDocument, openFiles, cancel }
+  async function openCachedFile(key: string) {
+    resetDiagnosticId()
+    byId('error').hidden = true
+    const version = parseKey(key)
+    if (!localSettings().files || !version) {
+      throw failure('INVALID_ARGUMENT', '无效的缓存记录或未启用原件缓存')
+    }
+    cancel()
+    const request = sequence
+    const generation = fileGeneration()
+    const stale = () =>
+      request !== sequence ||
+      generation !== fileGeneration() ||
+      !localSettings().files ||
+      lifetime.aborted
+    const file = await cachedFile(key).catch(() => {
+      if (!stale()) {
+        throw failure('STORAGE_ERROR', '无法读取原件缓存')
+      }
+      return undefined
+    })
+    if (stale()) {
+      return
+    }
+    if (!file || formatOf(file.name, file.size, settings.limits()).extension !== version.format) {
+      throw failure('CACHE_MISS', '缓存原件已过期或不存在')
+    }
+    return openDocument(
+      file,
+      'text',
+      undefined,
+      { documentId: version.documentId },
+      false,
+      generation,
+    )
+  }
+  return { openDocument, openFiles, openCachedFile, cancel, ready: () => progress.ready() }
 }
 export type Opener = ReturnType<typeof createOpener>

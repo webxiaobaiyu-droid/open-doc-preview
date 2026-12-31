@@ -31,7 +31,8 @@ export function linesOf(content: Content) {
       }
     }
   } else {
-    const source = content.article.searchText()
+    // 两份 JSON 按相同缩进逐行比较，不受当前阅读模式和文件自身排版影响。
+    const source = content.article.json?.text() ?? content.article.searchText()
     for (const [i, text] of source.split(/\r\n?|\n/).entries()) {
       lines.push({ label: String(i + 1), text })
     }

@@ -134,8 +134,13 @@
     font-weight: 600;
   }
   #closeTools {
-    grid-column: 4;
+    grid-column: -2;
     display: flex;
+  }
+  body:not(.no-toolbar)
+    #toolsToggle[aria-expanded='true']
+    + #readerTools:has(#localTools:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) repeat(4, auto);
   }
   #readerTools #open {
     height: 36px;
@@ -185,6 +190,14 @@
   #fit::after {
     content: '适宽';
     margin-left: 4px;
+  }
+  #rotateImage::after {
+    content: '旋转';
+    margin-left: 4px;
+  }
+  #readerTools .scaling:has(#rotateImage:not([hidden])) :is(#fit, #rotateImage) {
+    flex-basis: auto;
+    white-space: nowrap;
   }
   #sheetTabs {
     width: 100%;

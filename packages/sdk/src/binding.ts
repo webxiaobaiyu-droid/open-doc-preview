@@ -7,6 +7,7 @@ import {
   type ViewerOptions,
   type ViewerEvents,
   type DisplayOptions,
+  type CacheOptions,
   type PreviewError,
 } from './index.js'
 
@@ -33,6 +34,22 @@ export type Callbacks = {
 }
 
 export type Binding = ReturnType<typeof bindViewer>
+
+// 保存上次传入的值，响应式对象原地更新后仍能识别用户切换。
+function cacheSnapshot(cache: CacheOptions, previous?: CacheOptions) {
+  if (!cache || typeof cache !== 'object' || Array.isArray(cache)) {
+    return cache
+  }
+  const keys = Object.keys(cache) as (keyof CacheOptions)[]
+  if (
+    previous &&
+    keys.length === Object.keys(previous).length &&
+    keys.every(key => cache[key] === previous[key])
+  ) {
+    return previous
+  }
+  return { ...cache }
+}
 
 // 只比较接入属性。宿主重绘、替换回调或工具栏内容时，保留当前页和正在读取的文件。
 export function bindViewer(
@@ -62,6 +79,9 @@ export function bindViewer(
     if (props.watermark !== undefined) {
       options.watermark = props.watermark
     }
+    if (props.cache !== undefined) {
+      options.cache = cacheSnapshot(props.cache, previous?.cache)
+    }
     if (props.limits) {
       options.limits = props.limits
     }
@@ -71,10 +91,11 @@ export function bindViewer(
     const changed = src !== previous?.src || fileName !== previous?.fileName
     const create =
       !previous ||
+      props.cache?.namespace !== previous.cache?.namespace ||
       baseUrl !== previous.baseUrl ||
       title !== previous.title ||
       readyTimeout !== previous.readyTimeout ||
-      (!viewer && !!src && changed)
+      (!viewer && ((!!src && changed) || options.cache !== previous.cache))
     const current = viewer
     function report(error: PreviewError) {
       // 初始化错误已通过 SDK 事件转发，卸载后的指令结果也无需再通知宿主。
@@ -109,6 +130,7 @@ export function bindViewer(
         callbacks().onReady?.(instance)
       })
       instance.on('loaded', value => callbacks().onLoaded?.(value))
+      instance.on('log', value => callbacks().onLog?.(value))
       instance.on('error', value => {
         if (instance !== viewer) {
           return
@@ -128,7 +150,7 @@ export function bindViewer(
     } else {
       // 只提交变更项，防止切换侧栏时覆盖用户手动调整的缩放值。
       const changes: DisplayOptions = {}
-      for (const key of [...displayOptionKeys, 'limits', 'watermark'] as const) {
+      for (const key of [...displayOptionKeys, 'limits', 'watermark', 'cache'] as const) {
         if (options[key] !== previous?.[key]) {
           Object.assign(changes, { [key]: options[key] })
         }

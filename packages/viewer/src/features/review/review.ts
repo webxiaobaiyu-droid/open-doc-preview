@@ -20,22 +20,31 @@ export function createReview(
   const { display } = settings
   const watermark = createWatermark(display, signal, standalone && !display.watermark)
   const comparison = createComparison(settings)
-  const notes = createNotes(position, search.captureQuote, (location, quote) => {
-    if (quote && !search.matchesQuote(quote)) {
-      throw Error('引用的原文已变化')
-    }
-    panel.hidden = true
-    try {
-      restore(location)
-      if (quote) {
-        search.revealQuote(quote)
+  const notes = createNotes(
+    signal,
+    standalone,
+    position,
+    search.captureQuote,
+    (location, quote) => {
+      if (
+        quote &&
+        !search.matchesQuote(quote, location.kind === 'json' ? location.formatted : undefined)
+      ) {
+        throw Error('引用的原文已变化')
       }
-      hide(true)
-    } catch (error) {
-      panel.hidden = false
-      throw error
-    }
-  })
+      panel.hidden = true
+      try {
+        restore(location)
+        if (quote) {
+          search.revealQuote(quote)
+        }
+        hide(true)
+      } catch (error) {
+        panel.hidden = false
+        throw error
+      }
+    },
+  )
   let current:
     { doc: Prepared; name: string; file?: Blob | undefined; id?: string | undefined } | undefined
   function hide(focus = false) {
@@ -80,6 +89,7 @@ export function createReview(
       current = { doc, name, file, id }
       configure()
     },
+    clearSession: () => notes.clearSession(),
     reset() {
       current = undefined
       notes.reset()

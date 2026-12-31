@@ -58,7 +58,7 @@ export function bindMobileTools(
       if (
         event.target instanceof Element &&
         event.target.closest(
-          '#find,#review,#sidebar,#open,#full,#printWord,.demos button,[role=tab],#sheetTools button',
+          '#find,#review,#sidebar,#open,#full,#localTools,#printWord,#rotateImage,.demos button,[role=tab],#sheetTools button',
         )
       ) {
         dismiss()

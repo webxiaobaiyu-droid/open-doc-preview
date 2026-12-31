@@ -27,6 +27,7 @@ export function createResults(excerpt: (i: number) => Excerpt, choose: (i: numbe
     panel.hidden = true
     toggle.setAttribute('aria-expanded', 'false')
     list.replaceChildren()
+    range.textContent = ''
     start = -1
     return wasOpen
   }

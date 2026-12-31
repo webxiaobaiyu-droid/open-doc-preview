@@ -313,13 +313,26 @@ const groups = [
   ['移动端阅读', async page => (await import('./mobile.mjs')).checkMobile(page)],
   ['附件容量', async page => (await import('./attachments.mjs')).checkAttachmentLimits(page)],
   ['纯文本附件', async page => (await import('./attachments.mjs')).checkText(page)],
+  ['JSON 附件', async page => (await import('./json.mjs')).checkJson(page)],
   ['CSV 大表', async page => (await import('./attachments.mjs')).checkCsv(page)],
+  ['图片旋转', async page => (await import('./image-rotate.mjs')).checkImageRotate(page)],
   ['独立图片', async page => (await import('./attachments.mjs')).checkImages(page)],
   ['分页连续滚动', async page => (await import('./continuous.mjs')).checkContinuous(page)],
   ['文档审阅', async page => (await import('./review.mjs')).checkReview(page)],
   ['版本对比', async page => (await import('./review.mjs')).checkComparison(page)],
   ['预览配置', async page => (await import('./settings.mjs')).checkSettings(page)],
+  ['PDF 文字选择', async page => (await import('./pdf/selection.mjs')).checkPdfSelection(page)],
+  ['PDF 书签', async page => (await import('./pdf/bookmarks.mjs')).checkPdfBookmarks(page)],
   ['PDF 专项', async page => (await import('./pdf/pdf.mjs')).checkPdf(page)],
+  ['PDF 渐进加载', async page => (await import('./pdf/progressive.mjs')).checkPdfProgressive(page)],
+  ['诊断日志', async page => (await import('./diagnostics.mjs')).checkDiagnostics(page)],
+  ['阅读记录', async page => (await import('./reading-history.mjs')).checkReadingHistory(page)],
+  ['文件缓存', async page => (await import('./file-cache.mjs')).checkFileCache(page)],
+  ['解析复用', async page => (await import('./parsed-cache.mjs')).checkParsedCache(page)],
+  ['缓存并发', async page => (await import('./cache-races.mjs')).checkCacheRaces(page)],
+  ['缓存接口', async page => (await import('./cache-api.mjs')).checkCacheApi(page)],
+  ['本地设置', async page => (await import('./local-panel.mjs')).checkLocalPanel(page)],
+  ['统一加载', async page => (await import('./loading.mjs')).checkLoading(page)],
   [
     '阅读生命周期',
     async page => (await import('./reading-lifecycle.mjs')).checkReadingLifecycle(page),
@@ -398,12 +411,20 @@ const groups = [
   ['定位与续读', async page => (await import('./locations.mjs')).checkLocations(page)],
 ]
 
-async function runGroup(browser, check) {
+async function runGroup(browser, name, check) {
   const page = await browser.newPage()
   const errors = []
   page.on('pageerror', error => errors.push(error))
   try {
     page.setDefaultTimeout(8000)
+    // 容量测试校验库的默认字数上限，不依赖开发机部署配置中调高的数值。
+    if (['纯文本附件', '容量边界', 'PDF 专项', 'DOC'].includes(name)) {
+      await page.route('**/config.json', async route => {
+        const config = await (await route.fetch()).json()
+        delete config.limits?.maxCharacters
+        await route.fulfill({ json: config })
+      })
+    }
     const retired = []
     page.on('request', request => {
       if (new URL(request.url()).pathname.endsWith('/layout.wasm')) {
@@ -446,7 +467,7 @@ try {
   let failed = 0
   for (const [name, check] of selected) {
     try {
-      await runGroup(browser, check)
+      await runGroup(browser, name, check)
       console.log('[通过]', name)
     } catch (error) {
       failed++

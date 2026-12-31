@@ -11,15 +11,27 @@ import type { PageAnchor, ZoomMode } from './layout/page-view.js'
 import type { ArticleDocument } from './renderers/text/extra.js'
 import type { Position } from '@open-doc-preview/core/sheet'
 import { byId } from './ui/dom.js'
-import { createReview } from './features/review/review.js'
-import { createSearch } from './features/search/search.js'
-import { createPagination } from './layout/pagination.js'
-import { createSheetView } from './renderers/excel/sheet-view.js'
 import { showSource, demos, demoAllowed } from './ui/demos.js'
+import {
+  transientId,
+  rememberLocalFile,
+  configureStorage,
+  localSettings,
+} from './features/storage/local-settings.js'
+import {
+  createReadingHistory,
+  createReadingPreferences,
+  readingHistory,
+} from './features/storage/reading-history.js'
+
+type Search = ReturnType<(typeof import('./features/search/search.js'))['createSearch']>
+type Review = ReturnType<(typeof import('./features/review/review.js'))['createReview']>
+type CreatePagination = (typeof import('./layout/pagination.js'))['createPagination']
+type CreateSheetView = (typeof import('./renderers/excel/sheet-view.js'))['createSheetView']
 
 type Mounted =
-  | ReturnType<typeof createPagination>
-  | ReturnType<typeof createSheetView>
+  | ReturnType<CreatePagination>
+  | ReturnType<CreateSheetView>
   | { kind: 'article'; article: ArticleDocument }
 
 function zoomMode(value: DisplayOptions['zoom']): ZoomMode {
@@ -59,16 +71,100 @@ export function createView(
     string,
     { position: ReadingPosition; outline: boolean; endCell: Position | undefined }
   >()
+  const preferences = createReadingPreferences(signal)
+  const history = createReadingHistory(signal, getPosition, key => {
+    if (key === undefined || key === localKey) {
+      localKey = undefined
+    }
+    if (key !== undefined) {
+      recent.delete(key)
+    } else {
+      recent.clear()
+    }
+  })
+  workspace.addEventListener('scroll', history.change, { signal })
+  // 打开面板时先更新进度，避免刚翻页就查看记录时显示旧页码。
+  byId('localTools').addEventListener('click', history.flush, { signal, capture: true })
+  // 表格通过画布处理滚轮、触摸平移和选格，不会产生工作区滚动事件。
+  for (const event of ['wheel', 'pointerup', 'keydown']) {
+    byId('grid').addEventListener(event, history.change, { signal, capture: true, passive: true })
+  }
+  // 方向键会在画布内停止冒泡。按住时节流，松开时立即保存最后选中的单元格。
+  byId('grid').addEventListener('keyup', history.flush, { signal })
   const pages = () => (mounted?.kind === 'pages' ? mounted : undefined)
   const sheets = () => (mounted?.kind === 'sheets' ? mounted : undefined)
-  const search = createSearch(
-    index => {
-      collapse()
-      pages()?.go(index, true)
-    },
-    () => pages()?.redraw(),
-    hit => sheets()?.highlight(hit),
-  )
+  let search: Search | undefined
+  let review: Review | undefined
+  let createPagination: CreatePagination | undefined
+  let createSheetView: CreateSheetView | undefined
+  let coreReady: Promise<void> | undefined
+
+  // 搜索、审阅和各格式渲染器不在首屏加载：打开文档时按格式并发拉取，与文件下载/解析重叠。
+  function ensureCore() {
+    if (!coreReady) {
+      coreReady = (async () => {
+        const [searchModule, reviewModule] = await Promise.all([
+          import('./features/search/search.js'),
+          import('./features/review/review.js'),
+        ])
+        const activeSearch =
+          search ??
+          (search = searchModule.createSearch(
+            index => {
+              collapse()
+              pages()?.go(index, true)
+            },
+            () => pages()?.redraw(),
+            (hit, citations) => {
+              sheets()?.highlight(hit, citations)
+              history.change()
+            },
+            getPosition,
+            sheets,
+            () => pages()?.count ?? 0,
+          ))
+        if (!review) {
+          review = reviewModule.createReview(
+            settings,
+            standalone,
+            signal,
+            getPosition,
+            restorePosition,
+            activeSearch,
+          )
+          review.configure()
+          review.watermark()
+        }
+      })().catch(error => {
+        coreReady = undefined
+        throw error
+      })
+    }
+    return coreReady
+  }
+
+  async function preload(extension: string) {
+    const jobs: Promise<unknown>[] = [ensureCore()]
+    if (extension === 'xls' || extension === 'xlsx' || extension === 'csv') {
+      jobs.push(
+        Promise.all([
+          import('./renderers/excel/sheet-view.js'),
+          import('./renderers/excel/grid-index.js'),
+        ]).then(async ([viewModule, gridModule]) => {
+          createSheetView = viewModule.createSheetView
+          await ensureCore()
+          search?.setCellFinder(gridModule.findCells)
+        }),
+      )
+    } else if (extension !== 'md' && extension !== 'txt' && extension !== 'json') {
+      jobs.push(
+        import('./layout/pagination.js').then(module => {
+          createPagination = module.createPagination
+        }),
+      )
+    }
+    await Promise.all(jobs)
+  }
 
   const mobile = bindMobileTools(compact, signal, collapse)
   const cancelPinch = bindPinch(
@@ -107,11 +203,13 @@ export function createView(
     },
     mobile.indicate,
   )
-  const review = createReview(settings, standalone, signal, getPosition, restorePosition, search)
-
-  function setSidebar(visible = sidebar ?? !compact.matches) {
+  function setSidebar(visible = sidebar ?? (!compact.matches && (preferences.sidebar ?? true))) {
     side.hidden =
-      !active || active.content.kind === 'sheets' || active.result.format === 'txt' || !visible
+      !active ||
+      active.content.kind === 'sheets' ||
+      active.result.format === 'txt' ||
+      active.result.format === 'json' ||
+      !visible
     toggle.setAttribute('aria-expanded', String(!side.hidden))
     pages()?.reveal()
   }
@@ -120,12 +218,21 @@ export function createView(
       setSidebar(false)
     }
   }
+  // 空白启动时尚未打开文档，不能默认露出空的缩略图侧栏。
+  setSidebar(false)
   compact.addEventListener('change', () => setSidebar(), { signal })
   toggle.onclick = () => {
-    const showingResults = search.hideResults()
+    const showingResults = search?.hideResults()
     setSidebar(showingResults || side.hidden)
+    if (!compact.matches && !showingResults) {
+      preferences.update({ sidebar: !side.hidden })
+    }
   }
 
+  function notifyPosition(event: Notice) {
+    history.change()
+    notify(event)
+  }
   function setScale(percent: number) {
     const sheet = active?.content.kind === 'sheets'
     byId('zoom').textContent = percent + '%'
@@ -134,11 +241,14 @@ export function createView(
     byId('zoomOut', 'button').disabled = percent <= 10
     if (scale !== percent) {
       scale = percent
-      notify({ type: 'zoomChange', detail: { zoom: scale } })
+      notifyPosition({ type: 'zoomChange', detail: { zoom: scale } })
     }
   }
   function zoom(value: number | 'fit', nextMode: ZoomMode = zoomMode(value), anchor?: PageAnchor) {
     cancelPinch()
+    if (mode !== nextMode) {
+      history.change()
+    }
     mode = nextMode
     const percent = typeof value === 'number' ? value : scale
     if (mounted?.kind === 'article') {
@@ -160,7 +270,7 @@ export function createView(
   function release() {
     cancelPinch()
     mobile.hideHint()
-    review.reset()
+    review?.reset()
     if (mounted?.kind !== 'article') {
       mounted?.destroy()
     }
@@ -180,6 +290,9 @@ export function createView(
     }
     const extent = workspace.scrollHeight - workspace.clientHeight
     const progress = extent > 0 ? Math.max(0, Math.min(1, workspace.scrollTop / extent)) : 0
+    if (mounted.article.json) {
+      return { ...common, kind: 'json', progress, zoom, formatted: mounted.article.json.formatted }
+    }
     return { ...common, kind: mounted.article.format, progress, zoom }
   }
 
@@ -194,13 +307,17 @@ export function createView(
     }
     if (position.kind === 'sheets') {
       check(mounted.kind === 'sheets')
-      mounted.restore(position, search.clear, endCell)
+      mounted.restore(position, () => search?.clear(), endCell)
+      history.change()
       return
     }
     if (position.kind === 'pages') {
       check(mounted.kind === 'pages' && position.page <= mounted.count)
     }
-    search.clear()
+    search?.clear()
+    if (position.kind === 'json' && mounted.kind === 'article') {
+      mounted.article.json?.show(position.formatted ?? true)
+    }
     if (position.zoom === 'auto') {
       zoom(100, 'auto')
     } else {
@@ -214,6 +331,7 @@ export function createView(
   }
 
   function remember() {
+    history.finish()
     if (localKey && mounted) {
       recent.delete(localKey)
       recent.set(localKey, {
@@ -224,14 +342,14 @@ export function createView(
       if (recent.size > 20) {
         recent.delete(recent.keys().next().value!)
       }
+      localKey = undefined
     }
   }
 
   function close() {
     remember()
-    localKey = undefined
     release()
-    search.reset([])
+    search?.reset([])
     document.body.classList.remove('spreadsheet', 'markdown')
     workspace.classList.remove('image')
     document.body.classList.add('empty')
@@ -253,19 +371,35 @@ export function createView(
     id?: string,
     key?: string,
     reviewFile?: Blob,
+    localVersion?: string,
+    historyName = name,
   ) {
+    const activeSearch = search
+    const activeReview = review
+    check(activeSearch && activeReview)
+    const pagination = createPagination
+    const sheetView = createSheetView
     remember()
-    const previous = key ? recent.get(key) : undefined
+    const { content, result, pictures } = next
+    const local = reviewFile instanceof File ? reviewFile : undefined
+    const version = id ?? localVersion
+    const historyKey = version ? history.key(result.format, version) : undefined
+    const resume = historyKey && localSettings().reading
+    // 开启记录且有摘要时，内存和持久记录使用同一版本键，避免混用同名同大小的文件。
+    const memoryKey = resume ? historyKey : key
+    const previous = memoryKey ? recent.get(memoryKey) : undefined
+    const position =
+      previous?.position ??
+      (resume ? readingHistory().find(item => item.key === historyKey)?.position : undefined)
     documentId =
       id ??
+      (historyKey ? version : undefined) ??
       previous?.position.documentId ??
-      'open-' + crypto.getRandomValues(new Uint32Array(4)).join('-')
-    localKey = key
+      transientId('open-')
     release()
     active = next
     document.body.classList.remove('empty')
     byId('emptyMessage').hidden = true
-    const { content, result, pictures } = next
     const sheet = content.kind === 'sheets'
     const article = content.kind === 'article' ? content.article : undefined
     if (content.kind !== 'pages') {
@@ -273,20 +407,27 @@ export function createView(
       paper.width = paper.height = 0
       byId('pageText').textContent = ''
     }
-    search.reset(
+    activeSearch.reset(
       content.kind === 'pages' && !content.image ? content.pages : [],
       sheet ? content.book.sheets : undefined,
       article,
     )
-    search.enable(display.showSearch !== false)
+    activeSearch.enable(display.showSearch !== false)
     byId('sheetTabs').hidden = byId('grid').hidden = !sheet
     workspace.hidden = sheet
     workspace.classList.toggle('image', content.kind === 'pages' && !!content.image)
-    byId('pagination').hidden = sheet || result.format === 'txt'
+    byId('pagination').hidden = sheet || result.format === 'txt' || result.format === 'json'
     document.body.classList.toggle('spreadsheet', sheet)
     document.body.classList.toggle('markdown', result.format === 'md')
     const hasHeadings = content.kind === 'pages' && content.pages.some(p => p.headings?.length)
-    const label = article ? '目录' : hasHeadings ? '缩略图和大纲' : '缩略图'
+    const hasBookmarks = content.kind === 'pages' && content.pdf?.bookmarks.length
+    const label = article
+      ? '目录'
+      : hasBookmarks
+        ? '缩略图和书签'
+        : hasHeadings
+          ? '缩略图和大纲'
+          : '缩略图'
     side.setAttribute('aria-label', article ? '文档目录' : '页面' + label)
     toggle.setAttribute('aria-label', '切换' + label)
     toggle.title = '显示或隐藏' + label
@@ -303,23 +444,35 @@ export function createView(
     switch (content.kind) {
       case 'article':
         mounted = content
-        content.article.mount({ workspace, thumbs: byId('thumbs'), setScale, compact: collapse })
+        content.article.mount({
+          workspace,
+          thumbs: byId('thumbs'),
+          setScale,
+          compact: collapse,
+          textChanged() {
+            activeSearch.refreshArticle()
+            history.change()
+          },
+        })
         content.article.zoom(percent, mode)
         break
       case 'sheets':
-        mounted = createSheetView(content.book, initialZoom, setScale, notify)
+        check(sheetView)
+        mounted = sheetView(content.book, initialZoom, setScale, notifyPosition)
         break
       case 'pages':
-        mounted = createPagination(
+        check(pagination)
+        mounted = pagination(
           content,
           pictures,
           {
             paper,
             workspace,
             setScale,
-            highlights: search.highlights,
+            highlights: activeSearch.highlights,
+            pageMark: activeSearch.pageMark,
             showWarnings,
-            notify,
+            notify: notifyPosition,
             indicate: mobile.indicate,
             collapse,
           },
@@ -327,29 +480,79 @@ export function createView(
         )
         mounted.start(percent, mode)
     }
-    review.show(next, name, reviewFile, id)
+    activeReview.show(next, name, reviewFile, id)
     showSource(name, demo, publicOnly)
     showWarnings(result.warnings, sheet)
-    if (key && previous) {
+    if (memoryKey && position) {
       try {
-        restorePosition(previous.position, previous.endCell)
-        if (previous.outline) {
+        restorePosition(position, previous?.endCell)
+        if (previous?.outline) {
           pages()?.outline?.show()
         }
       } catch {
         // 同名文件可能已被替换。旧位置失效不能使新文档打开失败。
-        recent.delete(key)
+        recent.delete(memoryKey)
       }
+    }
+    localKey = memoryKey
+    if (historyKey) {
+      history.start(historyKey, historyName)
+    }
+    if (local && version) {
+      rememberLocalFile(local, version, result.format)
     }
   }
   function configure(options: DisplayOptions) {
+    const previousNamespace = display.cache?.namespace
+    const wasReading = localSettings().reading
     settings.configure(options)
+    if (previousNamespace !== display.cache?.namespace) {
+      if (active) {
+        close()
+      }
+      // 原生选择器可在账号切换后才返回。替换控件，迟到的 change 只能落在已解绑的旧节点。
+      for (const id of ['file', 'noteFile', 'revisionFile']) {
+        const old = byId(id, 'input')
+        const next = old.cloneNode(false) as HTMLInputElement
+        next.onchange = old.onchange
+        old.onchange = null
+        old.replaceWith(next)
+      }
+      review?.clearSession()
+      recent.clear()
+      localKey = undefined
+      documentId = ''
+      mode = zoomMode(display.zoom)
+      scale = typeof display.zoom === 'number' ? display.zoom : 100
+      setScale(scale)
+      byId('page', 'input').value = byId('total').textContent = '1'
+      byId('progress').textContent = byId('bootProgress').textContent = ''
+      byId('error').textContent = ''
+      byId('error').hidden = true
+      byId('localPanel', 'dialog').close()
+    }
+    if (
+      'cache' in options ||
+      'showSettings' in options ||
+      'showHistory' in options ||
+      'toolbar' in options ||
+      'showOpen' in options
+    ) {
+      configureStorage(display.cache)
+      if (wasReading && !localSettings().reading) {
+        recent.clear()
+        localKey = undefined
+      }
+      if ('cache' in options) {
+        setSidebar()
+      }
+    }
     if (display.toolbar === false) {
       mobile.dismiss()
       mobile.hideHint()
     }
     if ('watermark' in options) {
-      review.watermark()
+      review?.watermark()
     }
     if (
       'showReview' in options ||
@@ -357,7 +560,7 @@ export function createView(
       'toolbar' in options ||
       'limits' in options
     ) {
-      review.configure()
+      review?.configure()
     }
     document.body.classList.toggle('no-toolbar', display.toolbar === false)
     const accepted = settings.limits().allowedFormats
@@ -373,7 +576,7 @@ export function createView(
       showWarnings(active?.result.warnings ?? [], !!sheets())
     }
     byId('file', 'input').accept = acceptFormats(accepted)
-    search.enable(display.showSearch !== false)
+    search?.enable(display.showSearch !== false)
     if ('sidebar' in options) {
       sidebar = display.sidebar
       setSidebar()
@@ -392,6 +595,12 @@ export function createView(
   }
   return {
     notify,
+    preferences,
+    flushHistory: history.flush,
+    scopeChanges: (options: DisplayOptions) =>
+      'cache' in options &&
+      (options.cache === undefined || options.cache.namespace !== undefined) &&
+      display.cache?.namespace !== options.cache?.namespace,
     pages,
     sheets,
     show,
@@ -399,27 +608,39 @@ export function createView(
     configure,
     getPosition,
     restorePosition,
-    search: search.run,
+    citations() {
+      check(search && mounted)
+      return search
+    },
+    search(value: string, occurrence: number) {
+      check(search)
+      return search.run(value, occurrence)
+    },
     goToCell(sheet: number | string, address: string) {
       const book = sheets()
       check(book)
       const hit = book.locate(sheet, address)
-      search.clear()
+      search?.clear()
       book.highlight(hit)
     },
     zoom,
-    keydown: search.keydown,
+    keydown(event: KeyboardEvent) {
+      return search?.keydown(event) ?? false
+    },
+    preload,
     get scale() {
       return scale
     },
     pause(value: boolean) {
+      history.loading(value)
       active?.pictures?.pause(value)
     },
     destroy() {
+      history.finish()
       resize.disconnect()
       recent.clear()
       release()
-      search.reset([])
+      search?.reset([])
       paper.width = paper.height = 0
     },
   }

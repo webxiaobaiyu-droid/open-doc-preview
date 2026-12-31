@@ -1,13 +1,14 @@
 import { createResults } from './search-results.js'
 import { check } from '../../bridge/bridge.js'
 import { failure } from '@open-doc-preview/core/errors'
-import type { SearchResult } from '@open-doc-preview/sdk'
+import type { Citation, CitationTarget, ReadingPosition, SearchResult } from '@open-doc-preview/sdk'
 import type { Page, Row, Highlights, Box } from '@open-doc-preview/core/model'
 import type { ArticleDocument } from '../../renderers/text/extra.js'
+import type { createSheetView } from '../../renderers/excel/sheet-view.js'
 import { byId } from '../../ui/dom.js'
 import type { CellHit, Sheet } from '@open-doc-preview/core/sheet'
 import { literalSearch } from './search-term.js'
-import { findCells } from '../../renderers/excel/grid.js'
+import { citationResolver } from './citations.js'
 
 export interface Quote {
   offset: number
@@ -15,9 +16,9 @@ export interface Quote {
 }
 
 // 文字层只挂载可见页。先找到所在页，再从该页开头计算偏移，避免将重复句定位到第一处。
-function wordOffset(node: Node, offset: number, starts: number[]) {
+function pageOffset(node: Node, offset: number, starts: number[]) {
   const page = (node instanceof Element ? node : node.parentElement)?.closest<HTMLElement>(
-    '.wordText',
+    '.wordText, .pdfText',
   )
   if (!page) {
     return
@@ -34,7 +35,11 @@ function wordOffset(node: Node, offset: number, starts: number[]) {
 
 type Go = (index: number) => void
 
-type HighlightCell = (hit: CellHit | null) => void
+type HighlightCell = (hit: CellHit | null, citations?: CellHit[]) => void
+
+type SearchCellHit = CellHit & { start: number }
+
+type CellFinder = (sheets: Sheet[], value: string) => SearchCellHit[]
 
 // 首次查找时才拼接正文。跳过页眉页脚，不插入换行符或分页符，让一次匹配可以跨行、跨页。
 // 页首和命中位置都记录为原文的 UTF-16 偏移，避免大小写转换影响选区。
@@ -57,10 +62,18 @@ function indexPages(pages: Page[]) {
   return { starts, text }
 }
 
-function matchBoxes(rows: Row[], start: number, hits: number[], length: number, selected: number) {
+function matchBoxes(
+  rows: Row[],
+  start: number,
+  hits: number[],
+  length: number | number[],
+  selected: number,
+) {
   // 上一页开始的匹配也可能覆盖本页。按结束位置筛选，再以完整字素为单位绘制高亮。
   let pos = start
-  let hit = hits.findIndex(offset => offset + length > start)
+  const size = (i: number) => (typeof length === 'number' ? length : length[i]!)
+  const focus = hits[selected]
+  let hit = hits.findIndex((offset, i) => offset + size(i) > start)
   if (hit < 0) {
     return
   }
@@ -76,11 +89,12 @@ function matchBoxes(rows: Row[], start: number, hits: number[], length: number, 
       }
       const end = pos + item.text.length
       let start = hits[hit]
-      while (start !== undefined && start + length <= pos) {
+      while (start !== undefined && start + size(hit) <= pos) {
         start = hits[++hit]
       }
       if (start !== undefined && start < end) {
-        const active = hit === selected
+        // 一条长引用可以覆盖另一条短引用。交叠的字素优先使用当前引用的颜色。
+        const active = focus !== undefined && focus < end && focus + size(selected) > pos
         const last = ranges.at(-1)
         if (last?.active === active && Math.abs(last.x + last.width - item.x) < 0.1) {
           last.width += item.width
@@ -128,7 +142,14 @@ export function revealMatch(
   }
 }
 
-export function createSearch(go: Go, redraw: () => void, highlightCell: HighlightCell) {
+export function createSearch(
+  go: Go,
+  redraw: () => void,
+  highlightCell: HighlightCell,
+  position: () => ReadingPosition,
+  book: () => ReturnType<typeof createSheetView> | undefined,
+  pageCount: () => number,
+) {
   const find = byId('find')
   const bar = byId('findbar')
   const query = byId('query', 'input')
@@ -139,9 +160,13 @@ export function createSearch(go: Go, redraw: () => void, highlightCell: Highligh
   let articleView: ArticleDocument | undefined
   let index: ReturnType<typeof indexPages> | undefined
   let hits: number[] = []
-  let cells: ReturnType<typeof findCells> = []
+  let cells: SearchCellHit[] = []
+  let cellFinder: CellFinder | undefined
   let selected = 0
   let length = 0
+  let citation: Citation | undefined
+  let sizes: number[] = []
+  const markedPages = new Map<number, 'active' | 'secondary'>()
 
   const count = () => (sheets ? cells.length : hits.length)
   // 空白页可能与下一页共享起点，定位到该偏移对应的最后一页。
@@ -214,7 +239,7 @@ export function createSearch(go: Go, redraw: () => void, highlightCell: Highligh
       : indexPages(pages))
   }
 
-  function captureQuote(): Quote | undefined {
+  function selectedText(): Quote | undefined {
     const selection = window.getSelection()
     if (sheets || !selection?.rangeCount || selection.isCollapsed) {
       return
@@ -227,33 +252,130 @@ export function createSearch(go: Go, redraw: () => void, highlightCell: Highligh
     const span = articleView
       ? articleView.selection(range)
       : {
-          start: wordOffset(range.startContainer, range.startOffset, starts),
-          end: wordOffset(range.endContainer, range.endOffset, starts),
+          start: pageOffset(range.startContainer, range.startOffset, starts),
+          end: pageOffset(range.endContainer, range.endOffset, starts),
         }
     if (span?.start === undefined || span.end === undefined) {
       return
     }
-    const raw = text.slice(span.start, Math.min(span.end, span.start + 512))
+    return { offset: span.start, text: text.slice(span.start, span.end) }
+  }
+
+  function captureQuote(): Quote | undefined {
+    const quote = selectedText()
+    if (!quote) {
+      return
+    }
+    const raw = quote.text.slice(0, 512)
     const trimmed = raw.trimEnd()
     const last = trimmed.charCodeAt(trimmed.length - 1)
     const excerpt = last >= 0xd800 && last <= 0xdbff ? trimmed.slice(0, -1) : trimmed
     if (excerpt) {
-      return { offset: span.start, text: excerpt }
+      return { offset: quote.offset, text: excerpt }
     }
   }
 
-  function update(value: string, occurrence = 1, fromHost = false) {
+  function resolver(current: ReadingPosition) {
+    return citationResolver({
+      position: current,
+      pageCount: pageCount(),
+      index: textIndex,
+      article: articleView,
+      book: book(),
+    })
+  }
+
+  function captureCitation(): Citation | null {
+    const current = position()
+    const source = resolver(current)
+    if (current.kind === 'sheets') {
+      return source.resolve({ kind: 'cell', sheet: current.sheet, address: current.address })
+    }
+    const quote = selectedText()
+    if (quote?.text.trim()) {
+      check(quote.text.length <= 4096)
+      return source.textCitation(quote.offset, quote.text.length)
+    }
+    if (
+      citation &&
+      (current.kind !== 'pages' || ('page' in citation && current.page === citation.page))
+    ) {
+      return citation
+    }
+    const offset = hits[selected]
+    if (
+      length &&
+      offset !== undefined &&
+      (current.kind !== 'pages' || pageAt(selected) === current.page - 1)
+    ) {
+      check(length <= 4096)
+      return source.textCitation(offset, length)
+    }
+    return current.kind === 'pages' ? source.resolve({ kind: 'page', page: current.page }) : null
+  }
+
+  function clearCitations() {
+    if (citation) {
+      close()
+    }
+  }
+
+  function highlightCitations(inputs: readonly (Citation | CitationTarget)[], active = 1) {
+    if (!inputs.length) {
+      clearCitations()
+      return []
+    }
+    const source = resolver(position())
+    const resolved = inputs.map(source.resolve)
+    const focus = resolved[active - 1]!
+    close(true)
+    if (focus.kind === 'text' && focus.formatted !== undefined) {
+      articleView?.json?.show(focus.formatted)
+    }
+    citation = focus
+    if (focus.kind === 'cell') {
+      highlightCell(source.cells[active - 1]!, source.cells)
+    } else {
+      for (const item of resolved) {
+        if (item.kind === 'page') {
+          markedPages.set(
+            item.page - 1,
+            focus.kind === 'page' && focus.page === item.page ? 'active' : 'secondary',
+          )
+        }
+      }
+      const spans = resolved
+        .filter(item => item.kind === 'text')
+        .sort((a, b) => a.offset - b.offset)
+      if (spans.length) {
+        textIndex()
+        hits = spans.map(item => item.offset)
+        sizes = spans.map(item => item.quote.length)
+        selected = spans.findIndex(item => item === focus)
+      }
+      if (articleView) {
+        articleView.highlight(hits, sizes, selected)
+      } else {
+        go(focus.page! - 1)
+      }
+    }
+    return resolved
+  }
+
+  function update(value: string, occurrence = 1, fromHost = false, refresh = false) {
     let found: number[] = []
-    let matches: ReturnType<typeof findCells> = []
+    let matches: SearchCellHit[] = []
     if (value && sheets) {
-      matches = findCells(sheets, value)
+      matches = cellFinder ? cellFinder(sheets, value) : []
     } else if (value) {
       const index = textIndex()
       // 分页与连续长文 共用高亮坐标，保持跨样式匹配。
       found = Array.from(index.text.matchAll(literalSearch(value, true)), match => match.index)
     }
     const total = sheets ? matches.length : found.length
-    if (occurrence > Math.max(1, total)) {
+    if (refresh) {
+      occurrence = Math.min(selected + 1, Math.max(1, total))
+    } else if (occurrence > Math.max(1, total)) {
       throw failure('MATCH_OUT_OF_RANGE', '指定的匹配序号超出范围')
     }
     if (fromHost) {
@@ -263,13 +385,16 @@ export function createSearch(go: Go, redraw: () => void, highlightCell: Highligh
       }
     }
     length = value.length
+    citation = undefined
+    markedPages.clear()
+    sizes = []
     hits = found
     cells = matches
     return select(occurrence - 1, true)
   }
 
   function open(focus = true) {
-    if (focus && bar.hidden && length) {
+    if (focus && bar.hidden && (length || citation)) {
       clear()
     }
     bar.hidden = false
@@ -287,6 +412,9 @@ export function createSearch(go: Go, redraw: () => void, highlightCell: Highligh
     index = undefined
     query.value = ''
     if (reset) {
+      citation = undefined
+      sizes = []
+      markedPages.clear()
       hits = []
       cells = []
       selected = length = 0
@@ -302,7 +430,7 @@ export function createSearch(go: Go, redraw: () => void, highlightCell: Highligh
     }
   }
   function clear() {
-    if (!bar.hidden || length) {
+    if (!bar.hidden || length || citation) {
       close()
     }
   }
@@ -323,10 +451,25 @@ export function createSearch(go: Go, redraw: () => void, highlightCell: Highligh
   next.onclick = () => select(selected + 1)
   return {
     clear,
+    captureCitation,
+    highlightCitations,
+    clearCitations,
+    pageMark: (page: number) => markedPages.get(page),
+    setCellFinder(finder: CellFinder) {
+      cellFinder = finder
+    },
     hideResults: results.hide,
     captureQuote,
-    matchesQuote({ offset, text }: Quote) {
-      return !sheets && textIndex().text.startsWith(text, offset)
+    refreshArticle() {
+      index = undefined
+      clearCitations()
+      if (length) {
+        update(query.value, 1, false, true)
+      }
+    },
+    matchesQuote({ offset, text }: Quote, formatted?: boolean) {
+      const source = articleView?.json?.text(formatted) ?? textIndex().text
+      return !sheets && source.startsWith(text, offset)
     },
     revealQuote({ offset, text }: Quote) {
       textIndex()
@@ -343,7 +486,7 @@ export function createSearch(go: Go, redraw: () => void, highlightCell: Highligh
       return update(value, occurrence, true)
     },
     enable(enabled: boolean) {
-      if (!enabled) {
+      if (!enabled && !citation) {
         clear()
       }
       find.hidden = !enabled || (!pages.length && !sheets && !articleView)
@@ -364,11 +507,11 @@ export function createSearch(go: Go, redraw: () => void, highlightCell: Highligh
       const current = pages[page]
       const start = index?.starts[page]
       if (!sheets && current && start !== undefined && hits.length) {
-        return matchBoxes(current.rows, start, hits, length, selected)
+        return matchBoxes(current.rows, start, hits, citation ? sizes : length, selected)
       }
     },
     keydown(this: void, event: KeyboardEvent) {
-      if (bar.hidden && length && event.key === 'Escape' && !event.isComposing) {
+      if (bar.hidden && (length || citation) && event.key === 'Escape' && !event.isComposing) {
         clear()
         event.preventDefault()
         return true

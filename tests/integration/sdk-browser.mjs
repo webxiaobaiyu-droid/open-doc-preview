@@ -3,6 +3,7 @@ import { once } from 'node:events'
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { checkLargeSdk, serveLarge } from './large-sdk.mjs'
+import { checkHostCache } from './host-cache.mjs'
 import { chromium } from 'playwright-core'
 import { createWebServer, mime } from '../helpers/server.mjs'
 
@@ -355,6 +356,7 @@ try {
   await page.locator('#error').waitFor()
   assert.equal(unauthorized, 0)
   assert.deepEqual(errors, [])
+  await checkHostCache(browser)
   console.log(
     '[通过] 多实例、滚动页码同步、键盘和拖放隔离、输入一致性、鉴权和跨域、超限断流、取消和销毁、iframe 授权、PDF 和 Markdown 互切',
   )

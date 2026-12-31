@@ -161,7 +161,21 @@ export async function checkFormats(page) {
   const accept = await page.getAttribute('#file', 'accept')
   assert.deepEqual(
     accept.split(',').sort(),
-    [...types, 'pdf', 'md', 'markdown', 'txt', 'csv', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp']
+    [
+      ...types,
+      'pdf',
+      'md',
+      'markdown',
+      'txt',
+      'json',
+      'csv',
+      'png',
+      'jpg',
+      'jpeg',
+      'gif',
+      'webp',
+      'bmp',
+    ]
       .map(ext => '.' + ext)
       .sort(),
   )

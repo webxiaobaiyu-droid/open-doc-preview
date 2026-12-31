@@ -45,16 +45,31 @@ function indexArticle(article: HTMLElement) {
     return match
   }
   function selection(range: Range) {
-    const first = runs.find(run => run.node === range.startContainer)
-    const last = runs.find(run => run.node === range.endContainer)
-    if (first && last) {
-      return { start: first.offset + range.startOffset, end: last.offset + range.endOffset }
+    if (!article.contains(range.startContainer) || !article.contains(range.endContainer)) {
+      return
+    }
+    let start: number | undefined
+    let end: number | undefined
+    // selectNodeContents 和双击段落可把端点放在元素上，按实际覆盖的文字映射。
+    for (const { node, offset } of runs) {
+      if (!range.intersectsNode(node)) {
+        continue
+      }
+      const a = range.startContainer === node ? range.startOffset : 0
+      const b = range.endContainer === node ? range.endOffset : node.length
+      if (b > a) {
+        start ??= offset + a
+        end = offset + b
+      }
+    }
+    if (start !== undefined && end !== undefined) {
+      return { start, end }
     }
   }
   return { text, range, selection }
 }
 
-export function articleSearch(article: HTMLElement) {
+export function articleSearch(article: HTMLElement, toolbar?: HTMLElement) {
   let index: ReturnType<typeof indexArticle> | undefined
   let matches: number[] | undefined
   let selected: Range | undefined
@@ -78,7 +93,12 @@ export function articleSearch(article: HTMLElement) {
     }
     const rect = selected.getBoundingClientRect()
     const area = workspace.getBoundingClientRect()
-    workspace.scrollBy(0, rect.top - area.top + (rect.height - area.height) / 2)
+    // JSON 的视图切换栏会吸附在工作区内边距下方，只在剩余可见区域内居中。
+    const top =
+      toolbar?.offsetHeight && getComputedStyle(toolbar).position === 'sticky'
+        ? Math.max(area.top, toolbar.getBoundingClientRect().bottom)
+        : area.top
+    workspace.scrollBy(0, (rect.top + rect.bottom - top - area.bottom) / 2)
     const overflow = selected.startContainer.parentElement?.closest('pre,.md-table')
     if (overflow && overflow.scrollWidth > overflow.clientWidth) {
       const left = overflow.getBoundingClientRect().left
@@ -91,15 +111,16 @@ export function articleSearch(article: HTMLElement) {
     return index.text
   }
 
-  function highlight(hits: number[], size: number, current: number, host: ArticleHost) {
+  function highlight(hits: number[], size: number | number[], current: number, host: ArticleHost) {
+    const end = (start: number, i: number) => start + (typeof size === 'number' ? size : size[i]!)
     if (matches !== hits) {
       reset()
       matches = hits
       // 高频单字仍按全部命中循环，但只绘制至多 1000 个次要高亮。
       if (index && hits.length && CSS.highlights) {
         const ranges = new Highlight()
-        for (const start of hits.slice(0, 1000)) {
-          ranges.add(index.range(start, start + size))
+        for (const [i, start] of hits.slice(0, 1000).entries()) {
+          ranges.add(index.range(start, end(start, i)))
         }
         CSS.highlights.set('md-matches', ranges)
       }
@@ -108,7 +129,7 @@ export function articleSearch(article: HTMLElement) {
     if (start === undefined || !index) {
       return
     }
-    selected = index.range(start, start + size)
+    selected = index.range(start, end(start, current))
     if (CSS.highlights) {
       CSS.highlights.set('md-selected', new Highlight(selected))
     } else {
@@ -121,6 +142,10 @@ export function articleSearch(article: HTMLElement) {
   }
   return {
     text,
+    invalidate() {
+      reset()
+      index = undefined
+    },
     highlight,
     reveal,
     reset,

@@ -6,6 +6,7 @@ import {
   indexSheet,
   viewport,
   type Axis,
+  type GridView,
   type SheetIndex,
   type Viewport,
 } from './grid-index.js'
@@ -30,6 +31,7 @@ export function createGrid(
   let sheet: Sheet | undefined
   let index: SheetIndex
   let selected: Range
+  let citations: GridView['citations'] = []
   let anchor: Range
   let cursor: Range
   let multiple = false
@@ -89,6 +91,7 @@ export function createGrid(
         sheet,
         index,
         selected,
+        citations,
         multiple,
         match,
         col,
@@ -310,5 +313,10 @@ export function createGrid(
     sheet = undefined
   }
 
-  return { show, getState, zoom, fit, highlight, destroy }
+  function mark(ranges: GridView['citations']) {
+    citations = ranges
+    refresh()
+  }
+
+  return { show, getState, zoom, fit, highlight, mark, destroy }
 }

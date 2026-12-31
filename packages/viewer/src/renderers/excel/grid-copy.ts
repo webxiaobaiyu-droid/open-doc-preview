@@ -1,3 +1,4 @@
+import { hideDiagnosticButton } from '../../features/diagnostics/report.js'
 import { PreviewError, documentIssue } from '@open-doc-preview/core/errors'
 import { byId } from '../../ui/dom.js'
 import { address, type SheetIndex } from './grid-index.js'
@@ -82,6 +83,8 @@ export function bindRangeTools(grid: { extend: (enabled: boolean) => void; copy:
     try {
       text = grid.copy()
     } catch (error) {
+      hideDiagnosticButton()
+      byId('errorTitle').textContent = '复制失败'
       byId('error').textContent = documentIssue(error).message
       byId('error').hidden = false
       return

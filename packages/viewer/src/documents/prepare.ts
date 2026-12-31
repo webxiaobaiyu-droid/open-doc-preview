@@ -31,6 +31,7 @@ export async function prepare(
   mark?: Mark,
   limits = defaults,
   sliceMs = 8,
+  onProgress?: (fraction: number) => void,
 ): Promise<Prepared> {
   let pictures: Pictures | undefined
   function destroy() {
@@ -77,6 +78,7 @@ export async function prepare(
               active: () => !signal.aborted,
               limits,
               sliceMs,
+              onProgress,
               onFirst(page) {
                 first(page)
                 mark?.('preview')

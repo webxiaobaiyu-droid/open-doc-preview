@@ -1,5 +1,6 @@
 import { byId } from '../../ui/dom.js'
 import type { Page } from '@open-doc-preview/core/model'
+import type { PdfBookmark } from '@open-doc-preview/core/pdf-engine'
 import type { WordLocation } from './word-navigation.js'
 import { revealInSidebar } from '../../ui/thumbnails.js'
 
@@ -10,10 +11,13 @@ export function createWordOutline(
   pages: Page[],
   revealThumbnail: () => void,
   follow: (target: WordLocation) => void,
+  bookmarks?: PdfBookmark[],
 ) {
-  const headings = pages.flatMap(({ headings }, index) =>
-    (headings ?? []).map(heading => ({ ...heading, index })),
-  )
+  const headings = bookmarks
+    ? bookmarks.map(entry => ({ ...entry, x: 0, y: 0 }))
+    : pages.flatMap(({ headings }, index) =>
+        (headings ?? []).map(heading => ({ ...heading, index })),
+      )
   if (!headings.length) {
     return
   }
@@ -28,6 +32,25 @@ export function createWordOutline(
   const next = byId('nextHeadings', 'button')
   let start = -1
   let current = -1
+  // PDF 书签可乱序或落在同一页，不参与下方按页面和坐标查找 Word 标题的二分。
+  const firstOnPage = new Map<number, number>()
+  bookmarks?.forEach(({ index }, position) => {
+    if (!firstOnPage.has(index)) {
+      firstOnPage.set(index, position)
+    }
+  })
+  function labelNavigation(pdf: boolean) {
+    const name = pdf ? '书签' : '标题'
+    outlineButton.textContent = pdf ? '书签' : '大纲'
+    list.setAttribute('aria-label', pdf ? 'PDF 书签' : '标题大纲')
+    prev.title = '上一组' + name
+    next.title = '下一组' + name
+    prev.setAttribute('aria-label', prev.title)
+    next.setAttribute('aria-label', next.title)
+  }
+  if (bookmarks) {
+    labelNavigation(true)
+  }
   nav.hidden = false
 
   function render(offset: number) {
@@ -38,22 +61,27 @@ export function createWordOutline(
       prev.disabled = start === 0
       next.disabled = end === headings.length
       list.replaceChildren()
-      for (const heading of headings.slice(start, end)) {
+      for (let position = start; position < end; position++) {
+        const heading = headings[position]!
         const { level, label, index } = heading
         const button = document.createElement('button')
         button.title = label
         button.dataset.level = String(level + 1)
-        button.setAttribute(
-          'aria-label',
-          level + 1 + ' 级标题，' + label + '，第 ' + (index + 1) + ' 页',
-        )
-        button.style.paddingInlineStart = 9 + level * 9 + 'px'
+        const kind = bookmarks ? '书签' : '标题'
+        button.setAttribute('aria-label', `${level + 1} 级${kind}，${label}，第 ${index + 1} 页`)
+        button.style.paddingInlineStart = 9 + Math.min(level, 8) * 9 + 'px'
         const title = document.createElement('span')
         title.textContent = label
         const page = document.createElement('small')
         page.textContent = String(index + 1)
         button.append(title, page)
-        button.onclick = () => follow(heading)
+        button.onclick = () => {
+          if (bookmarks) {
+            current = position
+            reveal()
+          }
+          follow(heading)
+        }
         list.append(button)
       }
       side.scrollTop = 0
@@ -123,6 +151,19 @@ export function createWordOutline(
       show(true)
     },
     update(this: void, index: number, y: number) {
+      if (bookmarks) {
+        // 没有书签的页面沿用前一节，点击同一页的其他书签时优先保留用户选择。
+        let section = index
+        while (section > 0 && !firstOnPage.has(section)) {
+          section--
+        }
+        const selected = firstOnPage.get(section) ?? -1
+        if (current !== selected && headings[current]?.index !== section) {
+          current = selected
+          reveal()
+        }
+        return
+      }
       let low = 0
       let high = headings.length
       while (low < high) {
@@ -144,6 +185,9 @@ export function createWordOutline(
     },
     destroy() {
       nav.hidden = true
+      if (bookmarks) {
+        labelNavigation(false)
+      }
       show(false)
       outlineButton.onclick = thumbButton.onclick = prev.onclick = next.onclick = null
       list.onkeydown = null

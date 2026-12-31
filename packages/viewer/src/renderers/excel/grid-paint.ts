@@ -266,13 +266,24 @@ function drawPane(ctx: CanvasRenderingContext2D, view: GridView, xb: Band, yb: B
       ctx.drawImage(image.bitmap, x, y, width, height)
     }
   }
+  // 引用与普通选区独立，手动移动选区、跨冻结线滚动时仍保留整组合并格标记。
+  for (const { r, c, r2, c2, active } of view.citations) {
+    const x = xs(c) - xb.delta
+    const y = ys(r) - yb.delta
+    const w = xs(c2 + 1) - xs(c)
+    const h = ys(r2 + 1) - ys(r)
+    if (x < xb.stop && y < yb.stop && x + w > xb.start && y + h > yb.start) {
+      ctx.fillStyle = active ? '#ffae0080' : '#ffdf0059'
+      ctx.fillRect(x, y, w, h)
+    }
+  }
   const { r, c, r2, c2 } = selected
   const w = xs(c2 + 1) - xs(c)
   const h = ys(r2 + 1) - ys(r)
   if (w && h) {
     const x = xs(c) - xb.delta
     const y = ys(r) - yb.delta
-    if (view.match) {
+    if (view.match && !view.citations.length) {
       ctx.fillStyle = '#ffbf004d'
       ctx.fillRect(x, y, w, h)
     } else if (view.multiple) {

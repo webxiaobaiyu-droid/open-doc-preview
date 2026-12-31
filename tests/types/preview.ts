@@ -9,6 +9,15 @@ import { findCells } from '../../packages/viewer/src/renderers/excel/grid.js'
 import { checkFileSize, type Format, type LimitOptions } from '@open-doc-preview/core/file-limits'
 import { openDocument } from '../../packages/viewer/src/app.js'
 import type { PreviewResult, PreviewFormat, PreviewLimits } from '@open-doc-preview/sdk'
+import type { Citation, CitationTarget, Viewer } from '@open-doc-preview/sdk'
+import type {
+  Citation as ReactCitation,
+  CitationTarget as ReactCitationTarget,
+} from '@open-doc-preview/react'
+import type {
+  Citation as VueCitation,
+  CitationTarget as VueCitationTarget,
+} from '@open-doc-preview/vue'
 import type { PreviewError } from '@open-doc-preview/core/errors'
 
 declare const bytes: Uint8Array
@@ -29,10 +38,14 @@ send({ type: 'open', source: new URL('https://example.org/a.docx') })
 notify({ type: 'sheetChange', detail: { sheet: 1 } })
 checkFileSize('pdf', 1)
 checkFileSize('md', 1)
+checkFileSize('json', 1)
 checkFileSize('jpg', 1)
 // @ts-expect-error .jpeg 使用规范格式键 jpg
 checkFileSize('jpeg', 1)
 notify({ type: 'loaded', detail: { format: 'txt', engine: 'js', warnings: [] } })
+notify({ type: 'loaded', detail: { format: 'json', engine: 'js', warnings: [] } })
+// @ts-expect-error JSON 是连续正文，没有固定页数
+notify({ type: 'loaded', detail: { format: 'json', engine: 'js', warnings: [], pages: 1 } })
 notify({ type: 'loaded', detail: { format: 'csv', engine: 'js', warnings: [], sheets: ['CSV'] } })
 notify({ type: 'loaded', detail: { format: 'png', engine: 'js', warnings: [], pages: 1 } })
 // @ts-expect-error CSV 不分页
@@ -104,3 +117,65 @@ const contracts: [
   Same<ReturnType<PreviewError['toIssue']>, Issue>,
 ] = [true, true, true]
 void contracts
+
+declare const viewer: Viewer
+declare const citation: Citation
+const citationTarget: CitationTarget = {
+  kind: 'text',
+  query: '原文',
+  occurrence: 2,
+  page: 1,
+  prefix: '核对',
+  suffix: '。',
+  documentId: 'v1',
+}
+const locatedCitation: Promise<Citation> = viewer.locate(citationTarget)
+const capturedCitation: Promise<Citation | null> = viewer.captureCitation()
+const restoredCitation: Promise<Citation> = viewer.restoreCitation(citation)
+const highlightedCitations: Promise<readonly Citation[]> = viewer.highlightCitations(
+  [
+    citation,
+    citationTarget,
+    { kind: 'page', page: 1 },
+    { kind: 'cell', sheet: '客流', address: 'B4' },
+  ] as const,
+  2,
+)
+const clearedCitations: Promise<void> = viewer.clearCitations()
+void [locatedCitation, capturedCitation, restoredCitation, highlightedCitations, clearedCitations]
+send({ type: 'locate', target: citationTarget })
+send({ type: 'captureCitation' })
+send({ type: 'restoreCitation', citation })
+send({ type: 'highlightCitations', citations: [citationTarget, citation], active: 2 })
+send({ type: 'clearCitations' })
+// @ts-expect-error 目标必须包含 kind
+void viewer.locate({ query: '原文' })
+// @ts-expect-error 文本目标不能用单元格地址代替查询
+void viewer.locate({ kind: 'text', address: 'B4' })
+// @ts-expect-error 目标不是已保存的引用
+void viewer.restoreCitation(citationTarget)
+const unknownCitation: Citation = {
+  // @ts-expect-error 保存后的引用结构版本固定为 1
+  version: 2,
+  documentId: 'v1',
+  format: 'pdf',
+  kind: 'page',
+  page: 1,
+}
+void unknownCitation
+if (citation.kind === 'text') {
+  citation.quote.toUpperCase()
+  citation.offset.toFixed()
+  // @ts-expect-error 文字引用没有单元格地址
+  void citation.address
+} else if (citation.kind === 'cell') {
+  citation.address.toUpperCase()
+  citation.truncated.valueOf()
+}
+const componentCitationTypes: [
+  Same<Citation, ReactCitation>,
+  Same<Citation, VueCitation>,
+  Same<CitationTarget, ReactCitationTarget>,
+  Same<CitationTarget, VueCitationTarget>,
+] = [true, true, true, true]
+void componentCitationTypes

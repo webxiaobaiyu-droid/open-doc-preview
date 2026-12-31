@@ -1,21 +1,27 @@
 import { articleSearch } from '../markdown/markdown-search.js'
 import type { ZoomMode } from '../../layout/page-view.js'
 
-// Markdown 和 TXT 共用可重排正文。仅 Markdown 提供目录跳转。
+// Markdown、TXT 和 JSON 共用可重排正文。仅 Markdown 提供目录跳转。
 export interface ArticleHost {
   workspace: HTMLElement
   thumbs: HTMLElement
   setScale(percent: number): void
   compact(): void
+  textChanged(): void
 }
 
 export interface ArticleDocument {
-  format: 'md' | 'txt'
+  format: 'md' | 'txt' | 'json'
+  json?: {
+    readonly formatted: boolean
+    show(formatted: boolean): void
+    text(formatted?: boolean): string
+  }
   warnings: string[]
   mount(host: ArticleHost): void
   searchText(): string
   selection(range: Range): { start: number; end: number } | undefined
-  highlight(hits: number[], length: number, selected: number): void
+  highlight(hits: number[], length: number | number[], selected: number): void
   zoom(percent: number, mode: ZoomMode): void
   destroy(): void
 }
@@ -31,8 +37,8 @@ export function createArticle(
   article: HTMLElement,
   warnings: string[],
   makeOutline?: (jump: (heading: HTMLElement) => void) => Outline,
+  search = articleSearch(article),
 ): ArticleDocument {
-  const search = articleSearch(article)
   let host: ArticleHost
   const nav = makeOutline?.(heading => {
     host.compact()
