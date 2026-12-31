@@ -1,0 +1,25 @@
+services:
+  preview:
+    depends_on:
+      - diagnostics
+    volumes:
+      - ./docker/odp-diagnostics.inc:/etc/nginx/odp-diagnostics.inc:ro
+  diagnostics:
+    image: node:22-alpine
+    user: node
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./scripts/diagnostic-receiver.mjs:/srv/diagnostic-receiver.mjs:ro
+    command: [node, /srv/diagnostic-receiver.mjs]
+    environment:
+      ODP_LOG_BIND: 0.0.0.0
+    logging:
+      driver: json-file
+      options:
+        mode: non-blocking
+        max-buffer-size: '1m'
+        max-size: '10m'
+        max-file: '3'

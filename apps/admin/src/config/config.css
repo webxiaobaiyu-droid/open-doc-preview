@@ -1,0 +1,218 @@
+.config-editor {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+}
+
+.config-status,
+.config-source,
+.config-valid {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 13px;
+}
+
+.config-status {
+  justify-content: space-between;
+}
+
+.config-valid {
+  gap: 5px;
+  color: #157451;
+}
+
+.config-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 20px;
+}
+
+.config-side {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+
+.config-display {
+  display: flex;
+  flex-direction: column;
+}
+
+.config-help {
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+
+.config-formats,
+.config-selects,
+.config-switches,
+.config-limits,
+.config-loading {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.config-formats {
+  gap: 0 28px;
+}
+
+.config-format,
+.config-format > label,
+.config-size label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.config-format {
+  justify-content: space-between;
+  border-top: 1px solid var(--edge);
+  padding-block: 8px;
+}
+
+.config-format > label {
+  min-height: 36px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.config-format input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--blue);
+}
+
+.config-size {
+  width: 124px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.config-size input {
+  width: 100%;
+  min-width: 0;
+  padding-inline: 8px;
+}
+
+.config-selects label,
+.config-number label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.config-selects select,
+.config-number input {
+  width: 100%;
+  min-width: 0;
+  font-size: 14px;
+}
+
+.config-selects select:disabled {
+  background: var(--fill);
+  color: var(--muted);
+}
+
+.config-switches {
+  flex: 1;
+  gap: 16px 18px;
+  align-items: center;
+}
+
+.config-limits {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.config-loading {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.config-error {
+  color: #b52d29;
+}
+
+.config-editor input[aria-invalid='true'],
+.config-dialog textarea[aria-invalid='true'] {
+  border-color: #cc423a;
+}
+
+.config-dialog {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+
+.config-dialog textarea {
+  width: 100%;
+  height: min(46vh, 440px);
+  padding: 12px;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  font: 13px/1.6 var(--mono);
+  color: var(--ink);
+  resize: vertical;
+}
+
+.config-dialog textarea:focus-visible {
+  outline: 2px solid var(--blue);
+}
+
+.config-dialog .actions {
+  justify-content: flex-end;
+}
+.config-history-wrap {
+  margin-top: 20px;
+}
+.config-history {
+  overflow-wrap: anywhere;
+}
+.config-history-table {
+  white-space: nowrap;
+}
+.config-history-table :is(th, td) {
+  padding-inline: 12px;
+}
+
+@container (max-width: 829px) {
+  .config-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .config-limits,
+  .config-loading {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 173px), 1fr));
+  }
+}
+
+@container (max-width: 465px) {
+  .config-formats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container (max-width: 335px) {
+  .config-selects {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .config-switches {
+    gap: 16px 8px;
+  }
+
+  .config-grid .panel-head,
+  .config-status .actions {
+    flex-wrap: wrap;
+  }
+}

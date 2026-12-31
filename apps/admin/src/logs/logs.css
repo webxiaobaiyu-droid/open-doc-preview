@@ -1,0 +1,250 @@
+.logs-layout,
+.logs-table-wrap {
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.logs-filters {
+  display: grid;
+  grid-template-columns: minmax(240px, 1.55fr) repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: 16px 20px;
+}
+
+.logs-filters label {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.logs-filters select,
+.logs-filters input {
+  min-width: 0;
+  width: 100%;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.logs-filters :is(input, select)[aria-invalid='true'] {
+  border-color: #ff4d4f;
+}
+
+.logs-filters #notice {
+  grid-column: 1 / -1;
+}
+
+.logs-filters #filterToggle {
+  display: none;
+}
+
+.logs-layout #logPanel {
+  min-width: 0;
+  scroll-margin-top: 80px;
+}
+
+.logs-layout #count {
+  margin-inline-start: 4px;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.logs-table.data-table {
+  font-variant-numeric: tabular-nums;
+}
+
+.logs-table.data-table :is(th, td) {
+  padding-inline: clamp(10px, 1.4cqw, 20px);
+  white-space: nowrap;
+}
+
+.logs-table.data-table code,
+.logs-detail code {
+  color: var(--ink);
+  font: 13px var(--mono);
+}
+
+.logs-table .trace {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: clamp(11ch, 16cqw, 25ch);
+}
+
+.logs-level {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 7px;
+  line-height: 20px;
+  border-radius: 4px;
+  font-size: 12px;
+  border: 1px solid #ffd591;
+  color: #ad4e00;
+  background: #fff7e6;
+}
+
+.logs-level[data-level='error'] {
+  color: #cf1322;
+  border-color: #ffccc7;
+  background: #fff1f0;
+}
+
+.logs-pager {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 16px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.logs-pager #position {
+  min-width: 50px;
+  text-align: center;
+}
+
+.logs-detail {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 12px 24px;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.logs-detail dt {
+  color: var(--muted);
+}
+
+.logs-detail dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.logs-detail code {
+  user-select: all;
+}
+
+.logs-advice {
+  padding: 12px 16px;
+  background: #e6f4ff;
+  border: 1px solid #91caff;
+  border-radius: 8px;
+  line-height: 1.65;
+}
+
+.logs-advice strong {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: #0958d9;
+}
+
+.logs-advice p {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+
+.logs-copy {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  font-size: 13px;
+}
+
+@container (max-width: 850px) {
+  .logs-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 560px) {
+  .logs-filters {
+    gap: 12px;
+  }
+
+  .logs-filters .logs-trace-input,
+  .logs-filters .logs-filter-actions {
+    grid-column: 1 / -1;
+  }
+
+  .logs-filters #filterToggle {
+    display: inline-flex;
+    margin-inline-end: auto;
+    padding-inline: 0;
+    gap: 4px;
+  }
+
+  .logs-filters[data-expanded='false'] label:not(.logs-trace-input) {
+    display: none;
+  }
+
+  .logs-pager {
+    justify-content: center;
+    gap: 12px;
+  }
+}
+
+@container (max-width: 360px) {
+  .logs-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 在小屏上保留同一张语义表格，字段名和数值逐行对应。 */
+@container (max-width: 700px) {
+  .logs-table.data-table,
+  .logs-table.data-table :is(tbody, tr) {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .logs-table.data-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .logs-table.data-table tr {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--edge);
+  }
+
+  .logs-table.data-table td {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    justify-items: end;
+    gap: 10px;
+    padding: 4px 0;
+    text-align: end;
+    border: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: 13px;
+  }
+
+  .logs-table.data-table td::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .logs-table.data-table .trace {
+    max-width: 100%;
+    overflow: visible;
+  }
+}
+
+@media (max-width: 410px) {
+  .logs-detail {
+    gap: 10px 12px;
+    font-size: 13px;
+  }
+}

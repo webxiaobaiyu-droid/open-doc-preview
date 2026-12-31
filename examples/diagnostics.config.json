@@ -1,0 +1,4 @@
+{
+  "diagnosticReport": { "enabled": true, "level": "error" },
+  "cache": { "maxSizeMB": 200, "maxCount": 20, "maxAgeDays": 7 }
+}
