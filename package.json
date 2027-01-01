@@ -57,18 +57,18 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@types/react": "19.2.7",
+    "@types/react": "19.3.4",
     "eslint": "10.17.0",
-    "fflate": "0.8.2",
+    "fflate": "0.8.4",
     "globals": "17.15.1",
     "marked": "18.4.4",
     "pdfjs-dist": "6.5.438",
-    "playwright-core": "1.61.1",
+    "playwright-core": "1.66.1",
     "prettier": "3.10.3",
-    "react": "19.2.3",
-    "typescript": "5.9.3",
-    "typescript-eslint": "8.77.0",
-    "vue": "3.3.0"
+    "react": "19.3.1",
+    "typescript": "7.1.2",
+    "typescript-eslint": "8.79.0",
+    "vue": "3.5.48"
   },
   "license": "Apache-2.0",
   "exports": {
